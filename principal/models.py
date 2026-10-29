@@ -631,6 +631,9 @@ def garantizar_perfil_usuario(sender, instance, created, **kwargs):
     Garantiza que todo usuario en el sistema disponga de un PerfilUsuario vinculado.
     Asigna rol 'admin' a superusuarios, 'cajero' a staff y 'cliente' a usuarios estándar.
     """
+    if kwargs.get('raw', False):
+        return
+
     if created:
         rol_default = 'admin' if instance.is_superuser else ('cajero' if instance.is_staff else 'cliente')
         PerfilUsuario.objects.get_or_create(
