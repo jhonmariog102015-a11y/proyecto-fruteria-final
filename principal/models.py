@@ -4,6 +4,7 @@
 # Basado en la guía de diseño de datos SENA ADSO (Ficha 3321349).
 # ==============================================================================
 
+from decimal import Decimal, ROUND_HALF_UP
 from django.db import models
 from django.contrib.auth.models import User
 from django.utils import timezone
@@ -62,20 +63,28 @@ class Proveedor(models.Model):
 
 # ==============================================================================
 # 3. ENTIDAD PRODUCTO
-# Catálogo de frutas y verduras comercializadas en tienda física y virtual.
+# Catálogo de frutas, verduras, granos e insumos comercializados u operados.
 # ==============================================================================
 class Producto(models.Model):
     """
     Entidad nuclear del sistema de frutería.
-    Almacena especificaciones técnicas del producto agrícola:
-    - Grados Brix (°Brix): Indicador de dulzor natural y madurez.
-    - Origen: Identificación de la finca y frescura de la cosecha.
-    - Stocks: Control de existencias y alertas de reposición.
+    Almacena especificaciones técnicas del producto agrícola y los parámetros
+    operativos de las 8 hojas del libro precios_(2).xlsm:
+    - Proveedor aliado, Código y Línea Operativa (Hoja 1: DATOS)
+    - Costo Bulto, Medida, Merma, % Utilidad y Comparador Precio Anterior (Hoja 2 y 5)
+    - Redondeo Comercial a múltiplos de $50 / $100 COP (Hoja 8: Hoja3)
     """
     ESTADO_CHOICES = [
         ("Disponible", "Disponible"),
         ("Agotado", "Agotado"),
         ("En Maduracion", "En Maduración"),
+    ]
+
+    TIPO_ITEM_CHOICES = [
+        ("P", "Perecedero / Fruver [P]"),
+        ("G", "Granos y Abarrotes [G]"),
+        ("E", "Empaques e Insumos [E]"),
+        ("O", "Otros Campesinos [O]"),
     ]
 
     id_producto = models.BigAutoField(primary_key=True)
@@ -86,6 +95,24 @@ class Producto(models.Model):
         on_delete=models.CASCADE,
         related_name="productos",
         verbose_name="Categoría"
+    )
+
+    # NOTA TÉCNICA PARA EL EQUIPO (GAES - INTEGRACIÓN EXCEL precios_(2).xlsm):
+    # Conexión directa Producto -> Proveedor (Hoja 1: DATOS) y parámetros de liquidación
+    # por bulto/paca, merma en kg, factor de utilidad y redondeo comercial (Hoja3).
+    proveedor = models.ForeignKey(
+        Proveedor,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="productos",
+        verbose_name="Proveedor Aliado (Hoja DATOS)"
+    )
+    codigo = models.CharField(
+        max_length=20, blank=True, default="", verbose_name="Código de Referencia (Hoja DATOS)"
+    )
+    tipo_item = models.CharField(
+        max_length=5, choices=TIPO_ITEM_CHOICES, default="P", verbose_name="Línea Operativa (P/G/E/O)"
     )
 
     nombre = models.CharField(max_length=100, verbose_name="Nombre del Producto")
@@ -104,6 +131,30 @@ class Producto(models.Model):
     stock_minimo = models.DecimalField(
         max_digits=10, decimal_places=3, default=0.000, verbose_name="Stock Mínimo"
     )
+
+    # Parámetros de Liquidación por Bulto/Paca, Merma y Redondeo (Hojas 1, 2, 5 y 8)
+    costo_bulto = models.DecimalField(
+        max_digits=12, decimal_places=2, default=0.00, verbose_name="Costo Compra Bulto / Paca"
+    )
+    costo_bulto_anterior = models.DecimalField(
+        max_digits=12, decimal_places=2, default=0.00, verbose_name="Costo Bulto Mercado Anterior"
+    )
+    medida_bulto = models.DecimalField(
+        max_digits=10, decimal_places=2, default=1.00, verbose_name="Medida Bulto / Unidades por Paca"
+    )
+    merma_kg = models.DecimalField(
+        max_digits=10, decimal_places=2, default=0.00, verbose_name="Merma por Bulto (Kg / Und)"
+    )
+    factor_utilidad = models.DecimalField(
+        max_digits=5, decimal_places=2, default=1.40, verbose_name="Factor % Utilidad (Ej: 1.40 = +40%)"
+    )
+    precio_venta_anterior = models.DecimalField(
+        max_digits=12, decimal_places=2, default=0.00, verbose_name="Precio Venta Anterior ($ Base Ant.)"
+    )
+    redondeo_comercial = models.BooleanField(
+        default=True, verbose_name="Redondeo Comercial Hoja3 (Múltiplos $50/$100)"
+    )
+
     # Estructura Financiera, Costos y Ofertas (Control de Margen de Ganancia)
     costo_compra = models.DecimalField(
         max_digits=12, decimal_places=2, default=0.00, verbose_name="Costo de Compra"
@@ -126,11 +177,131 @@ class Producto(models.Model):
         verbose_name_plural = "Productos"
         db_table = "productos"
 
+    @staticmethod
+    def redondear_hoja3(valor):
+        """
+        Aplica el redondeo comercial de la Hoja 8 (Hoja3) del libro precios_(2).xlsm:
+        - Para valores >= $1.000 COP redondea al múltiplo de $100 más cercano.
+        - Para valores < $1.000 COP redondea al múltiplo de $50 más cercano.
+        """
+        val = Decimal(str(valor or 0))
+        if val <= 0:
+            return Decimal('0.00')
+        paso = Decimal('100') if val >= Decimal('1000') else Decimal('50')
+        redondeado = (val / paso).quantize(Decimal('1'), rounding=ROUND_HALF_UP) * paso
+        return redondeado.quantize(Decimal('0.01'))
+
     # --------------------------------------------------------------------------
-    # PROPIEDADES FINANCIERAS Y DE COMPATIBILIDAD
-    # Permiten calcular rentabilidad en tiempo real y mantener compatibilidad
-    # con templates que usan .precio, .stock o necesitan ver promociones.
+    # PROPIEDADES FINANCIERAS, DE COMPATIBILIDAD Y DEL MOTOR DE MERMA EXCEL
     # --------------------------------------------------------------------------
+    @property
+    def codigo_mostrar(self):
+        """Retorna el código de la Hoja DATOS (ej. A16, GA01, E003) o genera uno automático."""
+        if self.codigo and self.codigo.strip():
+            return self.codigo.strip().upper()
+        prefijo = self.tipo_item or "P"
+        return f"{prefijo}{int(self.id_producto or 0):02d}"
+
+    @property
+    def etiqueta_tipo_item(self):
+        """Retorna la etiqueta corta según la clasificación de la Hoja DATOS."""
+        mapa = {
+            "P": "Perecedero [P]",
+            "G": "Granos [G]",
+            "E": "Empaques [E]",
+            "O": "Otros [O]",
+        }
+        return mapa.get(self.tipo_item, "Perecedero [P]")
+
+    @property
+    def unidades_utiles_bulto(self):
+        """
+        Calcula las unidades o kilos útiles vendibles por bulto/paca descontando la merma:
+        Fórmula Excel Hoja 2 (AG5 - AH5): Medida Bulto - Merma Kg.
+        En Granos [G] y Empaques [E], la merma es 0 y divide entre las unidades de la paca.
+        """
+        medida = Decimal(str(self.medida_bulto or 1))
+        merma = Decimal('0.00') if self.tipo_item in ('G', 'E') else Decimal(str(self.merma_kg or 0))
+        utiles = medida - merma
+        return utiles if utiles > Decimal('0.01') else Decimal('1.00')
+
+    @property
+    def costo_unitario_real_bulto(self):
+        """Calcula el costo real por unidad/kg descontando la merma del bulto."""
+        bulto = Decimal(str(self.costo_bulto or 0))
+        if bulto > 0:
+            return round(bulto / self.unidades_utiles_bulto, 2)
+        return Decimal(str(self.costo_compra or 0))
+
+    @property
+    def precio_venta_calculado_exacto(self):
+        """
+        Fórmula exacta de la Hoja 2 (Col AL: $ VENTA KL) y Hoja 5 (PEDIDO GRANOS):
+        $ Venta = [ Costo Bulto / (Medida - Merma) ] * Factor Utilidad
+        """
+        factor = Decimal(str(self.factor_utilidad or '1.40'))
+        if factor <= 0:
+            factor = Decimal('1.40')
+        costo_base = self.costo_unitario_real_bulto
+        return round(costo_base * factor, 2)
+
+    @property
+    def precio_venta_sugerido_hoja3(self):
+        """Retorna el precio sugerido aplicando el redondeo comercial de Hoja3."""
+        exacto = self.precio_venta_calculado_exacto
+        if self.redondeo_comercial:
+            return self.redondear_hoja3(exacto)
+        return exacto
+
+    @property
+    def porcentaje_utilidad_objetivo(self):
+        """Convierte el factor multiplicador (ej. 1.40) en porcentaje (+40%)."""
+        factor = Decimal(str(self.factor_utilidad or '1.40'))
+        return round((factor - Decimal('1.00')) * 100, 0)
+
+    @property
+    def cambio_costo_compra(self):
+        """Detecta si el costo del bulto/paca cambió respecto al mercado anterior (Cols AD / M)."""
+        ant = Decimal(str(self.costo_bulto_anterior or 0))
+        act = Decimal(str(self.costo_bulto or 0))
+        return bool(ant > 0 and act > 0 and act != ant)
+
+    @property
+    def diferencia_costo_bulto(self):
+        """Diferencia en pesos entre el costo del bulto actual y el anterior."""
+        ant = Decimal(str(self.costo_bulto_anterior or 0))
+        act = Decimal(str(self.costo_bulto or 0))
+        if ant > 0 and act > 0:
+            return act - ant
+        return Decimal('0.00')
+
+    @property
+    def cambio_precio_venta(self):
+        """
+        Fórmula Excel Hoja 2 (Col AF: CAMBIO $ VENTA? = IF(AL5<>AJ5, "SI", "NO"))
+        y Hoja 5 (Col U: CAMBIO $ VENTA?).
+        """
+        ant = Decimal(str(self.precio_venta_anterior or 0))
+        act = Decimal(str(self.precio_venta_unitario or 0))
+        return bool(ant > 0 and act > 0 and act != ant)
+
+    @property
+    def diferencia_precio_venta(self):
+        """Diferencia en pesos entre el precio de venta vigente y el precio del mercado anterior."""
+        ant = Decimal(str(self.precio_venta_anterior or 0))
+        act = Decimal(str(self.precio_venta_unitario or 0))
+        if ant > 0 and act > 0:
+            return act - ant
+        return Decimal('0.00')
+
+    @property
+    def visible_en_tienda(self):
+        """
+        Oculta los insumos internos de operación (Categoría E: Bolsas, Vinipel, Bandejas)
+        en la vitrina pública de clientes (catalogo_frutas.html), manteniéndolos en #inventario y #proveedores.
+        """
+        return self.tipo_item != "E"
+
     @property
     def precio_efectivo(self):
         """Retorna el precio de oferta si está activo y es válido, o el precio regular"""
@@ -175,6 +346,119 @@ class Producto(models.Model):
         oferta_tag = f" [OFERTA: ${self.precio_oferta:,.0f}]" if self.en_oferta and self.precio_oferta else ""
         nombre_display = f"{self.icono_emoji} {self.nombre}".strip() if self.icono_emoji else self.nombre
         return f"{nombre_display} - Venta: ${self.precio_venta_unitario:,.0f}{oferta_tag} (Costo: ${self.costo_compra:,.0f})"
+
+
+# ==============================================================================
+# 3B. ENTIDAD PEDIDO A PROVEEDOR Y LIQUIDACIÓN DE MERCADO
+# Integra las Hojas 2, 3, 4, 6 y 7 del libro precios_(2).xlsm:
+# - PEDIDO - PAGOS - PRECIOS + Macro Sub FILTRAR()
+# - Orden pedido (Envío WhatsApp / Impresión sin filas en 0)
+# - Formato Pedidos (Chequeo Pedido vs Recibido: Ped | Recb -> Suma al Stock)
+# - Hoja4 y RESUMEN PAGOS (Tabla dinámica y comparativo entre fechas de mercado)
+# ==============================================================================
+class PedidoProveedor(models.Model):
+    ESTADO_PAGO_CHOICES = [
+        ("Pendiente", "Pendiente"),
+        ("Pagado", "Pagado"),
+    ]
+
+    id_pedido = models.BigAutoField(primary_key=True)
+    fecha_mercado = models.DateField(default=timezone.now, verbose_name="Fecha de Mercado")
+    producto = models.ForeignKey(
+        Producto,
+        on_delete=models.CASCADE,
+        related_name="pedidos_mercado",
+        verbose_name="Producto / Insumo"
+    )
+    proveedor = models.ForeignKey(
+        Proveedor,
+        on_delete=models.CASCADE,
+        related_name="pedidos_mercado",
+        verbose_name="Proveedor Aliado"
+    )
+
+    # Cantidades pedidas por Sede (Columnas H..M de PEDIDO - PAGOS - PRECIOS)
+    cant_tibasosa = models.DecimalField(max_digits=8, decimal_places=1, default=0.0, verbose_name="Tibasosa")
+    cant_nobsa = models.DecimalField(max_digits=8, decimal_places=1, default=0.0, verbose_name="Nobsa")
+    cant_fira = models.DecimalField(max_digits=8, decimal_places=1, default=0.0, verbose_name="Fira")
+    cant_aquitania = models.DecimalField(max_digits=8, decimal_places=1, default=0.0, verbose_name="Aquitania")
+    cant_la14 = models.DecimalField(max_digits=8, decimal_places=1, default=0.0, verbose_name="La 14")
+    cant_la18 = models.DecimalField(max_digits=8, decimal_places=1, default=0.0, verbose_name="La 18")
+
+    # Chequeo de Recepción en Bodega (Hoja 4: Formato Pedidos -> Ped vs Recb)
+    cantidad_recibida = models.DecimalField(
+        max_digits=8, decimal_places=1, default=0.0, verbose_name="Bultos/Pacas Recibidos (Recb)"
+    )
+    recibido_confirmado = models.BooleanField(
+        default=False, verbose_name="¿Mercancía Recibida y Sumada al Stock?"
+    )
+
+    # Liquidación de Pagos y Comparativo (Columnas P, S..Y, Hoja4 y RESUMEN PAGOS)
+    costo_bulto = models.DecimalField(
+        max_digits=12, decimal_places=2, default=0.00, verbose_name="Precio Compra Bulto / Paca"
+    )
+    pago_mercado_anterior = models.DecimalField(
+        max_digits=12, decimal_places=2, default=0.00, verbose_name="Pago Mercado Anterior (Hoja4)"
+    )
+    estado_pago = models.CharField(
+        max_length=20, choices=ESTADO_PAGO_CHOICES, default="Pendiente", verbose_name="Estado de Pago"
+    )
+
+    class Meta:
+        verbose_name = "Pedido a Proveedor (Mercado)"
+        verbose_name_plural = "Pedidos a Proveedores (Mercado)"
+        db_table = "pedidos_proveedores"
+        ordering = ["proveedor__razon_social", "producto__nombre"]
+
+    @property
+    def cantidad_pedida(self):
+        """Suma total de bultos/pacas pedidos entre todas las sedes (Columna Ped)."""
+        return (
+            Decimal(str(self.cant_tibasosa or 0))
+            + Decimal(str(self.cant_nobsa or 0))
+            + Decimal(str(self.cant_fira or 0))
+            + Decimal(str(self.cant_aquitania or 0))
+            + Decimal(str(self.cant_la14 or 0))
+            + Decimal(str(self.cant_la18 or 0))
+        )
+
+    @property
+    def requerido(self):
+        """Fórmula Excel Hoja 2 (Col Q): =IF(SUM(H5:M5)=0, "NO", "SI")."""
+        return "SI" if self.cantidad_pedida > 0 else "NO"
+
+    @property
+    def bultos_efectivos_liquidacion(self):
+        """Si ya se registró recepción (Recb > 0 o confirmado), cobra sobre lo recibido; si no, sobre lo pedido."""
+        recb = Decimal(str(self.cantidad_recibida or 0))
+        if self.recibido_confirmado or recb > 0:
+            return recb
+        return self.cantidad_pedida
+
+    @property
+    def total_liquidacion(self):
+        """Fórmula Excel Hoja 2 (Col Y: TOTAL = Bultos * Precio Compra Bulto)."""
+        return round(self.bultos_efectivos_liquidacion * Decimal(str(self.costo_bulto or 0)), 2)
+
+    @property
+    def unidades_utiles_recibidas(self):
+        """Kilos o unidades netas que ingresan al Stock de #inventario: Recb * (Medida - Merma)."""
+        bultos = self.bultos_efectivos_liquidacion
+        return round(bultos * self.producto.unidades_utiles_bulto, 2)
+
+    @property
+    def recepcion_completa(self):
+        """Indica si lo recibido (Recb) coincide o supera lo pedido (Ped)."""
+        return self.cantidad_recibida >= self.cantidad_pedida and self.cantidad_pedida > 0
+
+    @property
+    def faltante_bultos(self):
+        """Bultos faltantes en el chequeo Ped vs Recb."""
+        diff = self.cantidad_pedida - Decimal(str(self.cantidad_recibida or 0))
+        return diff if diff > 0 else Decimal('0.0')
+
+    def __str__(self):
+        return f"Pedido {self.producto.codigo_mostrar} ({self.producto.nombre}) - {self.proveedor.razon_social}: Ped {self.cantidad_pedida} / Recb {self.cantidad_recibida}"
 
 
 # ==============================================================================

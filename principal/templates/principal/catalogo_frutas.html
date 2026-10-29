@@ -35,7 +35,7 @@
         </div>
     </div>
 
-    <!-- FILTROS POR PESTAÑAS (CHIPS) SIN EMOJIS -->
+    <!-- FILTROS POR PESTAÑAS (CHIPS) SIN EMOJIS + CATEGORÍAS DINÁMICAS DE #INVENTARIO -->
     <div class="filters-bar" role="tablist">
         <span class="filter-label">Filtrar:</span>
         <button class="filter-chip active" data-filter="all" role="tab">Todas</button>
@@ -45,6 +45,11 @@
         <button class="filter-chip" data-filter="berries" role="tab">Berries</button>
         <button class="filter-chip" data-filter="importadas" role="tab">Importadas</button>
         <button class="filter-chip" data-filter="exoticas" role="tab">Exóticas</button>
+        {% for cat in categorias %}
+          {% if 'ít' not in cat.nombre and 'rop' not in cat.nombre and 'err' not in cat.nombre and 'mpor' not in cat.nombre and 'xót' not in cat.nombre %}
+            <button class="filter-chip" data-filter="{{ cat.nombre|lower|slugify }}" role="tab">{{ cat.nombre }}</button>
+          {% endif %}
+        {% endfor %}
     </div>
 
     <!-- CONTADOR DE REFERENCIAS -->

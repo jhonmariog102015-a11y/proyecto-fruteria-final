@@ -1000,3 +1000,188 @@ class VentasTestCase(TestCase):
         self.assertContains(resp, 'badge-agotado')
         self.assertContains(resp, 'add-btn-disabled')
 
+
+class ExcelMacroWebIntegrationTestCase(TestCase):
+    """
+    Pruebas integrales de las 8 hojas del libro 'precios_(2).xlsm' implementadas en la web:
+    1. DATOS (código, proveedor, línea P/G/E y filtro de insumos internos).
+    2. PEDIDO - PAGOS - PRECIOS + Macro Sub FILTRAR() + Respaldo PRECIO BASE.
+    3. Orden pedido (vista imprimible y WhatsApp).
+    4. Formato Pedidos (Ped vs Recb con suma automática de stock en #inventario).
+    5. PEDIDO GRANOS (línea G sin merma).
+    6. Hoja4 (comparativo entre mercados anterior y actual).
+    7. RESUMEN PAGOS (consolidación por proveedor).
+    8. Hoja3 (redondeo comercial a múltiplos de $100 COP).
+    """
+
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from principal.models import Proveedor, PedidoProveedor
+        User = get_user_model()
+        self.admin = User.objects.create_user(
+            username='admin_excel',
+            password='password123',
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.client.login(username='admin_excel', password='password123')
+        self.cat = Categoria.objects.create(nombre='Cítricos')
+        self.prov = Proveedor.objects.create(
+            razon_social='Raúl (Finca Cítricos)',
+            nit_rut='900111222-3',
+            telefono='3112345678',
+            estado='Activo',
+        )
+        self.PedidoProveedor = PedidoProveedor
+
+    def test_formula_merma_y_redondeo_comercial_hoja3(self):
+        """Verifica que el costo unitario descuente la merma y redondee el precio al múltiplo de $100."""
+        prod = Producto.objects.create(
+            codigo='105',
+            tipo_item='P',
+            proveedor=self.prov,
+            nombre='Naranja Tangelo',
+            categoria=self.cat,
+            costo_bulto=Decimal('85000.00'),
+            medida_bulto=Decimal('25.00'),
+            merma_kg=Decimal('2.00'),
+            factor_utilidad=Decimal('1.35'),
+            redondeo_comercial=True,
+            costo_compra=Decimal('3695.65'),
+            precio_venta_unitario=Decimal('5000.00'),
+            stock_actual=Decimal('20.000'),
+        )
+        # 25 - 2 = 23 unidades útiles
+        self.assertEqual(prod.unidades_utiles_bulto, Decimal('23.00'))
+        # 85000 / 23 = 3695.65 -> * 1.35 = 4989.13 -> redondeado a múltiplo de $100 = 5000
+        self.assertEqual(prod.precio_venta_sugerido_hoja3, Decimal('5000.00'))
+        self.assertEqual(Producto.redondear_hoja3(Decimal('3241')), Decimal('3200'))
+        self.assertEqual(Producto.redondear_hoja3(Decimal('3250')), Decimal('3300'))
+
+    def test_insumos_empaques_tipo_e_ocultos_en_tienda_publica(self):
+        """Verifica que los ítems categoría E (Bolsas/Empaques de Hoja DATOS) no se exhiban al cliente."""
+        prod_fruver = Producto.objects.create(
+            codigo='101',
+            tipo_item='P',
+            nombre='Limón Tahití Visible',
+            categoria=self.cat,
+            costo_compra=Decimal('2000.00'),
+            precio_venta_unitario=Decimal('3200.00'),
+            stock_actual=Decimal('30.000'),
+        )
+        prod_bolsa = Producto.objects.create(
+            codigo='901',
+            tipo_item='E',
+            nombre='Bolsa T-25 Interna',
+            categoria=self.cat,
+            costo_compra=Decimal('8000.00'),
+            precio_venta_unitario=Decimal('9000.00'),
+            stock_actual=Decimal('10.000'),
+        )
+        self.assertTrue(prod_fruver.visible_en_tienda)
+        self.assertFalse(prod_bolsa.visible_en_tienda)
+
+        resp_catalogo = self.client.get(reverse('catalogo_frutas'))
+        self.assertContains(resp_catalogo, 'Limón Tahití Visible')
+        self.assertNotContains(resp_catalogo, 'Bolsa T-25 Interna')
+
+    def test_respaldo_precio_base_cuando_costo_bulto_es_cero(self):
+        """Verifica que si costo_bulto se envía en 0, se conserve el costo_bulto base anterior."""
+        prod = Producto.objects.create(
+            codigo='102',
+            tipo_item='P',
+            proveedor=self.prov,
+            nombre='Mandarina Arrayana',
+            categoria=self.cat,
+            costo_bulto=Decimal('75000.00'),
+            medida_bulto=Decimal('22.00'),
+            merma_kg=Decimal('2.00'),
+            factor_utilidad=Decimal('1.35'),
+            costo_compra=Decimal('3750.00'),
+            precio_venta_unitario=Decimal('5100.00'),
+            stock_actual=Decimal('40.000'),
+        )
+        resp = self.client.post(reverse('dashboard_editar_producto', args=[prod.id_producto]), {
+            'nombre': 'Mandarina Arrayana',
+            'categoria_id': self.cat.id_categoria,
+            'proveedor_id': self.prov.id_proveedor,
+            'codigo': '102',
+            'tipo_item': 'P',
+            'costo_bulto': '0',  # No se compró hoy: debe conservar $75,000
+            'medida_bulto': '22',
+            'merma_kg': '2',
+            'factor_utilidad': '1.35',
+            'costo_compra': '3750',
+            'precio_venta_unitario': '5100',
+            'stock_actual': '40',
+            'stock_minimo': '5',
+            'unidad_medida': 'kg',
+            'estado': 'Disponible',
+        })
+        self.assertRedirects(resp, reverse('dashboard'))
+        prod.refresh_from_db()
+        self.assertEqual(prod.costo_bulto, Decimal('75000.00'))
+
+    def test_pedido_sedes_recepcion_ped_vs_recb_y_macro_limpiar(self):
+        """Verifica el registro por sedes, chequeo Ped vs Recb sumando stock y Macro de limpieza."""
+        prod = Producto.objects.create(
+            codigo='103',
+            tipo_item='P',
+            proveedor=self.prov,
+            nombre='Piña Gold',
+            categoria=self.cat,
+            costo_bulto=Decimal('70000.00'),
+            medida_bulto=Decimal('20.00'),
+            merma_kg=Decimal('2.00'),  # 18 unidades útiles por bulto
+            factor_utilidad=Decimal('1.35'),
+            costo_compra=Decimal('3888.89'),
+            precio_venta_unitario=Decimal('5300.00'),
+            stock_actual=Decimal('10.000'),
+        )
+        # 1. Crear pedido por sedes (Tib=2, Nob=1, La14=1 -> Total Ped = 4 bultos)
+        resp_crear = self.client.post(reverse('dashboard_guardar_pedido_proveedor'), {
+            'id_producto': prod.id_producto,
+            'id_proveedor': self.prov.id_proveedor,
+            'cant_tibasosa': '2',
+            'cant_nobsa': '1',
+            'cant_fira': '0',
+            'cant_aquitania': '0',
+            'cant_la14': '1',
+            'cant_la18': '0',
+            'cantidad_recibida': '0',
+            'costo_bulto': '72000',
+            'pago_mercado_anterior': '210000',
+            'estado_pago': 'Pendiente',
+        })
+        self.assertRedirects(resp_crear, '/dashboard/#proveedores')
+        pedido = self.PedidoProveedor.objects.get(producto=prod)
+        self.assertEqual(pedido.cantidad_pedida, Decimal('4.00'))
+        self.assertEqual(pedido.requerido, 'SI')
+        self.assertEqual(pedido.total_liquidacion, Decimal('288000.00'))
+
+        # 2. Confirmar recepción física (Recb = 4 bultos -> +72 unidades útiles al stock)
+        resp_recb = self.client.post(
+            reverse('dashboard_confirmar_recepcion_pedido', args=[pedido.id_pedido]),
+            {'cantidad_recibida': '4'}
+        )
+        self.assertRedirects(resp_recb, '/dashboard/#proveedores')
+        pedido.refresh_from_db()
+        prod.refresh_from_db()
+        self.assertTrue(pedido.recibido_confirmado)
+        # Stock inicial 10 + (4 bultos * 18 útiles) = 82
+        self.assertEqual(prod.stock_actual, Decimal('82.000'))
+
+        # 3. Ver Orden de Pedido (Hoja 3)
+        resp_orden = self.client.get(reverse('dashboard_orden_pedido'))
+        self.assertEqual(resp_orden.status_code, 200)
+        self.assertContains(resp_orden, 'Piña Gold')
+
+        # 4. Ejecutar Macro Limpiar Planilla (Nuevo Mercado)
+        resp_limpiar = self.client.post(reverse('dashboard_macro_limpiar_pedidos'))
+        self.assertRedirects(resp_limpiar, '/dashboard/#proveedores')
+        pedido.refresh_from_db()
+        self.assertEqual(pedido.cantidad_pedida, Decimal('0.00'))
+        self.assertEqual(pedido.requerido, 'NO')
+        self.assertEqual(pedido.pago_mercado_anterior, Decimal('288000.00'))
+
+

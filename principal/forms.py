@@ -26,14 +26,25 @@ class FormularioInicioSesion(AuthenticationForm):
 
 class ProductoForm(forms.ModelForm):
     """
-    Formulario para creación y edición de productos agrícolas.
-    Aplica validaciones financieras de margen y coherencia de precios.
+    Formulario para creación y edición de productos agrícolas, granos e insumos.
+    Aplica validaciones financieras de margen, coherencia de precios y liquidación
+    automática por bulto/paca con merma y redondeo comercial (Hojas: DATOS, PRECIOS, GRANOS y Hoja3).
     """
     class Meta:
         model = Producto
         fields = [
             'categoria',
+            'proveedor',
+            'codigo',
+            'tipo_item',
             'nombre',
+            'costo_bulto',
+            'costo_bulto_anterior',
+            'medida_bulto',
+            'merma_kg',
+            'factor_utilidad',
+            'precio_venta_anterior',
+            'redondeo_comercial',
             'costo_compra',
             'precio_venta_unitario',
             'en_oferta',
@@ -49,7 +60,17 @@ class ProductoForm(forms.ModelForm):
         ]
         labels: ClassVar[dict[str, str]] = {
             'categoria': 'Categoría',
+            'proveedor': 'Proveedor aliado (Hoja DATOS)',
+            'codigo': 'Código (Hoja DATOS)',
+            'tipo_item': 'Línea Operativa (P/G/E/O)',
             'nombre': 'Nombre del producto',
+            'costo_bulto': 'Costo del Bulto / Paca',
+            'costo_bulto_anterior': 'Costo Bulto Anterior',
+            'medida_bulto': 'Medida Bulto / Unidades por Paca',
+            'merma_kg': 'Merma en Kg',
+            'factor_utilidad': 'Factor % Utilidad (ej. 1.40)',
+            'precio_venta_anterior': 'Precio Venta Anterior',
+            'redondeo_comercial': 'Redondeo Comercial Hoja3 ($50/$100)',
             'costo_compra': 'Costo de compra',
             'precio_venta_unitario': 'Precio de venta unitario',
             'en_oferta': '¿En oferta / promoción?',
@@ -65,7 +86,17 @@ class ProductoForm(forms.ModelForm):
         }
         widgets: ClassVar[dict[str, forms.Widget]] = {
             'categoria': forms.Select(attrs={'class': 'form-select'}),
+            'proveedor': forms.Select(attrs={'class': 'form-select'}),
+            'codigo': forms.TextInput(attrs={'class': 'form-control'}),
+            'tipo_item': forms.Select(attrs={'class': 'form-select'}),
             'nombre': forms.TextInput(attrs={'class': 'form-control'}),
+            'costo_bulto': forms.NumberInput(attrs={'class': 'form-control', 'min': '0', 'step': '0.01'}),
+            'costo_bulto_anterior': forms.NumberInput(attrs={'class': 'form-control', 'min': '0', 'step': '0.01'}),
+            'medida_bulto': forms.NumberInput(attrs={'class': 'form-control', 'min': '0.01', 'step': '0.01'}),
+            'merma_kg': forms.NumberInput(attrs={'class': 'form-control', 'min': '0', 'step': '0.01'}),
+            'factor_utilidad': forms.NumberInput(attrs={'class': 'form-control', 'min': '1.01', 'step': '0.01'}),
+            'precio_venta_anterior': forms.NumberInput(attrs={'class': 'form-control', 'min': '0', 'step': '0.01'}),
+            'redondeo_comercial': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
             'costo_compra': forms.NumberInput(attrs={'class': 'form-control', 'min': '0', 'step': '0.01'}),
             'precio_venta_unitario': forms.NumberInput(attrs={'class': 'form-control', 'min': '0', 'step': '0.01'}),
             'en_oferta': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
@@ -81,7 +112,6 @@ class ProductoForm(forms.ModelForm):
         }
 
     def __init__(self, *args, **kwargs):
-        # Normalizar ya sea que data venga como args[0] o kwargs['data']
         data = None
         if len(args) > 0 and args[0] is not None:
             data = args[0].copy()
@@ -92,12 +122,17 @@ class ProductoForm(forms.ModelForm):
         inst = kwargs.get('instance')
 
         if data is not None:
-            # Mapeo retrocompatible con templates y tests que envían categoria_id
             if 'categoria_id' in data and not data.get('categoria'):
                 data['categoria'] = data.get('categoria_id')
+            if 'proveedor_id' in data and not data.get('proveedor'):
+                data['proveedor'] = data.get('proveedor_id')
 
-            # Normalización de números con coma a punto
-            for campo in ['costo_compra', 'precio_venta_unitario', 'precio_oferta', 'stock_actual', 'stock_minimo']:
+            campos_num = [
+                'costo_compra', 'precio_venta_unitario', 'precio_oferta',
+                'stock_actual', 'stock_minimo', 'costo_bulto', 'costo_bulto_anterior',
+                'medida_bulto', 'merma_kg', 'factor_utilidad', 'precio_venta_anterior'
+            ]
+            for campo in campos_num:
                 if campo in data and isinstance(data[campo], str):
                     val = data[campo].strip().replace(',', '.')
                     if campo == 'precio_oferta' and (val == '' or not data.get('en_oferta')):
@@ -105,7 +140,6 @@ class ProductoForm(forms.ModelForm):
                     else:
                         data[campo] = val
 
-            # Respaldos predeterminados para asegurar consistencia
             if not data.get('imagen_url'):
                 data['imagen_url'] = getattr(inst, 'imagen_url', '') or 'https://images.unsplash.com/photo-1619566636858-adf3ef46400b?q=80&w=600&auto=format&fit=crop'
             if not data.get('origen'):
@@ -116,8 +150,24 @@ class ProductoForm(forms.ModelForm):
                 data['estado'] = getattr(inst, 'estado', '') or 'Disponible'
             if not data.get('unidad_medida'):
                 data['unidad_medida'] = getattr(inst, 'unidad_medida', '') or 'kg'
+            if not data.get('tipo_item'):
+                data['tipo_item'] = getattr(inst, 'tipo_item', '') or 'P'
+            if 'codigo' not in data or data.get('codigo') is None:
+                data['codigo'] = getattr(inst, 'codigo', '') or ''
             if 'costo_compra' not in data or data.get('costo_compra') in [None, '']:
                 data['costo_compra'] = str(getattr(inst, 'costo_compra', '0.00') if getattr(inst, 'costo_compra', None) is not None else '0.00')
+            if 'costo_bulto' not in data or data.get('costo_bulto') in [None, '']:
+                data['costo_bulto'] = str(getattr(inst, 'costo_bulto', '0.00') if getattr(inst, 'costo_bulto', None) is not None else '0.00')
+            if 'costo_bulto_anterior' not in data or data.get('costo_bulto_anterior') in [None, '']:
+                data['costo_bulto_anterior'] = str(getattr(inst, 'costo_bulto_anterior', '0.00') if getattr(inst, 'costo_bulto_anterior', None) is not None else '0.00')
+            if 'medida_bulto' not in data or data.get('medida_bulto') in [None, '']:
+                data['medida_bulto'] = str(getattr(inst, 'medida_bulto', '1.00') if getattr(inst, 'medida_bulto', None) is not None else '1.00')
+            if 'merma_kg' not in data or data.get('merma_kg') in [None, '']:
+                data['merma_kg'] = str(getattr(inst, 'merma_kg', '0.00') if getattr(inst, 'merma_kg', None) is not None else '0.00')
+            if 'factor_utilidad' not in data or data.get('factor_utilidad') in [None, '']:
+                data['factor_utilidad'] = str(getattr(inst, 'factor_utilidad', '1.40') if getattr(inst, 'factor_utilidad', None) is not None else '1.40')
+            if 'precio_venta_anterior' not in data or data.get('precio_venta_anterior') in [None, '']:
+                data['precio_venta_anterior'] = str(getattr(inst, 'precio_venta_anterior', '0.00') if getattr(inst, 'precio_venta_anterior', None) is not None else '0.00')
             if 'brix_minimo' not in data or data.get('brix_minimo') in [None, '']:
                 data['brix_minimo'] = str(getattr(inst, 'brix_minimo', '0.00') if getattr(inst, 'brix_minimo', None) is not None else '0.00')
             if 'stock_minimo' not in data or data.get('stock_minimo') in [None, '']:
@@ -130,7 +180,14 @@ class ProductoForm(forms.ModelForm):
                 kwargs['data'] = data
 
         super().__init__(*args, **kwargs)
-        for campo_opcional in ['costo_compra', 'brix_minimo', 'origen', 'icono_emoji', 'imagen_url', 'en_oferta', 'precio_oferta', 'stock_minimo', 'unidad_medida', 'estado']:
+        opcionales = [
+            'proveedor', 'codigo', 'tipo_item', 'costo_bulto', 'costo_bulto_anterior',
+            'medida_bulto', 'merma_kg', 'factor_utilidad', 'precio_venta_anterior',
+            'redondeo_comercial', 'costo_compra', 'brix_minimo', 'origen',
+            'icono_emoji', 'imagen_url', 'en_oferta', 'precio_oferta',
+            'stock_minimo', 'unidad_medida', 'estado'
+        ]
+        for campo_opcional in opcionales:
             if campo_opcional in self.fields:
                 self.fields[campo_opcional].required = False
 
@@ -190,7 +247,7 @@ class ProductoForm(forms.ModelForm):
 
     def clean(self):
         cleaned_data = super().clean()
-        costo = cleaned_data.get('costo_compra')
+        costo = cleaned_data.get('costo_compra') or Decimal('0.00')
         precio = cleaned_data.get('precio_venta_unitario')
         en_oferta = cleaned_data.get('en_oferta')
         precio_oferta = cleaned_data.get('precio_oferta')

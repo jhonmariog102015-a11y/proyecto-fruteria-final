@@ -7,11 +7,11 @@
 #    unificaron las vistas de error 404 y 500 ('error_404_view', 'error_500_view').
 # 2. Se integró 'CustomLoginView' para redirigir inteligentemente según el rol
 #    del usuario (personal operativo -> '/dashboard/', cliente -> '/').
-# 3. Se agregaron las rutas para conectar el carrito de WhatsApp con Ventas
-#    ('/api/pedido-whatsapp/'), sincronización en tiempo real ('/api/estado-tiempo-real/'),
-#    exportar ventas a CSV y generar recibos imprimibles.
-# 4. Se eliminó el módulo secundario duplicado de ventas ('/dashboard/ventas/...')
-#    dejando únicamente el módulo definitivo dentro de '/dashboard/#ventas'.
+# 3. Se agregaron las rutas de integración de las 8 hojas del Excel precios_(2).xlsm:
+#    - Planilla de pedidos por sede y liquidación ('/dashboard/proveedor/pedido/guardar/')
+#    - Confirmación de recepción Ped vs Recb -> Stock ('/dashboard/proveedor/pedido/<id>/recibir/')
+#    - Macro Sub FILTRAR() / Limpiar planilla ('/dashboard/proveedor/pedido/macro-limpiar/')
+#    - Orden de Pedido imprimible y WhatsApp ('/dashboard/proveedor/orden-pedido/')
 # ==============================================================================
 
 from django.contrib import admin
@@ -38,6 +38,10 @@ from principal.views import (
     crear_proveedor_dashboard,
     editar_proveedor_dashboard,
     eliminar_proveedor_dashboard,
+    guardar_pedido_proveedor_dashboard,
+    confirmar_recepcion_pedido_dashboard,
+    macro_limpiar_pedidos_dashboard,
+    orden_pedido_proveedor_view,
     error_404_view,
     error_500_view,
     logout_view,
@@ -86,10 +90,14 @@ urlpatterns = [
     path('dashboard/inventario/exportar-csv/', exportar_inventario_csv, name='dashboard_exportar_inventario_csv'),
     path('dashboard/ventas/exportar-csv/', exportar_ventas_csv, name='dashboard_exportar_ventas_csv'),
 
-    # Gestión de proveedores agrícolas
+    # Gestión de proveedores agrícolas y Planilla de Pedidos / Liquidación Excel
     path('dashboard/proveedor/crear/', crear_proveedor_dashboard, name='dashboard_crear_proveedor'),
     path('dashboard/proveedor/<int:id_proveedor>/editar/', editar_proveedor_dashboard, name='dashboard_editar_proveedor'),
     path('dashboard/proveedor/<int:id_proveedor>/eliminar/', eliminar_proveedor_dashboard, name='dashboard_eliminar_proveedor'),
+    path('dashboard/proveedor/pedido/guardar/', guardar_pedido_proveedor_dashboard, name='dashboard_guardar_pedido_proveedor'),
+    path('dashboard/proveedor/pedido/<int:id_pedido>/recibir/', confirmar_recepcion_pedido_dashboard, name='dashboard_confirmar_recepcion_pedido'),
+    path('dashboard/proveedor/pedido/macro-limpiar/', macro_limpiar_pedidos_dashboard, name='dashboard_macro_limpiar_pedidos'),
+    path('dashboard/proveedor/orden-pedido/', orden_pedido_proveedor_view, name='dashboard_orden_pedido'),
 
     # Gestión de ventas directas desde modal en Dashboard y comprobante imprimible
     path('dashboard/venta/crear/', crear_venta_dashboard, name='dashboard_crear_venta'),
@@ -149,6 +157,5 @@ urlpatterns = [
     path('500/', error_500_view, name='error_500_preview'),
 ]
 
-# Manejadores globales de error HTTP para producción
 handler404 = 'principal.views.error_404_view'
 handler500 = 'principal.views.error_500_view'

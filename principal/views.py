@@ -2,24 +2,29 @@
 # CONTROLADOR DE VISTAS (principal/views.py)
 # Gestiona la lógica de negocio, consultas al ORM y renderizado de plantillas.
 # ==============================================================================
-# NOTA TÉCNICA PARA EL EQUIPO (GAES - AUDITORÍA DE CALIDAD Y SEGURIDAD):
+# NOTA TÉCNICA PARA EL EQUIPO (GAES - AUDITORÍA DE CALIDAD, SEGURIDAD Y EXCEL):
 # 1. Control de Acceso Basado en Roles (RBAC): Se implementaron la función
 #    'es_personal_operativo', el decorador '@personal_requerido' y el mixin
 #    'PersonalRequeridoMixin' para proteger '/dashboard/', '/gestion/' y '/ventas/'
 #    frente a cuentas públicas registradas como 'cliente'.
-# 2. Unificación de Validación de Ventas: Se creó el helper '_extraer_datos_venta'
-#    para sanear montos con 'Decimal', evitar descuentos mayores al subtotal y
-#    prevenir errores 500 tanto en los modales del dashboard como en las vistas CRUD.
-# 3. Prevención de Open Redirect: Se agregó '_obtener_redireccion_segura' usando
-#    'url_has_allowed_host_and_scheme' de Django para validar el parámetro 'next'.
-# 4. Estandarización de Plantillas: Se renombró 'Registro.html' a 'registro.html'
-#    en minúsculas para compatibilidad con sistemas operativos Linux/Unix.
+# 2. Integración Completa de las 8 Hojas del Libro Excel (precios_(2).xlsm):
+#    - Hoja 1 (DATOS): Conexión Producto <-> Proveedor, Código, Línea [P/G/E/O], Medida y Merma.
+#    - Hoja 2 (PEDIDO-PAGOS-PRECIOS + Macro FILTRAR): Cálculo con merma, alerta ¿Cambió $ Venta?,
+#      fórmula de respaldo PRECIO BASE (si compra hoy = 0 conserva precio anterior) y filtro > 0.
+#    - Hoja 3 (Orden pedido): Generador imprimible y envío directo a WhatsApp por proveedor.
+#    - Hoja 4 (Formato Pedidos Ped vs Recb): Al confirmar recibidos (Recb) suma automáticamente
+#      los kilos/unidades útiles (Medida - Merma) al stock_actual de #inventario.
+#    - Hoja 5 (PEDIDO GRANOS) y Hoja 8 (Hoja3): Cálculo de pacas sin merma y redondeo comercial
+#      automático a múltiplos de $50 / $100 COP.
+#    - Hoja 6 (Hoja4) y Hoja 7 (RESUMEN PAGOS): Tabla dinámica de liquidación por proveedor
+#      y comparativo entre fechas de mercado conectado con #resumen.
 # ==============================================================================
 
 import csv
 import json
 from decimal import Decimal, InvalidOperation
 from functools import wraps
+from urllib.parse import quote
 from django.contrib import messages
 from django.contrib.auth import get_user_model, logout, login as auth_login, views as auth_views
 from django.contrib.auth.models import User
@@ -35,7 +40,10 @@ from django.views.generic import ListView, CreateView, UpdateView, DeleteView
 from django.core.validators import validate_email
 from django.core.exceptions import ValidationError
 from django.contrib.auth.password_validation import validate_password
-from .models import Producto, Categoria, Proveedor, PerfilUsuario, Venta, Cliente
+from .models import (
+    Producto, Categoria, Proveedor, PedidoProveedor,
+    PerfilUsuario, Venta, Cliente
+)
 from .forms import ProductoForm, CategoriaForm, ProveedorForm
 
 
@@ -148,22 +156,90 @@ def _extraer_datos_venta(post_data):
     }
 
 
+def _sincronizar_datos_excel_iniciales():
+    """
+    Inicializa de forma no destructiva los metadatos de la Hoja DATOS (código, proveedor,
+    medida bulto, merma, factor utilidad y planilla inicial de pedidos por sede) cuando
+    los productos aún no tienen proveedor asignado, sin alterar precios ni stocks existentes.
+    """
+    proveedores = list(Proveedor.objects.order_by('id_proveedor'))
+    productos = list(Producto.objects.select_related('categoria', 'proveedor').order_by('id_producto'))
+    if not proveedores or not productos:
+        return
+
+    plantillas_excel = [
+        ("A16", "P", Decimal("21.00"), Decimal("2.00"), Decimal("1.40"), Decimal("-600.00")),
+        ("F04", "P", Decimal("11.00"), Decimal("1.00"), Decimal("1.45"), Decimal("0.00")),
+        ("A32", "P", Decimal("10.00"), Decimal("1.00"), Decimal("1.50"), Decimal("-500.00")),
+        ("M01", "P", Decimal("23.00"), Decimal("2.00"), Decimal("1.40"), Decimal("0.00")),
+        ("N05", "P", Decimal("25.00"), Decimal("2.00"), Decimal("1.35"), Decimal("0.00")),
+        ("L02", "P", Decimal("22.00"), Decimal("2.00"), Decimal("1.45"), Decimal("-400.00")),
+        ("K01", "P", Decimal("10.00"), Decimal("0.50"), Decimal("1.50"), Decimal("0.00")),
+        ("P18", "P", Decimal("20.00"), Decimal("2.00"), Decimal("1.40"), Decimal("-300.00")),
+        ("B02", "P", Decimal("20.00"), Decimal("2.00"), Decimal("1.35"), Decimal("0.00")),
+        ("M14", "P", Decimal("18.00"), Decimal("1.50"), Decimal("1.40"), Decimal("0.00")),
+    ]
+
+    for idx, prod in enumerate(productos):
+        cambio = False
+        tpl = plantillas_excel[idx % len(plantillas_excel)]
+        if not prod.proveedor_id:
+            prod.proveedor = proveedores[idx % len(proveedores)]
+            cambio = True
+        if not prod.codigo:
+            prod.codigo = tpl[0] if idx < len(plantillas_excel) else f"P{prod.id_producto:02d}"
+            cambio = True
+        if prod.costo_bulto <= 0 and prod.costo_compra > 0:
+            medida = tpl[2]
+            merma = tpl[3]
+            utiles = max(Decimal("1.00"), medida - merma)
+            prod.medida_bulto = medida
+            prod.merma_kg = merma
+            prod.factor_utilidad = tpl[4]
+            prod.costo_bulto = round(prod.costo_compra * utiles, 2)
+            diff_ant = tpl[5]
+            prod.costo_bulto_anterior = max(Decimal("1000.00"), prod.costo_bulto + (diff_ant * Decimal("10")))
+            prod.precio_venta_anterior = max(Decimal("500.00"), prod.precio_venta_unitario + diff_ant)
+            cambio = True
+        if cambio:
+            prod.save()
+
+    if not PedidoProveedor.objects.exists():
+        sedes_demo = [
+            (Decimal("2.0"), Decimal("1.0"), Decimal("0.0"), Decimal("1.0"), Decimal("2.0"), Decimal("2.0"), Decimal("8.0"), True, Decimal("489000.00")),
+            (Decimal("1.0"), Decimal("1.0"), Decimal("1.0"), Decimal("0.0"), Decimal("2.0"), Decimal("1.0"), Decimal("5.0"), False, Decimal("390000.00")),
+            (Decimal("3.0"), Decimal("2.0"), Decimal("1.0"), Decimal("1.0"), Decimal("3.0"), Decimal("2.0"), Decimal("12.0"), True, Decimal("520000.00")),
+            (Decimal("1.0"), Decimal("0.0"), Decimal("1.0"), Decimal("1.0"), Decimal("2.0"), Decimal("1.0"), Decimal("6.0"), True, Decimal("310000.00")),
+            (Decimal("0.0"), Decimal("0.0"), Decimal("0.0"), Decimal("0.0"), Decimal("0.0"), Decimal("0.0"), Decimal("0.0"), False, Decimal("185000.00")),
+        ]
+        for idx, prod in enumerate(productos[:min(len(productos), 6)]):
+            prov = prod.proveedor or proveedores[idx % len(proveedores)]
+            sd = sedes_demo[idx % len(sedes_demo)]
+            bulto_val = prod.costo_bulto if prod.costo_bulto > 0 else max(Decimal("45000.00"), prod.costo_compra * Decimal("18"))
+            PedidoProveedor.objects.create(
+                producto=prod,
+                proveedor=prov,
+                cant_tibasosa=sd[0],
+                cant_nobsa=sd[1],
+                cant_fira=sd[2],
+                cant_aquitania=sd[3],
+                cant_la14=sd[4],
+                cant_la18=sd[5],
+                cantidad_recibida=sd[6],
+                recibido_confirmado=sd[7],
+                costo_bulto=bulto_val,
+                pago_mercado_anterior=sd[8],
+                estado_pago="Pendiente",
+            )
+
+
 def inicio(request):
     """
     VISTA PRINCIPAL / LANDING PAGE ('/' y '/inicio/')
-    -------------------------------------------------
-    1. Consulta la base de datos para obtener todos los productos ordenados por su ID.
-    2. Utiliza 'select_related('categoria')' para optimizar la consulta SQL (JOIN)
-       y evitar problemas de rendimiento (N+1 queries).
-    3. Obtiene todas las categorías disponibles para alimentar las tarjetas y filtros.
-    4. Envía los datos al contexto para que 'index.html' dibuje dinámicamente las tarjetas.
     """
-    # NOTA PARA EL EQUIPO: Al retirar el carrusel duplicado de 'index.html',
-    # la portada solo requiere el conteo total de referencias ('total_productos'),
-    # optimizando la velocidad de carga inicial con un único COUNT(*) en SQL.
     context = {
         'titulo': 'Al Paso Frutería — Mercado Campesino',
-        'total_productos': Producto.objects.count(),
+        'total_productos': Producto.objects.exclude(tipo_item='E').count(),
     }
     return render(request, 'principal/index.html', context)
 
@@ -172,11 +248,16 @@ def catalogo_frutas_view(request):
     """
     CATÁLOGO INTERACTIVO DE FRUTAS ('/catalogo-frutas/')
     ----------------------------------------------------
-    Renderiza la vitrina especializada de frutas donde el usuario puede
-    interactuar con filtros reactivos en vivo, grados Brix (°Brix), origen y precios.
+    NOTA TÉCNICA (HOJA DATOS):
+    Excluye los insumos internos de operación (tipo_item='E': Empaques, Bolsas, Vinipel)
+    para que solo sean visibles en #inventario, #proveedores y #resumen administrativo.
     """
-    productos = Producto.objects.select_related('categoria').all().order_by('id_producto')
-    categorias = Categoria.objects.all()
+    productos = (
+        Producto.objects.select_related('categoria', 'proveedor')
+        .exclude(tipo_item='E')
+        .order_by('id_producto')
+    )
+    categorias = Categoria.objects.all().order_by('nombre')
     context = {
         'titulo': 'Catálogo de Frutas Frescas — Al Paso Frutería',
         'productos': productos,
@@ -188,18 +269,22 @@ def catalogo_frutas_view(request):
 
 def _calcular_metricas_reales():
     """
-    MOTOR CENTRAL DE MÉTRICAS REALES (PRODUCTOS, INVENTARIO Y GANANCIAS POR PERIODO)
-    --------------------------------------------------------------------------------
-    NOTA TÉCNICA PARA EL EQUIPO (GAES):
+    MOTOR CENTRAL DE MÉTRICAS REALES (PRODUCTOS, INVENTARIO, LIQUIDACIÓN PROVEEDORES Y GANANCIAS)
+    ---------------------------------------------------------------------------------------------
     Calcula en tiempo real a partir de la base de datos:
-    1. Valoración real del catálogo completo (todos los productos, costos, precios y márgenes).
-    2. Ganancias netas reales de todo lo vendido filtradas por DÍA (Hoy), MES actual,
-       AÑO actual e Histórico General, aplicando la razón real de utilidad del catálogo.
+    1. Valoración real del catálogo completo y parámetros de merma/bulto (Hojas 1, 2, 5 y 8).
+    2. Liquidación de pedidos por proveedor y comparativo entre mercados (Hojas 2, 3, 4, 6 y 7).
+    3. Ganancias netas reales de todo lo vendido filtradas por DÍA, MES, AÑO y General.
     """
-    productos = list(Producto.objects.select_related('categoria').all().order_by('id_producto'))
+    productos = list(Producto.objects.select_related('categoria', 'proveedor').all().order_by('id_producto'))
     categorias = list(Categoria.objects.annotate(num_productos=Count('productos')).order_by('nombre'))
     total_productos = len(productos)
     total_ofertas = sum(1 for p in productos if p.en_oferta)
+
+    total_perecederos_p = sum(1 for p in productos if p.tipo_item == 'P')
+    total_granos_g = sum(1 for p in productos if p.tipo_item == 'G')
+    total_empaques_e = sum(1 for p in productos if p.tipo_item == 'E')
+    total_cambio_precio = sum(1 for p in productos if p.cambio_precio_venta)
 
     productos_bajo_stock = [p for p in productos if p.stock_actual <= p.stock_minimo]
     total_bajo_stock = len(productos_bajo_stock)
@@ -211,7 +296,6 @@ def _calcular_metricas_reales():
     ganancia_potencial = valor_venta_potencial - inversion_total
     margen_promedio = round((ganancia_potencial / inversion_total * 100), 1) if inversion_total > 0 else Decimal('0.0')
 
-    # Razón real de ganancia sobre precio de venta basada en los productos actuales
     suma_precios_unit = sum(p.precio_efectivo for p in productos) or Decimal('0.00')
     suma_margenes_unit = sum(p.margen_ganancia for p in productos) or Decimal('0.00')
     if valor_venta_potencial > 0:
@@ -221,7 +305,6 @@ def _calcular_metricas_reales():
     else:
         ratio_ganancia_venta = Decimal('0.30')
 
-    # Datos de TODOS los productos para tablas y gráficas de Resumen
     productos_resumen = []
     for p in productos:
         inv_p = round(p.costo_compra * p.stock_actual, 2)
@@ -230,8 +313,29 @@ def _calcular_metricas_reales():
         productos_resumen.append({
             'id': p.id_producto,
             'id_producto': p.id_producto,
+            'codigo': p.codigo_mostrar,
+            'tipo_item': p.tipo_item,
+            'etiqueta_tipo_item': p.etiqueta_tipo_item,
             'nombre': p.nombre,
             'categoria': p.categoria.nombre if p.categoria else 'General',
+            'proveedor_id': p.proveedor.id_proveedor if p.proveedor else None,
+            'proveedor_nombre': p.proveedor.razon_social if p.proveedor else 'Sin asignar',
+            'proveedor_telefono': p.proveedor.telefono if p.proveedor else '',
+            'costo_bulto': float(p.costo_bulto),
+            'costo_bulto_anterior': float(p.costo_bulto_anterior),
+            'medida_bulto': float(p.medida_bulto),
+            'merma_kg': float(p.merma_kg),
+            'unidades_utiles_bulto': float(p.unidades_utiles_bulto),
+            'factor_utilidad': float(p.factor_utilidad),
+            'porcentaje_utilidad_objetivo': int(p.porcentaje_utilidad_objetivo),
+            'precio_venta_calculado_exacto': float(p.precio_venta_calculado_exacto),
+            'precio_venta_sugerido_hoja3': float(p.precio_venta_sugerido_hoja3),
+            'precio_venta_anterior': float(p.precio_venta_anterior),
+            'cambio_precio_venta': bool(p.cambio_precio_venta),
+            'diferencia_precio_venta': float(p.diferencia_precio_venta),
+            'cambio_costo_compra': bool(p.cambio_costo_compra),
+            'diferencia_costo_bulto': float(p.diferencia_costo_bulto),
+            'redondeo_comercial': bool(p.redondeo_comercial),
             'costo_compra': float(p.costo_compra),
             'precio_venta_unitario': float(p.precio_venta_unitario),
             'precio_oferta': float(p.precio_oferta) if p.precio_oferta else None,
@@ -253,6 +357,77 @@ def _calcular_metricas_reales():
             'valor_venta_prod': float(val_p),
             'ganancia_total_prod': float(gan_p),
         })
+
+    # Liquidación de Pedidos a Proveedores (Hojas 2, 3, 4, 6 y 7: RESUMEN PAGOS + Hoja4)
+    pedidos_proveedores = list(
+        PedidoProveedor.objects.select_related('producto', 'proveedor').order_by('-id_pedido')
+    )
+    total_bultos_pedidos = sum((ped.cantidad_pedida for ped in pedidos_proveedores), Decimal('0.0'))
+    total_bultos_recibidos = sum((ped.cantidad_recibida for ped in pedidos_proveedores), Decimal('0.0'))
+    total_items_requeridos_si = sum(1 for ped in pedidos_proveedores if ped.requerido == 'SI')
+
+    mapa_resumen_prov = {}
+    for ped in pedidos_proveedores:
+        pid = ped.proveedor_id
+        if pid not in mapa_resumen_prov:
+            mapa_resumen_prov[pid] = {
+                'id_proveedor': pid,
+                'razon_social': ped.proveedor.razon_social,
+                'telefono': ped.proveedor.telefono or '',
+                'mercado_anterior': Decimal('0.00'),
+                'mercado_actual': Decimal('0.00'),
+                'bultos_pedidos': Decimal('0.0'),
+                'bultos_recibidos': Decimal('0.0'),
+                'items_requeridos': [],
+            }
+        entry = mapa_resumen_prov[pid]
+        entry['mercado_anterior'] += Decimal(str(ped.pago_mercado_anterior or 0))
+        entry['mercado_actual'] += ped.total_liquidacion
+        entry['bultos_pedidos'] += ped.cantidad_pedida
+        entry['bultos_recibidos'] += ped.cantidad_recibida
+        if ped.cantidad_pedida > 0:
+            entry['items_requeridos'].append(
+                f"• {ped.producto.codigo_mostrar} {ped.producto.nombre}: {ped.cantidad_pedida:g} bultos (${ped.total_liquidacion:,.0f})"
+            )
+
+    resumen_pagos_proveedores = []
+    total_liquidacion_mercado_actual = Decimal('0.00')
+    total_liquidacion_mercado_anterior = Decimal('0.00')
+
+    for entry in mapa_resumen_prov.values():
+        m_ant = entry['mercado_anterior']
+        m_act = entry['mercado_actual']
+        tot_mercados = m_ant + m_act
+        diff_m = m_act - m_ant
+        total_liquidacion_mercado_actual += m_act
+        total_liquidacion_mercado_anterior += m_ant
+
+        tel_clean = ''.join(ch for ch in entry['telefono'] if ch.isdigit())
+        if tel_clean and not tel_clean.startswith('57'):
+            tel_clean = '57' + tel_clean
+        lineas_wa = '\n'.join(entry['items_requeridos']) if entry['items_requeridos'] else '• Sin pedidos pendientes'
+        texto_wa = (
+            f"Hola *{entry['razon_social']}*, enviamos la *Orden de Pedido - Al Paso Frutería*:\n"
+            f"{lineas_wa}\n"
+            f"*Total Liquidación Estimada:* ${m_act:,.0f} COP"
+        )
+        wa_url = f"https://wa.me/{tel_clean}?text={quote(texto_wa)}" if tel_clean else ""
+
+        resumen_pagos_proveedores.append({
+            'id_proveedor': entry['id_proveedor'],
+            'razon_social': entry['razon_social'],
+            'telefono': entry['telefono'],
+            'mercado_anterior': m_ant,
+            'mercado_actual': m_act,
+            'total_mercados': tot_mercados,
+            'diferencia_mercados': diff_m,
+            'bultos_pedidos': entry['bultos_pedidos'],
+            'bultos_recibidos': entry['bultos_recibidos'],
+            'items_count': len(entry['items_requeridos']),
+            'whatsapp_orden_url': wa_url,
+        })
+
+    diferencia_mercados_total = total_liquidacion_mercado_actual - total_liquidacion_mercado_anterior
 
     chart_cat_labels = [cat.nombre for cat in categorias if cat.num_productos > 0]
     chart_cat_data = [cat.num_productos for cat in categorias if cat.num_productos > 0]
@@ -409,6 +584,10 @@ def _calcular_metricas_reales():
         'ventas_json': ventas_enriquecidas,
         'total_productos': total_productos,
         'total_ofertas': total_ofertas,
+        'total_perecederos_p': total_perecederos_p,
+        'total_granos_g': total_granos_g,
+        'total_empaques_e': total_empaques_e,
+        'total_cambio_precio': total_cambio_precio,
         'total_bajo_stock': total_bajo_stock,
         'productos_bajo_stock': productos_bajo_stock,
         'total_agotados': total_agotados,
@@ -432,13 +611,20 @@ def _calcular_metricas_reales():
         'ganancia_dia': ganancia_dia,
         'ingresos_mes': ingresos_mes,
         'ganancia_mes': ganancia_mes,
-        ' count_mes': count_mes,
         'count_mes': count_mes,
         'ingresos_anio': ingresos_anio,
         'ganancia_anio': ganancia_anio,
         'count_anio': count_anio,
         'ticket_promedio': ticket_promedio,
         'ganancias_periodos': ganancias_periodos,
+        'pedidos_proveedores': pedidos_proveedores,
+        'resumen_pagos_proveedores': resumen_pagos_proveedores,
+        'total_liquidacion_mercado_actual': total_liquidacion_mercado_actual,
+        'total_liquidacion_mercado_anterior': total_liquidacion_mercado_anterior,
+        'diferencia_mercados_total': diferencia_mercados_total,
+        'total_bultos_pedidos': total_bultos_pedidos,
+        'total_bultos_recibidos': total_bultos_recibidos,
+        'total_items_requeridos_si': total_items_requeridos_si,
     }
 
 
@@ -447,10 +633,11 @@ def dashboard_view(request):
     """
     PANEL ADMINISTRATIVO PRIVADO ('/dashboard/')
     --------------------------------------------
-    Gestión integral del negocio con métricas reales de inventario y ganancias
-    por periodo (Día, Mes, Año y Catálogo).
+    Gestión integral del negocio con métricas reales de inventario, liquidación
+    de proveedores con merma (Hojas 1..8 de precios_(2).xlsm) y ganancias por periodo.
     """
     User = get_user_model()
+    _sincronizar_datos_excel_iniciales()
     metricas = _calcular_metricas_reales()
     total_usuarios = User.objects.count()
 
@@ -512,17 +699,21 @@ def dashboard_view(request):
     return render(request, 'principal/dashboard.html', context)
 
 
-
 @personal_requerido
 def crear_producto_dashboard(request):
     """
-    CREACIÓN DIRECTA DE PRODUCTOS DESDE EL DASHBOARD CON VALIDACIÓN FORMULARIA
+    CREACIÓN DIRECTA DE PRODUCTOS DESDE EL DASHBOARD CON LIQUIDACIÓN DE MERMA Y HOJA3
     """
     if request.method == 'POST':
         form = ProductoForm(request.POST)
         if form.is_valid():
-            prod = form.save()
-            messages.success(request, f"¡Producto '{prod.nombre}' creado exitosamente en el catálogo!")
+            prod = form.save(commit=False)
+            if prod.costo_bulto and prod.costo_bulto > 0 and prod.costo_bulto_anterior <= 0:
+                prod.costo_bulto_anterior = prod.costo_bulto
+            if prod.precio_venta_anterior <= 0:
+                prod.precio_venta_anterior = prod.precio_venta_unitario
+            prod.save()
+            messages.success(request, f"¡Producto '{prod.nombre}' ({prod.codigo_mostrar}) creado exitosamente en el catálogo!")
         else:
             errores = [f"{err}" for lista in form.errors.values() for err in lista]
             messages.error(request, f"Error al crear el producto: {' '.join(errores)}")
@@ -533,14 +724,32 @@ def crear_producto_dashboard(request):
 @personal_requerido
 def editar_producto_dashboard(request, id_producto):
     """
-    EDICIÓN RÁPIDA DE PRECIOS, COSTOS, OFERTAS Y STOCK DESDE EL DASHBOARD
+    EDICIÓN RÁPIDA DE PRECIOS, COSTOS POR BULTO, MERMA, OFERTAS Y STOCK DESDE EL DASHBOARD
+    --------------------------------------------------------------------------------------
+    Aplica la Fórmula de Respaldo del Excel (PRECIO BASE / $ BASE VENTAS de Hojas 2 y 5):
+    - Si el costo del bulto o precio de venta cambia respecto al vigente, guarda el anterior
+      en costo_bulto_anterior / precio_venta_anterior para activar la alerta '¿Cambió $ Venta?'.
+    - Si costo_bulto se envía en 0 (no se compró hoy), conserva el costo_bulto anterior.
     """
     if request.method == 'POST':
         producto = get_object_or_404(Producto, pk=id_producto)
+        precio_previo = producto.precio_venta_unitario
+        bulto_previo = producto.costo_bulto
+
         form = ProductoForm(request.POST, instance=producto)
         if form.is_valid():
-            form.save()
-            messages.success(request, f"¡Producto '{producto.nombre}' actualizado con éxito!")
+            prod = form.save(commit=False)
+            # Regla PRECIO BASE (Hoja 2 Col AB): Si no se digitó compra de bulto hoy (0), conservar anterior
+            if (not prod.costo_bulto or prod.costo_bulto <= 0) and bulto_previo > 0:
+                prod.costo_bulto = bulto_previo
+            elif prod.costo_bulto != bulto_previo and bulto_previo > 0:
+                prod.costo_bulto_anterior = bulto_previo
+
+            if prod.precio_venta_unitario != precio_previo and precio_previo > 0:
+                prod.precio_venta_anterior = precio_previo
+
+            prod.save()
+            messages.success(request, f"¡Producto '{prod.nombre}' ({prod.codigo_mostrar}) actualizado con éxito!")
         else:
             errores = [f"{err}" for lista in form.errors.values() for err in lista]
             messages.error(request, f"Error al actualizar el producto: {' '.join(errores)}")
@@ -559,6 +768,247 @@ def eliminar_producto_dashboard(request, id_producto):
         producto.delete()
         messages.success(request, f"El producto '{nombre}' fue eliminado del catálogo.")
     return redirect('dashboard')
+
+
+@personal_requerido
+def guardar_pedido_proveedor_dashboard(request):
+    """
+    PLANILLA DE PEDIDOS POR SEDE Y LIQUIDACIÓN (HOJAS 2, 4, 6 Y 7 DE precios_(2).xlsm)
+    ----------------------------------------------------------------------------------
+    Registra o actualiza un pedido de mercado por sedes (Tibasosa, Nobsa, Fira,
+    Aquitania, La 14, La 18), calcula la liquidación del proveedor y, si se indica
+    un nuevo costo de bulto (> 0), actualiza el costo y precio sugerido (Hoja3) del producto.
+    """
+    if request.method == 'POST':
+        id_pedido = request.POST.get('id_pedido', '').strip()
+        producto_id = (request.POST.get('producto_id') or request.POST.get('id_producto') or '').strip()
+        proveedor_id = (request.POST.get('proveedor_id') or request.POST.get('id_proveedor') or '').strip()
+        estado_pago = request.POST.get('estado_pago', 'Pendiente').strip() or 'Pendiente'
+        confirmar_stock = request.POST.get('confirmar_recepcion_stock') in ('on', 'true', '1')
+
+        def _dec(key, default='0'):
+            raw = str(request.POST.get(key, default) or default).strip().replace(',', '.')
+            try:
+                return max(Decimal('0.0'), Decimal(raw))
+            except Exception:
+                return Decimal(default)
+
+        producto = get_object_or_404(Producto, pk=producto_id) if producto_id.isdigit() else None
+        if not producto:
+            messages.error(request, "Debes seleccionar un producto válido para registrar el pedido.")
+            return redirect('/dashboard/#proveedores')
+
+        proveedor = (
+            get_object_or_404(Proveedor, pk=proveedor_id)
+            if proveedor_id.isdigit()
+            else (producto.proveedor or Proveedor.objects.first())
+        )
+        if not proveedor:
+            messages.error(request, "Debes registrar al menos un proveedor aliado antes de crear un pedido.")
+            return redirect('/dashboard/#proveedores')
+
+        cant_tib = _dec('cant_tibasosa')
+        cant_nob = _dec('cant_nobsa')
+        cant_fir = _dec('cant_fira')
+        cant_aqu = _dec('cant_aquitania')
+        cant_l14 = _dec('cant_la14')
+        cant_l18 = _dec('cant_la18')
+        cant_recb = _dec('cantidad_recibida')
+        costo_bulto_nuevo = _dec('costo_bulto')
+        pago_ant = _dec('pago_mercado_anterior')
+
+        # Regla PRECIO BASE (Hoja 2 Col AB): Si el costo bulto enviado es 0, usar el costo bulto vigente del producto
+        if costo_bulto_nuevo <= 0:
+            costo_bulto_nuevo = producto.costo_bulto if producto.costo_bulto > 0 else (producto.costo_compra * producto.unidades_utiles_bulto)
+
+        if id_pedido.isdigit():
+            pedido = get_object_or_404(PedidoProveedor, pk=int(id_pedido))
+            pedido.producto = producto
+            pedido.proveedor = proveedor
+        else:
+            pedido = PedidoProveedor(producto=producto, proveedor=proveedor)
+
+        pedido.cant_tibasosa = cant_tib
+        pedido.cant_nobsa = cant_nob
+        pedido.cant_fira = cant_fir
+        pedido.cant_aquitania = cant_aqu
+        pedido.cant_la14 = cant_l14
+        pedido.cant_la18 = cant_l18
+        pedido.cantidad_recibida = cant_recb
+        pedido.costo_bulto = costo_bulto_nuevo
+        pedido.estado_pago = estado_pago if estado_pago in ('Pendiente', 'Pagado') else 'Pendiente'
+        if pago_ant > 0 or not pedido.pk:
+            pedido.pago_mercado_anterior = pago_ant
+
+        if confirmar_stock and not pedido.recibido_confirmado:
+            bultos_efectivos = cant_recb if cant_recb > 0 else pedido.cantidad_pedida
+            if bultos_efectivos > 0:
+                pedido.cantidad_recibida = bultos_efectivos
+                unidades_ingreso = round(bultos_efectivos * producto.unidades_utiles_bulto, 2)
+                producto.stock_actual = round(Decimal(str(producto.stock_actual or 0)) + unidades_ingreso, 3)
+                if producto.stock_actual > 0 and producto.estado == 'Agotado':
+                    producto.estado = 'Disponible'
+                pedido.recibido_confirmado = True
+
+        pedido.save()
+
+        # Sincronizar vínculo Producto -> Proveedor y actualizar precio con Merma + Redondeo Hoja3 si cambió costo_bulto
+        if producto.proveedor_id != proveedor.id_proveedor:
+            producto.proveedor = proveedor
+        if costo_bulto_nuevo > 0 and costo_bulto_nuevo != producto.costo_bulto:
+            if producto.costo_bulto > 0:
+                producto.costo_bulto_anterior = producto.costo_bulto
+            producto.costo_bulto = costo_bulto_nuevo
+            producto.costo_compra = producto.costo_unitario_real_bulto
+            nuevo_precio = producto.precio_venta_sugerido_hoja3
+            if nuevo_precio > producto.costo_compra:
+                producto.precio_venta_anterior = producto.precio_venta_unitario
+                producto.precio_venta_unitario = nuevo_precio
+        producto.save()
+
+        messages.success(
+            request,
+            f"¡Pedido de '{producto.nombre}' ({producto.codigo_mostrar}) con {proveedor.razon_social} guardado! "
+            f"Pedido: {pedido.cantidad_pedida:g} bultos • Liquidación: ${pedido.total_liquidacion:,.0f} COP."
+        )
+    return redirect('/dashboard/#proveedores')
+
+
+@personal_requerido
+def confirmar_recepcion_pedido_dashboard(request, id_pedido):
+    """
+    PUENTE #PROVEEDORES -> #INVENTARIO (HOJA 4: FORMATO PEDIDOS Ped vs Recb)
+    ------------------------------------------------------------------------
+    Verifica los bultos recibidos (Recb), calcula los kilos/unidades útiles descontando
+    la merma del bulto [ Recb * (Medida - Merma) ] y los suma automáticamente al
+    stock_actual del producto en #inventario, actualizando su costo y precio redondeado.
+    """
+    if request.method == 'POST':
+        pedido = get_object_or_404(PedidoProveedor.objects.select_related('producto', 'proveedor'), pk=id_pedido)
+        producto = pedido.producto
+
+        recb_raw = str(request.POST.get('cantidad_recibida', '') or '').strip().replace(',', '.')
+        try:
+            recb_val = Decimal(recb_raw) if recb_raw else pedido.cantidad_recibida
+        except Exception:
+            recb_val = pedido.cantidad_recibida
+
+        if recb_val <= 0 and pedido.cantidad_pedida > 0:
+            recb_val = pedido.cantidad_pedida
+
+        pedido.cantidad_recibida = recb_val
+        unidades_ingreso = round(recb_val * producto.unidades_utiles_bulto, 2)
+
+        if not pedido.recibido_confirmado and unidades_ingreso > 0:
+            producto.stock_actual = round(Decimal(str(producto.stock_actual or 0)) + unidades_ingreso, 3)
+            if producto.stock_actual > 0 and producto.estado == 'Agotado':
+                producto.estado = 'Disponible'
+
+        # Actualizar costo y precio con Merma + Hoja3 solo si costo_bulto > 0 (Fórmula Respaldo PRECIO BASE)
+        if pedido.costo_bulto > 0:
+            if producto.costo_bulto > 0 and producto.costo_bulto != pedido.costo_bulto:
+                producto.costo_bulto_anterior = producto.costo_bulto
+            producto.costo_bulto = pedido.costo_bulto
+            nuevo_costo_unit = producto.costo_unitario_real_bulto
+            nuevo_precio_venta = producto.precio_venta_sugerido_hoja3
+            if nuevo_precio_venta > nuevo_costo_unit:
+                if producto.precio_venta_unitario != nuevo_precio_venta:
+                    producto.precio_venta_anterior = producto.precio_venta_unitario
+                producto.costo_compra = nuevo_costo_unit
+                producto.precio_venta_unitario = nuevo_precio_venta
+
+        producto.save()
+        pedido.recibido_confirmado = True
+        pedido.save()
+
+        messages.success(
+            request,
+            f"¡Recepción confirmada ({recb_val:g} bultos de {producto.nombre})! "
+            f"Se sumaron +{unidades_ingreso:g} {producto.unidad_medida} útiles (descontando merma) al Stock de #inventario."
+        )
+    return redirect('/dashboard/#proveedores')
+
+
+@personal_requerido
+def macro_limpiar_pedidos_dashboard(request):
+    """
+    MACRO VBA Sub FILTRAR() -> LIMPIAR PLANILLA PARA NUEVO MERCADO Y ROTAR HOJA4
+    ----------------------------------------------------------------------------
+    Equivalente web a Range("H8245:N8305").ClearContents de Module2 en precios_(2).xlsm:
+    1. Traslada el total liquidado actual al campo 'pago_mercado_anterior' (Hoja4).
+    2. Reinicia en 0 las cantidades por sede (Tibasosa, Nobsa, Fira, Aquitania, La 14, La 18)
+       y el estado de recepción para iniciar un nuevo día de mercado.
+    """
+    if request.method == 'POST':
+        pedidos = PedidoProveedor.objects.all()
+        for ped in pedidos:
+            liq_actual = ped.total_liquidacion
+            if liq_actual > 0:
+                ped.pago_mercado_anterior = liq_actual
+            ped.cant_tibasosa = Decimal('0.0')
+            ped.cant_nobsa = Decimal('0.0')
+            ped.cant_fira = Decimal('0.0')
+            ped.cant_aquitania = Decimal('0.0')
+            ped.cant_la14 = Decimal('0.0')
+            ped.cant_la18 = Decimal('0.0')
+            ped.cantidad_recibida = Decimal('0.0')
+            ped.recibido_confirmado = False
+            ped.estado_pago = 'Pendiente'
+            ped.fecha_mercado = timezone.localdate()
+            ped.save()
+        messages.success(
+            request,
+            "¡Macro ejecutada! Se guardó el acumulado en Mercado Anterior (Hoja4) y se limpiaron las cantidades por sede para el nuevo pedido."
+        )
+    return redirect('/dashboard/#proveedores')
+
+
+@personal_requerido
+def orden_pedido_proveedor_view(request):
+    """
+    HOJA 3: ORDEN DE PEDIDO IMPRIMIBLE Y ENVÍO POR WHATSAPP ('/dashboard/proveedor/orden-pedido/')
+    ----------------------------------------------------------------------------------------------
+    Filtra automáticamente los productos con cantidad requerida > 0 (REQUERIDO = SI, Macro FILTRAR)
+    y genera el documento limpio con el logo de Al Paso Mercado Campesino.
+    """
+    proveedor_id = request.GET.get('proveedor', '').strip()
+    qs = PedidoProveedor.objects.select_related('producto', 'proveedor').order_by('proveedor__razon_social', 'producto__nombre')
+    proveedor_filtro = None
+    if proveedor_id.isdigit():
+        proveedor_filtro = get_object_or_404(Proveedor, pk=int(proveedor_id))
+        qs = qs.filter(proveedor=proveedor_filtro)
+
+    pedidos_activos = [ped for ped in qs if ped.cantidad_pedida > 0]
+    total_bultos = sum((ped.cantidad_pedida for ped in pedidos_activos), Decimal('0.0'))
+    total_recibidos = sum((ped.cantidad_recibida for ped in pedidos_activos), Decimal('0.0'))
+    total_liquidacion = sum((ped.total_liquidacion for ped in pedidos_activos), Decimal('0.00'))
+
+    whatsapp_url = ""
+    if proveedor_filtro and proveedor_filtro.telefono:
+        tel_clean = ''.join(ch for ch in proveedor_filtro.telefono if ch.isdigit())
+        if tel_clean and not tel_clean.startswith('57'):
+            tel_clean = '57' + tel_clean
+        lineas = [
+            f"• {p.producto.codigo_mostrar} {p.producto.nombre}: {p.cantidad_pedida:g} bultos"
+            for p in pedidos_activos
+        ]
+        msg = (
+            f"Hola *{proveedor_filtro.razon_social}*, compartimos la *Orden de Pedido - Al Paso Frutería*:\n"
+            + ("\n".join(lineas) if lineas else "• Sin bultos pendientes")
+            + f"\n*Total Estimado:* ${total_liquidacion:,.0f} COP"
+        )
+        whatsapp_url = f"https://wa.me/{tel_clean}?text={quote(msg)}"
+
+    context = {
+        'pedidos': pedidos_activos,
+        'proveedor_filtro': proveedor_filtro,
+        'total_bultos': total_bultos,
+        'total_recibidos': total_recibidos,
+        'total_liquidacion': total_liquidacion,
+        'whatsapp_url': whatsapp_url,
+        'fecha_hoy': timezone.localtime(timezone.now()),
+    }
+    return render(request, 'principal/proveedores/orden_pedido.html', context)
 
 
 @personal_requerido
@@ -593,17 +1043,10 @@ def eliminar_categoria_dashboard(request, id_categoria):
     return redirect('dashboard')
 
 
-# ==============================================================================
-# CRUD REGISTROS Y ROLES (VISTAS BASADAS EN FUNCIONES - FBV)
-# Listar (en dashboard_view), Crear, Editar (get_object_or_404) y Eliminar (POST)
-# ==============================================================================
-
 @login_required
 def crear_usuario_dashboard(request):
     """
     CRUD REGISTROS Y ROLES: CREACIÓN DE USUARIO DESDE EL DASHBOARD (FBV)
-    Crea la cuenta en auth.User y su PerfilUsuario vinculado con rol jerárquico.
-    Acción restringida exclusivamente a usuarios con rol de Administrador.
     """
     if not es_administrador(request.user):
         messages.error(request, 'Acceso denegado: Únicamente los administradores tienen permiso para registrar nuevos usuarios.')
@@ -619,7 +1062,6 @@ def crear_usuario_dashboard(request):
         password = request.POST.get('password', '')
         confirm_password = request.POST.get('confirm_password', '')
 
-        # Validaciones de integridad
         if not username or not email or not password:
             messages.error(request, 'El nombre de usuario, correo electrónico y contraseña son obligatorios.')
             return redirect('/dashboard/#usuarios')
@@ -669,8 +1111,6 @@ def crear_usuario_dashboard(request):
 def editar_usuario_dashboard(request, user_id):
     """
     CRUD REGISTROS Y ROLES: EDICIÓN DE USUARIO Y ROL (FBV CON get_object_or_404)
-    Actualiza datos de autenticación (User) y perfil operativo (PerfilUsuario).
-    Acción restringida exclusivamente a usuarios con rol de Administrador.
     """
     if not es_administrador(request.user):
         messages.error(request, 'Acceso denegado: Únicamente los administradores tienen permiso para modificar usuarios y roles.')
@@ -706,7 +1146,6 @@ def editar_usuario_dashboard(request, user_id):
         if estado not in ['activo', 'inactivo']:
             estado = 'activo'
 
-        # Prevenir desactivación o pérdida de privilegios del usuario en sesión
         if request.user.pk == target_user.pk:
             if estado == 'inactivo':
                 messages.error(request, 'No puedes desactivar tu propia cuenta mientras estás en sesión activa.')
@@ -748,9 +1187,7 @@ def editar_usuario_dashboard(request, user_id):
 @login_required
 def eliminar_usuario_dashboard(request, user_id):
     """
-    CRUD REGISTROS Y ROLES: ELIMINACIÓN DEFINITIVA CON CONFIRMACIÓN POST (FBV CON get_object_or_404)
-    Exige petición POST obligatoria para eliminar un usuario y su perfil asociado.
-    Acción restringida exclusivamente a usuarios con rol de Administrador.
+    CRUD REGISTROS Y ROLES: ELIMINACIÓN DEFINITIVA CON CONFIRMACIÓN POST
     """
     if not es_administrador(request.user):
         messages.error(request, 'Acceso denegado: Únicamente los administradores tienen permiso para eliminar usuarios del sistema.')
@@ -759,7 +1196,6 @@ def eliminar_usuario_dashboard(request, user_id):
     if request.method == 'POST':
         target_user = get_object_or_404(User, pk=user_id)
 
-        # Prevenir que el usuario elimine su propia cuenta
         if request.user.pk == target_user.pk:
             messages.error(request, 'Acción no permitida: no puedes eliminar tu propia cuenta de administrador en sesión.')
             return redirect('/dashboard/#usuarios')
@@ -776,8 +1212,8 @@ def eliminar_usuario_dashboard(request, user_id):
 @personal_requerido
 def exportar_inventario_csv(request):
     """
-    EXPORTACIÓN DE INVENTARIO COMPATIBLE CON MICROSOFT EXCEL (UTF-8-SIG)
-    Genera un archivo CSV delimitado por punto y coma con costos, precios y existencias.
+    EXPORTACIÓN DE INVENTARIO Y HABLADORES DE PRECIO COMPATIBLE CON EXCEL (UTF-8-SIG)
+    Incluye las columnas de la Hoja DATOS, Merma, Hoja3 y Alerta ¿Cambió $ Venta?.
     """
     response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
     fecha_str = timezone.now().strftime('%Y-%m-%d')
@@ -788,15 +1224,23 @@ def exportar_inventario_csv(request):
         'ID Producto',
         'Nombre del Producto',
         'Categoría',
-        'Costo Compra ($ COP)',
-        'Precio Venta Regular ($ COP)',
+        'Código (DATOS)',
+        'Línea Operativa',
+        'Proveedor Aliado',
+        'Costo Bulto / Paca ($ COP)',
+        'Medida Bulto',
+        'Merma (Kg)',
+        'Unidades Útiles',
+        'Factor % Utilidad',
+        'Costo Unitario Compra ($ COP)',
+        'Precio Venta Anterior ($ COP)',
+        'Precio Venta Vigente ($ COP)',
+        '¿Cambió $ Venta?',
         'En Oferta',
-        'Precio Promocional ($ COP)',
         'Precio Efectivo ($ COP)',
         'Margen Ganancia ($ COP)',
         'Porcentaje Margen (%)',
         'Stock Actual',
-        'Stock Mínimo',
         'Unidad de Medida',
         'Estado',
         'Origen / Cosecha',
@@ -804,7 +1248,7 @@ def exportar_inventario_csv(request):
         'Valor Comercial Lote ($ COP)'
     ])
 
-    productos = Producto.objects.select_related('categoria').all().order_by('id_producto')
+    productos = Producto.objects.select_related('categoria', 'proveedor').all().order_by('id_producto')
     for p in productos:
         inversion_prod = float(p.costo_compra * p.stock_actual)
         venta_prod = float(p.precio_efectivo * p.stock_actual)
@@ -812,15 +1256,23 @@ def exportar_inventario_csv(request):
             p.id_producto,
             p.nombre,
             p.categoria.nombre if p.categoria else 'General',
+            p.codigo_mostrar,
+            p.etiqueta_tipo_item,
+            p.proveedor.razon_social if p.proveedor else 'Sin asignar',
+            f"{p.costo_bulto:.2f}",
+            f"{p.medida_bulto:.2f}",
+            f"{p.merma_kg:.2f}",
+            f"{p.unidades_utiles_bulto:.2f}",
+            f"{p.factor_utilidad:.2f}",
             f"{p.costo_compra:.2f}",
+            f"{p.precio_venta_anterior:.2f}",
             f"{p.precio_venta_unitario:.2f}",
+            'SI' if p.cambio_precio_venta else 'NO',
             'Sí' if p.en_oferta else 'No',
-            f"{p.precio_oferta:.2f}" if p.precio_oferta else '',
             f"{p.precio_efectivo:.2f}",
             f"{p.margen_ganancia:.2f}",
             f"{p.porcentaje_margen:.1f}%",
             f"{p.stock_actual:.3f}",
-            f"{p.stock_minimo:.3f}",
             p.unidad_medida,
             p.estado,
             p.origen,
@@ -930,14 +1382,11 @@ def eliminar_venta_dashboard(request, id_venta):
 def exportar_ventas_csv(request):
     """
     EXPORTACIÓN DE HISTORIAL DE VENTAS A CSV (COMPATIBLE CON EXCEL)
-    ---------------------------------------------------------------
-    Genera un archivo descargable con codificación UTF-8 con BOM y delimitador ';'
-    para auditoría contable y cierre de caja diario/mensual.
     """
     response = HttpResponse(content_type='text/csv; charset=utf-8')
     fecha_str = timezone.now().strftime('%Y%m%d_%H%M')
     response['Content-Disposition'] = f'attachment; filename="ventas_al_paso_{fecha_str}.csv"'
-    response.write('﻿')
+    response.write('\ufeff')
 
     writer = csv.writer(response, delimiter=';')
     writer.writerow([
@@ -979,9 +1428,6 @@ def exportar_ventas_csv(request):
 def recibo_venta_view(request, id_venta):
     """
     COMPROBANTE / TIRILLA DE VENTA IMPRIMIBLE
-    -----------------------------------------
-    Renderiza un comprobante limpio con logotipo oficial listo para impresión
-    térmica o guardado en PDF desde el navegador.
     """
     venta = get_object_or_404(
         Venta.objects.select_related('id_usuario_cajero'),
@@ -993,12 +1439,6 @@ def recibo_venta_view(request, id_venta):
 def registrar_pedido_whatsapp(request):
     """
     ENDPOINT API: REGISTRO Y ACTUALIZACIÓN EN TIEMPO REAL DE PEDIDOS DEL CARRITO
-    ----------------------------------------------------------------------------
-    NOTA TÉCNICA PARA EL EQUIPO (GAES):
-    Permite tanto crear un pedido nuevo desde el carrito como actualizar en tiempo
-    real un pedido existente ('id_venta') cuando el cliente o usuario modifica
-    las cantidades o productos de su canasta, reflejándose de inmediato para todos
-    los usuarios y administradores.
     """
     if request.method != 'POST':
         return HttpResponseNotAllowed(['POST'])
@@ -1030,12 +1470,10 @@ def registrar_pedido_whatsapp(request):
                     continue
         monto = acumulado
 
-    # Verificar si ya existe una venta activa asociada a este pedido para actualizarla en tiempo real
     venta_existente = None
     if id_venta_raw and str(id_venta_raw).isdigit():
         venta_existente = Venta.objects.filter(pk=int(id_venta_raw)).first()
 
-    # Si el usuario vació su carrito y tenía un pedido pendiente, se elimina/cancela en tiempo real
     if monto <= Decimal('0.00'):
         if venta_existente and venta_existente.estado_venta == 'Pendiente':
             vid = venta_existente.id_venta
@@ -1058,7 +1496,6 @@ def registrar_pedido_whatsapp(request):
             'total_neto': float(venta_existente.total_neto),
         }, status=200)
 
-    # Determinar usuario responsable para nuevo registro contable
     if request.user.is_authenticated:
         cajero = request.user
     else:
@@ -1092,14 +1529,8 @@ def registrar_pedido_whatsapp(request):
 def estado_tiempo_real_api(request):
     """
     ENDPOINT API DE SINCRONIZACIÓN EN TIEMPO REAL ('/api/estado-tiempo-real/')
-    --------------------------------------------------------------------------
-    NOTA TÉCNICA PARA EL EQUIPO (GAES):
-    Provee los datos actualizados en vivo de ventas, ganancias (Día, Mes, Año y
-    Catálogo) y estado de productos para que tanto el Dashboard administrativo
-    como el catálogo/carrito de todos los clientes se actualicen sin recargar.
     """
     m = _calcular_metricas_reales()
-    # Firma determinista del estado actual para detectar cualquier cambio
     firma_partes = [
         f"p:{p['id_producto']}:{p['precio_efectivo']}:{p['stock_actual']}:{p['estado']}:{p['en_oferta']}"
         for p in m['productos_resumen']
@@ -1155,12 +1586,6 @@ def estado_tiempo_real_api(request):
 class CustomLoginView(auth_views.LoginView):
     """
     VISTA DE INICIO DE SESIÓN CON REDIRECCIÓN INTELIGENTE POR ROL
-    -------------------------------------------------------------
-    NOTA TÉCNICA PARA EL EQUIPO (GAES):
-    Evita que los usuarios con rol 'cliente' sean enviados a '/dashboard/' tras
-    iniciar sesión (lo que antes les mostraba una alerta de 'Acceso restringido').
-    - Personal operativo (Superadmin, Admin, Bodeguero, Cajero) -> '/dashboard/'
-    - Clientes de la tienda ('cliente') -> '/' (Portada de la tienda)
     """
     template_name = 'principal/login.html'
 
@@ -1175,37 +1600,21 @@ class CustomLoginView(auth_views.LoginView):
 
 
 def error_404_view(request, exception=None):
-    """
-    MANEJADOR DE ERROR 404 (PÁGINA NO ENCONTRADA Y PREVISUALIZACIÓN)
-    """
     return render(request, 'principal/404.html', status=404)
 
 
 def error_500_view(request):
-    """
-    MANEJADOR DE ERROR 500 (ERROR INTERNO DEL SERVIDOR Y PREVISUALIZACIÓN)
-    """
     return render(request, 'principal/500.html', status=500)
 
 
 def logout_view(request):
-    """
-    CIERRE DE SESIÓN SEGURO ('/accounts/logout/')
-    ---------------------------------------------
-    Exige petición POST con token CSRF para prevenir desautenticación forzada.
-    Destruye la sesión activa del usuario y lo redirige limpiamente a la portada.
-    """
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
     logout(request)
     return redirect('index')
 
+
 def registro_view(request):
-    """
-    REGISTRO PÚBLICO DE CLIENTES Y ASIGNACIÓN DE PERFIL ('/registro/')
-    Almacena: username, email, contraseña, teléfono, rol ('cliente'), estado ('activo')
-    y fecha de creación automática vía ORM.
-    """
     if request.user.is_authenticated:
         return redirect('index')
 
@@ -1225,29 +1634,24 @@ def registro_view(request):
             'telefono': telefono,
         }
 
-        # 1. Validaciones de presencia de campos obligatorios
         if not username or not email or not password:
             messages.error(request, 'Por favor completa todos los campos obligatorios.')
             return render(request, 'principal/registro.html', {'form_data': form_data})
 
-        # 2. Validación de aceptación de términos del servicio
         if not terminos:
             messages.error(request, 'Debes aceptar los términos de servicio y políticas de privacidad para registrarte.')
             return render(request, 'principal/registro.html', {'form_data': form_data})
 
-        # 3. Validación de coincidencia de contraseñas
         if password != confirm_password:
             messages.error(request, 'Las contraseñas ingresadas no coinciden.')
             return render(request, 'principal/registro.html', {'form_data': form_data})
 
-        # 4. Validación de formato de correo electrónico
         try:
             validate_email(email)
         except ValidationError:
             messages.error(request, 'El correo electrónico ingresado no tiene un formato válido.')
             return render(request, 'principal/registro.html', {'form_data': form_data})
 
-        # 5. Validación de unicidad de usuario y correo (insensible a mayúsculas)
         if User.objects.filter(username__iexact=username).exists():
             messages.error(request, 'El nombre de usuario ya se encuentra registrado.')
             return render(request, 'principal/registro.html', {'form_data': form_data})
@@ -1256,7 +1660,6 @@ def registro_view(request):
             messages.error(request, 'El correo electrónico ya está en uso.')
             return render(request, 'principal/registro.html', {'form_data': form_data})
 
-        # 6. Validación de robustez de contraseña mediante validadores de Django
         try:
             validate_password(password)
         except ValidationError as e:
@@ -1264,7 +1667,6 @@ def registro_view(request):
                 messages.error(request, err)
             return render(request, 'principal/registro.html', {'form_data': form_data})
 
-        # 7. Crear el usuario base de autenticación con rol 'cliente' seguro
         nuevo_usuario = User.objects.create_user(
             username=username,
             email=email,
@@ -1274,14 +1676,12 @@ def registro_view(request):
         nuevo_usuario.is_superuser = False
         nuevo_usuario.save()
 
-        # 8. Configurar perfil vinculado de cliente
         perfil, _ = PerfilUsuario.objects.get_or_create(usuario=nuevo_usuario)
         perfil.telefono = telefono
         perfil.rol = 'cliente'
         perfil.estado = 'activo'
         perfil.save()
 
-        # 9. Iniciar sesión automáticamente y redirigir
         auth_login(request, nuevo_usuario, backend='principal.backends.EmailOrUsernameModelBackend')
         messages.success(request, f'¡Bienvenido a Al Paso Frutería, {username}!')
         return redirect('index')
@@ -1295,9 +1695,6 @@ def registro_view(request):
 
 @personal_requerido
 def producto_listar(request):
-    """
-    Lista todos los productos del catálogo ordenados alfabéticamente (FBV).
-    """
     productos = Producto.objects.select_related("categoria").order_by("nombre")
     return render(
         request,
@@ -1308,9 +1705,6 @@ def producto_listar(request):
 
 @personal_requerido
 def producto_crear(request):
-    """
-    Crea un nuevo producto mediante formulario validado (FBV).
-    """
     datos = request.POST if request.method == "POST" else None
     formulario = ProductoForm(datos)
     if request.method == "POST":
@@ -1328,9 +1722,6 @@ def producto_crear(request):
 
 @personal_requerido
 def producto_editar(request, pk):
-    """
-    Actualiza la información de un producto existente (FBV).
-    """
     producto = get_object_or_404(Producto, pk=pk)
     datos = request.POST if request.method == "POST" else None
     formulario = ProductoForm(datos, instance=producto)
@@ -1353,9 +1744,6 @@ def producto_editar(request, pk):
 
 @personal_requerido
 def producto_eliminar(request, pk):
-    """
-    Elimina un producto previa confirmación y petición POST segura (FBV).
-    """
     producto = get_object_or_404(Producto, pk=pk)
     if request.method == "POST":
         producto.delete()
@@ -1371,9 +1759,6 @@ def producto_eliminar(request, pk):
 
 
 class CategoriaListaView(PersonalRequeridoMixin, ListView):
-    """
-    Vista basada en clases para listar categorías ordenadas por nombre (CBV).
-    """
     model = Categoria
     template_name = "principal/categorias/lista.html"
     context_object_name = "categorias"
@@ -1386,9 +1771,6 @@ class CategoriaListaView(PersonalRequeridoMixin, ListView):
 
 
 class CategoriaCrearView(PersonalRequeridoMixin, SuccessMessageMixin, CreateView):
-    """
-    Vista basada en clases para registrar una nueva categoría (CBV).
-    """
     model = Categoria
     form_class = CategoriaForm
     template_name = "principal/categorias/formulario.html"
@@ -1402,9 +1784,6 @@ class CategoriaCrearView(PersonalRequeridoMixin, SuccessMessageMixin, CreateView
 
 
 class CategoriaEditarView(PersonalRequeridoMixin, SuccessMessageMixin, UpdateView):
-    """
-    Vista basada en clases para editar una categoría existente (CBV).
-    """
     model = Categoria
     form_class = CategoriaForm
     template_name = "principal/categorias/formulario.html"
@@ -1418,9 +1797,6 @@ class CategoriaEditarView(PersonalRequeridoMixin, SuccessMessageMixin, UpdateVie
 
 
 class CategoriaEliminarView(PersonalRequeridoMixin, DeleteView):
-    """
-    Vista basada en clases para eliminar una categoría previa confirmación (CBV).
-    """
     model = Categoria
     template_name = "principal/categorias/confirmar_eliminar.html"
     success_url = reverse_lazy("principal:categoria_listar")

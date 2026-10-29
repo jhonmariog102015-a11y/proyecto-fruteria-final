@@ -20,8 +20,74 @@
  */
 
 // ============================================================================
-// 1. MODALES DE PRODUCTOS Y CÁLCULO DE MÁRGENES
+// 1. MODALES DE PRODUCTOS, MERMA Y REDONDEO COMERCIAL (Hoja3)
 // ============================================================================
+// NOTA TÉCNICA PARA EL EQUIPO (GAES):
+// Se integró la fórmula financiera de las hojas 'PEDIDO - PAGOS - PRECIOS',
+// 'PEDIDO GRANOS' y 'Hoja3' del libro precios_(2).xlsm:
+//   Unidades Útiles = Medida Bulto - Merma
+//   Costo Unitario Real = Costo Bulto / Unidades Útiles
+//   Precio Venta Sugerido = Redondear_100(Costo Unitario Real * Factor Utilidad)
+// ============================================================================
+
+function redondearHoja3(valor) {
+  const num = Number(valor) || 0;
+  if (num <= 0) return 0;
+  return Math.floor((num + 50) / 100) * 100;
+}
+
+function calcularPrecioConMermaModal(prefijo) {
+  const esNuevo = prefijo === 'nuevo';
+  const idCostoBulto = esNuevo ? 'nuevo_costo_bulto' : 'edit_costo_bulto';
+  const idMedida = esNuevo ? 'nuevo_medida_bulto' : 'edit_medida_bulto';
+  const idMerma = esNuevo ? 'nuevo_merma' : 'edit_merma';
+  const idFactor = esNuevo ? 'nuevo_factor_utilidad' : 'edit_factor_utilidad';
+  const idRedondeo = esNuevo ? 'nuevo_redondeo' : 'edit_redondeo';
+  const idCostoUnit = esNuevo ? 'nuevo_costo' : 'edit_costo';
+  const idPrecioUnit = esNuevo ? 'nuevo_precio' : 'edit_precio';
+  const idResumen = esNuevo ? 'resumenMermaNuevo' : 'resumenMermaEdit';
+
+  const costoBulto = parseFloat(document.getElementById(idCostoBulto)?.value) || 0;
+  const medida = parseFloat(document.getElementById(idMedida)?.value) || 1;
+  const merma = parseFloat(document.getElementById(idMerma)?.value) || 0;
+  const factor = parseFloat(document.getElementById(idFactor)?.value) || 1.35;
+  const usarRedondeo = document.getElementById(idRedondeo)?.checked !== false;
+
+  const unidadesUtiles = Math.max(0.01, medida - merma);
+  const resumenEl = document.getElementById(idResumen);
+
+  if (costoBulto > 0) {
+    const costoUnitarioReal = costoBulto / unidadesUtiles;
+    const precioExacto = costoUnitarioReal * factor;
+    const precioFinal = usarRedondeo ? redondearHoja3(precioExacto) : Math.round(precioExacto);
+
+    const inputCosto = document.getElementById(idCostoUnit);
+    const inputPrecio = document.getElementById(idPrecioUnit);
+    if (inputCosto) inputCosto.value = costoUnitarioReal.toFixed(2);
+    if (inputPrecio) inputPrecio.value = precioFinal.toFixed(2);
+
+    if (resumenEl) {
+      resumenEl.innerHTML = `
+        Unidades útiles: <strong>${unidadesUtiles.toFixed(1)}</strong> (${medida} - ${merma} merma) •
+        Costo real: <strong>$${Math.round(costoUnitarioReal).toLocaleString('es-CO')}</strong> •
+        Exacto: $${Math.round(precioExacto).toLocaleString('es-CO')} →
+        <strong>Venta Hoja3: $${precioFinal.toLocaleString('es-CO')} COP</strong>
+      `;
+    }
+
+    if (esNuevo) {
+      calcularMargenNuevo();
+    } else {
+      calcularMargenEditar();
+    }
+  } else if (resumenEl) {
+    resumenEl.innerHTML = `
+      Unidades útiles: <strong>${unidadesUtiles.toFixed(1)}</strong> •
+      Si Costo Bulto es <strong>0</strong>, el sistema conserva automáticamente el <strong>PRECIO BASE</strong> anterior.
+    `;
+  }
+}
+
 function abrirModalNuevoProducto() {
   document.getElementById('modalNuevoProducto').classList.add('open');
   document.getElementById('nuevo_nombre').focus();
@@ -58,8 +124,16 @@ function calcularMargenNuevo() {
 
 function abrirModalEditar(btn) {
   const id = btn.getAttribute('data-id');
+  const codigo = btn.getAttribute('data-codigo') || '';
+  const tipo = btn.getAttribute('data-tipo') || 'P';
+  const proveedorId = btn.getAttribute('data-proveedor') || '';
   const nombre = btn.getAttribute('data-nombre');
   const catId = btn.getAttribute('data-categoria');
+  const costoBulto = btn.getAttribute('data-costo-bulto') || '';
+  const medidaBulto = btn.getAttribute('data-medida-bulto') || '1';
+  const merma = btn.getAttribute('data-merma') || '0';
+  const factorUtilidad = btn.getAttribute('data-factor-utilidad') || '1.35';
+  const redondeo = btn.getAttribute('data-redondeo') !== 'false';
   const costo = btn.getAttribute('data-costo');
   const precio = btn.getAttribute('data-precio');
   const enOferta = btn.getAttribute('data-oferta') === 'true';
@@ -74,11 +148,20 @@ function abrirModalEditar(btn) {
   document.getElementById('formEditarProducto').action = `/dashboard/producto/${id}/editar/`;
 
   document.getElementById('edit_nombre').value = nombre || '';
+  if (document.getElementById('edit_codigo')) document.getElementById('edit_codigo').value = codigo;
+  if (document.getElementById('edit_tipo_item')) document.getElementById('edit_tipo_item').value = tipo;
+  if (document.getElementById('edit_proveedor')) document.getElementById('edit_proveedor').value = proveedorId;
   document.getElementById('edit_categoria').value = catId || '';
-  document.getElementById('edit_costo').value = costo || '';
-  document.getElementById('edit_precio').value = precio || '';
-  document.getElementById('edit_stock').value = stock || '';
-  document.getElementById('edit_stock_min').value = stockMin || '';
+  if (document.getElementById('edit_costo_bulto')) document.getElementById('edit_costo_bulto').value = parseFloat(costoBulto) || 0;
+  if (document.getElementById('edit_medida_bulto')) document.getElementById('edit_medida_bulto').value = parseFloat(medidaBulto) || 1;
+  if (document.getElementById('edit_merma')) document.getElementById('edit_merma').value = parseFloat(merma) || 0;
+  if (document.getElementById('edit_factor_utilidad')) document.getElementById('edit_factor_utilidad').value = parseFloat(factorUtilidad) || 1.35;
+  if (document.getElementById('edit_redondeo')) document.getElementById('edit_redondeo').checked = redondeo;
+
+  document.getElementById('edit_costo').value = parseFloat(costo) || '';
+  document.getElementById('edit_precio').value = parseFloat(precio) || '';
+  document.getElementById('edit_stock').value = parseFloat(stock) || 0;
+  document.getElementById('edit_stock_min').value = parseFloat(stockMin) || 0;
   document.getElementById('edit_unidad').value = unidad || 'kg';
   document.getElementById('edit_origen').value = origen || '';
   document.getElementById('edit_imagen').value = imagen || '';
@@ -88,6 +171,14 @@ function abrirModalEditar(btn) {
   chkOferta.checked = enOferta;
   document.getElementById('wrapOfertaEditar').style.display = enOferta ? 'block' : 'none';
   document.getElementById('edit_precio_oferta').value = precioOferta || '';
+
+  const mNum = parseFloat(medidaBulto) || 1;
+  const mermaNum = parseFloat(merma) || 0;
+  const utiles = Math.max(0.01, mNum - mermaNum);
+  const resumenEdit = document.getElementById('resumenMermaEdit');
+  if (resumenEdit) {
+    resumenEdit.innerHTML = `Unidades útiles actuales: <strong>${utiles.toFixed(1)} ${unidad || 'kg'}</strong> (${mNum} - ${mermaNum} merma) • Costo Bulto: <strong>$${Math.round(parseFloat(costoBulto) || 0).toLocaleString('es-CO')}</strong>`;
+  }
 
   calcularMargenEditar();
   document.getElementById('modalEditarProducto').classList.add('open');
@@ -881,10 +972,131 @@ function aplicarFiltrosCombinados(terminoDirecto) {
       coincideEstado = fila.getAttribute('data-bajo-stock') === '1';
     } else if (filtroEstadoActual === 'agotado') {
       coincideEstado = fila.getAttribute('data-agotado') === '1';
+    } else if (filtroEstadoActual === 'tipo_P') {
+      coincideEstado = (fila.getAttribute('data-tipo') || 'P') === 'P';
+    } else if (filtroEstadoActual === 'tipo_G') {
+      coincideEstado = fila.getAttribute('data-tipo') === 'G';
+    } else if (filtroEstadoActual === 'tipo_E') {
+      coincideEstado = fila.getAttribute('data-tipo') === 'E';
+    } else if (filtroEstadoActual === 'cambio_precio') {
+      coincideEstado = fila.getAttribute('data-cambio-precio') === '1';
     }
 
     fila.style.display = (coincideTexto && coincideEstado) ? '' : 'none';
   });
+}
+
+// ============================================================================
+// 5.3. CONTROLADORES DE LA MACRO Sub FILTRAR() Y PLANILLA DE PEDIDOS POR SEDES
+// ============================================================================
+function filtrarPlanillaPedidosMacro(modo, btn) {
+  const filas = document.querySelectorAll('#tablaPedidosProveedoresBody tr.fila-pedido-macro');
+  filas.forEach(fila => {
+    const req = fila.getAttribute('data-requerido') || 'NO';
+    if (modo === 'requeridos') {
+      fila.style.display = req === 'SI' ? '' : 'none';
+    } else {
+      fila.style.display = '';
+    }
+  });
+}
+
+function sincronizarProductoModalPedido() {
+  const selProd = document.getElementById('ped_producto');
+  if (!selProd) return;
+  const opt = selProd.options[selProd.selectedIndex];
+  if (!opt) return;
+
+  const provId = opt.getAttribute('data-proveedor');
+  const costoBulto = parseFloat(opt.getAttribute('data-costo-bulto')) || 0;
+
+  const selProv = document.getElementById('ped_proveedor');
+  if (selProv && provId) {
+    selProv.value = provId;
+  }
+
+  const inputCosto = document.getElementById('ped_costo_bulto');
+  if (inputCosto && (!parseFloat(inputCosto.value) || parseFloat(inputCosto.value) === 0)) {
+    inputCosto.value = costoBulto;
+  }
+  recalcularModalPedidoSedes();
+}
+
+function recalcularModalPedidoSedes() {
+  const tib = parseFloat(document.getElementById('ped_tib')?.value) || 0;
+  const nob = parseFloat(document.getElementById('ped_nob')?.value) || 0;
+  const fir = parseFloat(document.getElementById('ped_fir')?.value) || 0;
+  const aqu = parseFloat(document.getElementById('ped_aqu')?.value) || 0;
+  const la14 = parseFloat(document.getElementById('ped_la14')?.value) || 0;
+  const la18 = parseFloat(document.getElementById('ped_la18')?.value) || 0;
+  const totalPed = tib + nob + fir + aqu + la14 + la18;
+
+  const costoBulto = parseFloat(document.getElementById('ped_costo_bulto')?.value) || 0;
+  const recb = parseFloat(document.getElementById('ped_recb')?.value) || 0;
+  const bultosLiq = recb > 0 ? recb : totalPed;
+  const totalLiq = bultosLiq * costoBulto;
+
+  const lbl = document.getElementById('lblTotalBultosModalPedido');
+  if (lbl) {
+    lbl.textContent = `Total Ped: ${totalPed} bulto(s) • Liquidación: $${Math.round(totalLiq).toLocaleString('es-CO')} COP`;
+  }
+}
+
+function abrirModalPedidoProveedor() {
+  const modal = document.getElementById('modalPedidoProveedor');
+  if (!modal) return;
+
+  const titulo = document.getElementById('tituloModalPedidoProveedor');
+  if (titulo) titulo.textContent = 'Registrar Pedido por Sedes y Liquidación (PEDIDO-PAGOS)';
+
+  document.getElementById('ped_id_pedido').value = '';
+  document.getElementById('ped_tib').value = '0';
+  document.getElementById('ped_nob').value = '0';
+  document.getElementById('ped_fir').value = '0';
+  document.getElementById('ped_aqu').value = '0';
+  document.getElementById('ped_la14').value = '0';
+  document.getElementById('ped_la18').value = '0';
+  document.getElementById('ped_recb').value = '0';
+  document.getElementById('ped_pago_ant').value = '0';
+  document.getElementById('ped_estado_pago').value = 'Pendiente';
+  const chkStock = document.getElementById('ped_confirmar_stock');
+  if (chkStock) chkStock.checked = false;
+
+  sincronizarProductoModalPedido();
+  modal.classList.add('open');
+}
+
+function abrirModalEditarPedidoProveedor(btn) {
+  const modal = document.getElementById('modalPedidoProveedor');
+  if (!modal) return;
+
+  const titulo = document.getElementById('tituloModalPedidoProveedor');
+  if (titulo) titulo.textContent = 'Modificar Pedido por Sedes y Recepción (Ped vs Recb)';
+
+  document.getElementById('ped_id_pedido').value = btn.getAttribute('data-id') || '';
+  document.getElementById('ped_producto').value = btn.getAttribute('data-producto') || '';
+  document.getElementById('ped_proveedor').value = btn.getAttribute('data-proveedor') || '';
+  document.getElementById('ped_tib').value = parseFloat(btn.getAttribute('data-tib')) || 0;
+  document.getElementById('ped_nob').value = parseFloat(btn.getAttribute('data-nob')) || 0;
+  document.getElementById('ped_fir').value = parseFloat(btn.getAttribute('data-fir')) || 0;
+  document.getElementById('ped_aqu').value = parseFloat(btn.getAttribute('data-aqu')) || 0;
+  document.getElementById('ped_la14').value = parseFloat(btn.getAttribute('data-la14')) || 0;
+  document.getElementById('ped_la18').value = parseFloat(btn.getAttribute('data-la18')) || 0;
+  document.getElementById('ped_recb').value = parseFloat(btn.getAttribute('data-recb')) || 0;
+  document.getElementById('ped_costo_bulto').value = parseFloat(btn.getAttribute('data-costo-bulto')) || 0;
+  document.getElementById('ped_pago_ant').value = parseFloat(btn.getAttribute('data-pago-ant')) || 0;
+  document.getElementById('ped_estado_pago').value = btn.getAttribute('data-estado-pago') || 'Pendiente';
+
+  const chkStock = document.getElementById('ped_confirmar_stock');
+  if (chkStock) chkStock.checked = false;
+
+  recalcularModalPedidoSedes();
+  modal.classList.add('open');
+}
+
+function cerrarModalPedidoProveedor() {
+  const modal = document.getElementById('modalPedidoProveedor');
+  if (modal) modal.classList.remove('open');
 }
 
 // ============================================================================
@@ -899,6 +1111,7 @@ document.addEventListener('keydown', function(e) {
     cerrarModalNuevoProveedor();
     cerrarModalEditarProveedor();
     cerrarModalEliminarProveedor();
+    cerrarModalPedidoProveedor();
     cerrarModalNuevoUsuario();
     cerrarModalEditarUsuario();
     cerrarModalEliminarUsuario();
