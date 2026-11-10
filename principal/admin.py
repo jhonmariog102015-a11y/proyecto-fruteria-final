@@ -18,8 +18,8 @@ from django.contrib.auth.models import User
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 from .models import (
-    Categoria, Proveedor, Producto, PedidoProveedor,
-    Cliente, RegistroLogin, PerfilUsuario, Venta
+    Categoria, Proveedor, Producto, PedidoProveedor, HistorialMercadoProveedor,
+    Cliente, RegistroLogin, PerfilUsuario, Venta, DetalleVenta
 )
 
 
@@ -65,7 +65,7 @@ class ProductoAdmin(admin.ModelAdmin):
             'fields': ('codigo', 'tipo_item', 'nombre', 'categoria', 'proveedor', 'imagen_url', 'origen', 'unidad_medida', 'brix_minimo')
         }),
         ('Liquidación por Bulto/Paca, Merma y Redondeo (Hojas 2, 5 y Hoja3)', {
-            'fields': ('costo_bulto', 'costo_bulto_anterior', 'medida_bulto', 'merma_kg', 'factor_utilidad', 'precio_venta_anterior', 'redondeo_comercial')
+            'fields': ('costo_bulto', 'costo_bulto_anterior', 'medida_bulto', 'merma_kg', 'factor_utilidad', 'precio_venta_anterior', 'redondeo_comercial', 'modo_redondeo')
         }),
         ('Estructura de Precios, Costos y Ofertas (Margen de Ganancia)', {
             'fields': ('costo_compra', 'precio_venta_unitario', 'en_oferta', 'precio_oferta'),
@@ -116,10 +116,37 @@ class PedidoProveedorAdmin(admin.ModelAdmin):
         'recibido_confirmado',
         'costo_bulto',
         'total_liquidacion',
+        'monto_abonado',
+        'saldo_pendiente',
         'estado_pago',
     )
     list_filter = ('fecha_mercado', 'proveedor', 'recibido_confirmado', 'estado_pago')
     search_fields = ('producto__nombre', 'producto__codigo', 'proveedor__razon_social')
+
+
+@admin.register(HistorialMercadoProveedor)
+class HistorialMercadoProveedorAdmin(admin.ModelAdmin):
+    list_display = (
+        'id_historial',
+        'fecha_cierre',
+        'fecha_mercado',
+        'producto',
+        'proveedor',
+        'bultos_pedidos',
+        'bultos_recibidos',
+        'costo_bulto',
+        'total_liquidacion',
+        'monto_abonado',
+        'estado_pago',
+    )
+    list_filter = ('fecha_mercado', 'proveedor', 'estado_pago')
+    search_fields = ('producto__codigo', 'producto__nombre', 'proveedor__razon_social')
+
+
+class DetalleVentaInline(admin.TabularInline):
+    model = DetalleVenta
+    extra = 0
+    readonly_fields = ('subtotal', 'costo_total', 'ganancia_neta')
 
 
 @admin.register(Cliente)
@@ -130,6 +157,7 @@ class ClienteAdmin(admin.ModelAdmin):
 
 @admin.register(Venta)
 class VentaAdmin(admin.ModelAdmin):
+    inlines = (DetalleVentaInline,)
     list_display = (
         'id_venta',
         'id_usuario_cajero',
@@ -144,6 +172,23 @@ class VentaAdmin(admin.ModelAdmin):
     list_filter = ('estado_venta', 'medio_pago', 'origen_venta', 'fecha_venta')
     search_fields = ('id_venta', 'id_usuario_cajero__username', 'medio_pago')
     ordering = ('-fecha_venta',)
+
+
+@admin.register(DetalleVenta)
+class DetalleVentaAdmin(admin.ModelAdmin):
+    list_display = (
+        'id_detalle',
+        'venta',
+        'nombre_producto',
+        'cantidad',
+        'precio_unitario',
+        'costo_unitario',
+        'subtotal',
+        'costo_total',
+        'ganancia_neta',
+    )
+    list_filter = ('venta__fecha_venta', 'venta__estado_venta')
+    search_fields = ('nombre_producto', 'producto__codigo')
 
 
 @admin.register(RegistroLogin)

@@ -341,7 +341,10 @@
 
     async function sincronizarCatalogoClientesTiempoReal() {
         try {
-            const resp = await fetch('/api/estado-tiempo-real/', {
+            const urlEndpoint = activeVentaId
+                ? `/api/catalogo-tiempo-real/?venta_id=${encodeURIComponent(activeVentaId)}`
+                : '/api/catalogo-tiempo-real/';
+            const resp = await fetch(urlEndpoint, {
                 headers: { 'Accept': 'application/json' },
                 cache: 'no-store'
             });
@@ -393,13 +396,18 @@
             }
 
             // 3. Verificar si el pedido activo del cliente fue modificado o eliminado desde el Dashboard
-            if (activeVentaId && Array.isArray(data.ventas)) {
-                const ventaServidor = data.ventas.find(v => Number(v.id_venta) === Number(activeVentaId));
-                if (!ventaServidor) {
-                    // Fue eliminado en el panel administrativo
+            if (activeVentaId) {
+                if (data.pedido_activo_existe === false) {
                     activeVentaId = null;
                     localStorage.removeItem(ACTIVE_ORDER_KEY);
                     actualizarIndicadorPedidoActivo();
+                } else if (Array.isArray(data.ventas)) {
+                    const ventaServidor = data.ventas.find(v => Number(v.id_venta) === Number(activeVentaId));
+                    if (!ventaServidor) {
+                        activeVentaId = null;
+                        localStorage.removeItem(ACTIVE_ORDER_KEY);
+                        actualizarIndicadorPedidoActivo();
+                    }
                 }
             }
         } catch (e) {

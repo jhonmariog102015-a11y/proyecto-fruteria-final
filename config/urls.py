@@ -33,6 +33,7 @@ from principal.views import (
     exportar_ventas_csv,
     recibo_venta_view,
     registrar_pedido_whatsapp,
+    catalogo_tiempo_real_api,
     estado_tiempo_real_api,
     CustomLoginView,
     crear_proveedor_dashboard,
@@ -70,7 +71,9 @@ urlpatterns = [
 
     # Endpoint API para registrar y actualizar pedidos enviados desde el carrito de WhatsApp
     path('api/pedido-whatsapp/', registrar_pedido_whatsapp, name='api_pedido_whatsapp'),
-    # Endpoint API de sincronización en tiempo real para todos los clientes y administradores
+    # Endpoint API público de vitrina para clientes (sin exponer costos ni ventas privadas)
+    path('api/catalogo-tiempo-real/', catalogo_tiempo_real_api, name='api_catalogo_tiempo_real'),
+    # Endpoint API administrativo protegido (@personal_requerido) para el Dashboard
     path('api/estado-tiempo-real/', estado_tiempo_real_api, name='api_estado_tiempo_real'),
 
     # -------------------------------------------------------------------------

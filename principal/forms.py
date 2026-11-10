@@ -7,7 +7,7 @@ from decimal import Decimal
 from typing import ClassVar
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm
-from .models import Producto, Categoria, Proveedor
+from .models import Producto, Categoria, Proveedor, limpiar_telefono_whatsapp
 
 
 class FormularioInicioSesion(AuthenticationForm):
@@ -45,6 +45,7 @@ class ProductoForm(forms.ModelForm):
             'factor_utilidad',
             'precio_venta_anterior',
             'redondeo_comercial',
+            'modo_redondeo',
             'costo_compra',
             'precio_venta_unitario',
             'en_oferta',
@@ -71,6 +72,7 @@ class ProductoForm(forms.ModelForm):
             'factor_utilidad': 'Factor % Utilidad (ej. 1.40)',
             'precio_venta_anterior': 'Precio Venta Anterior',
             'redondeo_comercial': 'Redondeo Comercial Hoja3 ($50/$100)',
+            'modo_redondeo': 'Modo de Redondeo (Cercano / Arriba / Manual)',
             'costo_compra': 'Costo de compra',
             'precio_venta_unitario': 'Precio de venta unitario',
             'en_oferta': '¿En oferta / promoción?',
@@ -97,6 +99,7 @@ class ProductoForm(forms.ModelForm):
             'factor_utilidad': forms.NumberInput(attrs={'class': 'form-control', 'min': '1.01', 'step': '0.01'}),
             'precio_venta_anterior': forms.NumberInput(attrs={'class': 'form-control', 'min': '0', 'step': '0.01'}),
             'redondeo_comercial': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'modo_redondeo': forms.Select(attrs={'class': 'form-select'}),
             'costo_compra': forms.NumberInput(attrs={'class': 'form-control', 'min': '0', 'step': '0.01'}),
             'precio_venta_unitario': forms.NumberInput(attrs={'class': 'form-control', 'min': '0', 'step': '0.01'}),
             'en_oferta': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
@@ -152,6 +155,8 @@ class ProductoForm(forms.ModelForm):
                 data['unidad_medida'] = getattr(inst, 'unidad_medida', '') or 'kg'
             if not data.get('tipo_item'):
                 data['tipo_item'] = getattr(inst, 'tipo_item', '') or 'P'
+            if not data.get('modo_redondeo'):
+                data['modo_redondeo'] = getattr(inst, 'modo_redondeo', '') or 'cercano'
             if 'codigo' not in data or data.get('codigo') is None:
                 data['codigo'] = getattr(inst, 'codigo', '') or ''
             if 'costo_compra' not in data or data.get('costo_compra') in [None, '']:
@@ -183,7 +188,7 @@ class ProductoForm(forms.ModelForm):
         opcionales = [
             'proveedor', 'codigo', 'tipo_item', 'costo_bulto', 'costo_bulto_anterior',
             'medida_bulto', 'merma_kg', 'factor_utilidad', 'precio_venta_anterior',
-            'redondeo_comercial', 'costo_compra', 'brix_minimo', 'origen',
+            'redondeo_comercial', 'modo_redondeo', 'costo_compra', 'brix_minimo', 'origen',
             'icono_emoji', 'imagen_url', 'en_oferta', 'precio_oferta',
             'stock_minimo', 'unidad_medida', 'estado'
         ]
@@ -333,3 +338,11 @@ class ProveedorForm(forms.ModelForm):
             if calif < 1.0 or calif > 5.0:
                 raise forms.ValidationError("La calificación debe estar entre 1.0 y 5.0 estrellas.")
         return calif
+
+    def clean_telefono(self):
+        tel = (self.cleaned_data.get('telefono') or '').strip()
+        if tel.lower() in ('', '0', '0.0', '0,0', 'none', 'nan', 'null'):
+            return ''
+        if tel.endswith('.0'):
+            tel = tel[:-2]
+        return tel

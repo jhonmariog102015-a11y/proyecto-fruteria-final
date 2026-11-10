@@ -4,10 +4,31 @@
 # Basado en la guía de diseño de datos SENA ADSO (Ficha 3321349).
 # ==============================================================================
 
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, ROUND_HALF_UP, ROUND_CEILING
 from django.db import models
 from django.contrib.auth.models import User
 from django.utils import timezone
+
+
+def limpiar_telefono_whatsapp(raw_tel):
+    """
+    Sanea números telefónicos provenientes de formularios o de la Hoja DATOS del Excel
+    (donde celdas vacías vienen como '0', '0.0' o None), retornando el número con prefijo
+    '57' solo si tiene al menos 7 dígitos reales, o cadena vacía en caso contrario.
+    """
+    if raw_tel is None:
+        return ""
+    texto = str(raw_tel).strip()
+    if texto in ("", "0", "0.0", "0,0", "None", "null"):
+        return ""
+    if texto.endswith(".0"):
+        texto = texto[:-2]
+    digitos = "".join(ch for ch in texto if ch.isdigit())
+    if not digitos or set(digitos) == {"0"} or len(digitos) < 7:
+        return ""
+    if not digitos.startswith("57"):
+        digitos = "57" + digitos
+    return digitos
 
 
 # ==============================================================================
@@ -48,7 +69,7 @@ class Proveedor(models.Model):
     telefono = models.CharField(max_length=20, blank=True, null=True, verbose_name="Teléfono")
     email = models.EmailField(max_length=100, blank=True, null=True, verbose_name="Correo Electrónico")
     calificacion_estrellas = models.DecimalField(
-        max_digits=2, decimal_places=1, default=5.0, verbose_name="Calificación (Estrellas)"
+        max_digits=2, decimal_places=1, default=Decimal("5.0"), verbose_name="Calificación (Estrellas)"
     )
     estado = models.CharField(max_length=20, default="Activo", verbose_name="Estado")
 
@@ -56,6 +77,11 @@ class Proveedor(models.Model):
         verbose_name = "Proveedor"
         verbose_name_plural = "Proveedores"
         db_table = "proveedores"
+
+    @property
+    def telefono_whatsapp(self):
+        """Retorna el teléfono limpio con prefijo 57 o cadena vacía si en el Excel venía '0.0'."""
+        return limpiar_telefono_whatsapp(self.telefono)
 
     def __str__(self):
         return f"{self.razon_social} ({self.nit_rut})"
@@ -72,7 +98,7 @@ class Producto(models.Model):
     operativos de las 8 hojas del libro precios_(2).xlsm:
     - Proveedor aliado, Código y Línea Operativa (Hoja 1: DATOS)
     - Costo Bulto, Medida, Merma, % Utilidad y Comparador Precio Anterior (Hoja 2 y 5)
-    - Redondeo Comercial a múltiplos de $50 / $100 COP (Hoja 8: Hoja3)
+    - Redondeo Comercial configurable o Precio Manual (Hoja 8: Hoja3)
     """
     ESTADO_CHOICES = [
         ("Disponible", "Disponible"),
@@ -82,9 +108,18 @@ class Producto(models.Model):
 
     TIPO_ITEM_CHOICES = [
         ("P", "Perecedero / Fruver [P]"),
+        ("H", "Hortalizas y Hierbas [H]"),
         ("G", "Granos y Abarrotes [G]"),
         ("E", "Empaques e Insumos [E]"),
         ("O", "Otros Campesinos [O]"),
+        ("OC", "Otros Complementarios [OC]"),
+        ("OFS", "Ofertas / Especiales [OFS]"),
+    ]
+
+    MODO_REDONDEO_CHOICES = [
+        ("cercano", "Múltiplo $50/$100 más cercano"),
+        ("arriba", "Múltiplo $50/$100 hacia arriba"),
+        ("manual", "Precio Fijo Manual (Columna K Hoja3)"),
     ]
 
     id_producto = models.BigAutoField(primary_key=True)
@@ -109,10 +144,10 @@ class Producto(models.Model):
         verbose_name="Proveedor Aliado (Hoja DATOS)"
     )
     codigo = models.CharField(
-        max_length=20, blank=True, default="", verbose_name="Código de Referencia (Hoja DATOS)"
+        max_length=20, blank=True, default="", db_index=True, verbose_name="Código de Referencia (Hoja DATOS)"
     )
     tipo_item = models.CharField(
-        max_length=5, choices=TIPO_ITEM_CHOICES, default="P", verbose_name="Línea Operativa (P/G/E/O)"
+        max_length=5, choices=TIPO_ITEM_CHOICES, default="P", verbose_name="Línea Operativa (DATOS)"
     )
 
     nombre = models.CharField(max_length=100, verbose_name="Nombre del Producto")
@@ -123,41 +158,44 @@ class Producto(models.Model):
 
     # Parámetros Agroindustriales y de Calidad
     brix_minimo = models.DecimalField(
-        max_digits=4, decimal_places=2, default=0.00, verbose_name="°Brix Mínimo (Dulzor)"
+        max_digits=4, decimal_places=2, default=Decimal("0.00"), verbose_name="°Brix Mínimo (Dulzor)"
     )
     stock_actual = models.DecimalField(
-        max_digits=10, decimal_places=3, default=0.000, verbose_name="Stock Actual"
+        max_digits=10, decimal_places=3, default=Decimal("0.000"), verbose_name="Stock Actual"
     )
     stock_minimo = models.DecimalField(
-        max_digits=10, decimal_places=3, default=0.000, verbose_name="Stock Mínimo"
+        max_digits=10, decimal_places=3, default=Decimal("0.000"), verbose_name="Stock Mínimo"
     )
 
     # Parámetros de Liquidación por Bulto/Paca, Merma y Redondeo (Hojas 1, 2, 5 y 8)
     costo_bulto = models.DecimalField(
-        max_digits=12, decimal_places=2, default=0.00, verbose_name="Costo Compra Bulto / Paca"
+        max_digits=12, decimal_places=2, default=Decimal("0.00"), verbose_name="Costo Compra Bulto / Paca"
     )
     costo_bulto_anterior = models.DecimalField(
-        max_digits=12, decimal_places=2, default=0.00, verbose_name="Costo Bulto Mercado Anterior"
+        max_digits=12, decimal_places=2, default=Decimal("0.00"), verbose_name="Costo Bulto Mercado Anterior"
     )
     medida_bulto = models.DecimalField(
-        max_digits=10, decimal_places=2, default=1.00, verbose_name="Medida Bulto / Unidades por Paca"
+        max_digits=10, decimal_places=2, default=Decimal("1.00"), verbose_name="Medida Bulto / Unidades por Paca"
     )
     merma_kg = models.DecimalField(
-        max_digits=10, decimal_places=2, default=0.00, verbose_name="Merma por Bulto (Kg / Und)"
+        max_digits=10, decimal_places=2, default=Decimal("0.00"), verbose_name="Merma por Bulto (Kg / Und)"
     )
     factor_utilidad = models.DecimalField(
-        max_digits=5, decimal_places=2, default=1.40, verbose_name="Factor % Utilidad (Ej: 1.40 = +40%)"
+        max_digits=5, decimal_places=2, default=Decimal("1.40"), verbose_name="Factor % Utilidad (Ej: 1.40 = +40%)"
     )
     precio_venta_anterior = models.DecimalField(
-        max_digits=12, decimal_places=2, default=0.00, verbose_name="Precio Venta Anterior ($ Base Ant.)"
+        max_digits=12, decimal_places=2, default=Decimal("0.00"), verbose_name="Precio Venta Anterior ($ Base Ant.)"
     )
     redondeo_comercial = models.BooleanField(
         default=True, verbose_name="Redondeo Comercial Hoja3 (Múltiplos $50/$100)"
     )
+    modo_redondeo = models.CharField(
+        max_length=15, choices=MODO_REDONDEO_CHOICES, default="cercano", verbose_name="Modo de Redondeo Comercial"
+    )
 
     # Estructura Financiera, Costos y Ofertas (Control de Margen de Ganancia)
     costo_compra = models.DecimalField(
-        max_digits=12, decimal_places=2, default=0.00, verbose_name="Costo de Compra"
+        max_digits=12, decimal_places=2, default=Decimal("0.00"), verbose_name="Costo de Compra"
     )
     precio_venta_unitario = models.DecimalField(
         max_digits=12, decimal_places=2, verbose_name="Precio de Venta Unitario"
@@ -177,18 +215,27 @@ class Producto(models.Model):
         verbose_name_plural = "Productos"
         db_table = "productos"
 
+    def save(self, *args, **kwargs):
+        if self.codigo:
+            self.codigo = self.codigo.strip().upper()
+        if self.tipo_item:
+            self.tipo_item = self.tipo_item.strip().upper()
+        super().save(*args, **kwargs)
+
     @staticmethod
-    def redondear_hoja3(valor):
+    def redondear_hoja3(valor, modo="cercano"):
         """
-        Aplica el redondeo comercial de la Hoja 8 (Hoja3) del libro precios_(2).xlsm:
-        - Para valores >= $1.000 COP redondea al múltiplo de $100 más cercano.
-        - Para valores < $1.000 COP redondea al múltiplo de $50 más cercano.
+        Aplica el redondeo comercial configurable inspirado en la Hoja 8 (Hoja3) de precios_(2).xlsm:
+        - Para valores >= $1.000 COP opera en múltiplos de $100.
+        - Para valores < $1.000 COP opera en múltiplos de $50.
+        - Soporta modo='cercano' (ROUND_HALF_UP) y modo='arriba' (ROUND_CEILING, ej. 2112.5 -> 2200).
         """
         val = Decimal(str(valor or 0))
         if val <= 0:
             return Decimal('0.00')
         paso = Decimal('100') if val >= Decimal('1000') else Decimal('50')
-        redondeado = (val / paso).quantize(Decimal('1'), rounding=ROUND_HALF_UP) * paso
+        regla = ROUND_CEILING if modo == "arriba" else ROUND_HALF_UP
+        redondeado = (val / paso).quantize(Decimal('1'), rounding=regla) * paso
         return redondeado.quantize(Decimal('0.01'))
 
     # --------------------------------------------------------------------------
@@ -199,19 +246,22 @@ class Producto(models.Model):
         """Retorna el código de la Hoja DATOS (ej. A16, GA01, E003) o genera uno automático."""
         if self.codigo and self.codigo.strip():
             return self.codigo.strip().upper()
-        prefijo = self.tipo_item or "P"
+        prefijo = (self.tipo_item or "P").strip().upper()
         return f"{prefijo}{int(self.id_producto or 0):02d}"
 
     @property
     def etiqueta_tipo_item(self):
-        """Retorna la etiqueta corta según la clasificación de la Hoja DATOS."""
+        """Retorna la etiqueta corta según la clasificación real de la Hoja DATOS."""
         mapa = {
             "P": "Perecedero [P]",
+            "H": "Hortalizas [H]",
             "G": "Granos [G]",
             "E": "Empaques [E]",
             "O": "Otros [O]",
+            "OC": "Complementarios [OC]",
+            "OFS": "Especiales [OFS]",
         }
-        return mapa.get(self.tipo_item, "Perecedero [P]")
+        return mapa.get((self.tipo_item or "P").upper(), "Perecedero [P]")
 
     @property
     def unidades_utiles_bulto(self):
@@ -247,10 +297,19 @@ class Producto(models.Model):
 
     @property
     def precio_venta_sugerido_hoja3(self):
-        """Retorna el precio sugerido aplicando el redondeo comercial de Hoja3."""
+        """
+        Retorna el precio sugerido aplicando el modo de redondeo configurado:
+        - Si modo_redondeo == 'manual' y tiene precio_venta_unitario > 0, respeta el valor manual (Col K Hoja3).
+        - Si redondeo_comercial está activo, aplica redondear_hoja3 según modo ('cercano' o 'arriba').
+        """
+        if getattr(self, 'modo_redondeo', 'cercano') == 'manual' and self.precio_venta_unitario and self.precio_venta_unitario > 0:
+            return Decimal(str(self.precio_venta_unitario)).quantize(Decimal('0.01'))
         exacto = self.precio_venta_calculado_exacto
         if self.redondeo_comercial:
-            return self.redondear_hoja3(exacto)
+            modo = getattr(self, 'modo_redondeo', 'cercano') or 'cercano'
+            if modo not in ('cercano', 'arriba'):
+                modo = 'cercano'
+            return self.redondear_hoja3(exacto, modo=modo)
         return exacto
 
     @property
@@ -359,35 +418,37 @@ class Producto(models.Model):
 class PedidoProveedor(models.Model):
     ESTADO_PAGO_CHOICES = [
         ("Pendiente", "Pendiente"),
+        ("Abonado", "Abonado"),
         ("Pagado", "Pagado"),
     ]
 
     id_pedido = models.BigAutoField(primary_key=True)
-    fecha_mercado = models.DateField(default=timezone.now, verbose_name="Fecha de Mercado")
+    fecha_mercado = models.DateField(default=timezone.now, db_index=True, verbose_name="Fecha de Mercado")
     producto = models.ForeignKey(
         Producto,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="pedidos_mercado",
         verbose_name="Producto / Insumo"
     )
     proveedor = models.ForeignKey(
         Proveedor,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="pedidos_mercado",
         verbose_name="Proveedor Aliado"
     )
 
-    # Cantidades pedidas por Sede (Columnas H..M de PEDIDO - PAGOS - PRECIOS)
-    cant_tibasosa = models.DecimalField(max_digits=8, decimal_places=1, default=0.0, verbose_name="Tibasosa")
-    cant_nobsa = models.DecimalField(max_digits=8, decimal_places=1, default=0.0, verbose_name="Nobsa")
-    cant_fira = models.DecimalField(max_digits=8, decimal_places=1, default=0.0, verbose_name="Fira")
-    cant_aquitania = models.DecimalField(max_digits=8, decimal_places=1, default=0.0, verbose_name="Aquitania")
-    cant_la14 = models.DecimalField(max_digits=8, decimal_places=1, default=0.0, verbose_name="La 14")
-    cant_la18 = models.DecimalField(max_digits=8, decimal_places=1, default=0.0, verbose_name="La 18")
+    # Cantidades pedidas por Sede (Columnas H..M de PEDIDO - PAGOS - PRECIOS y Col L Santa Rosa en PEDIDO GRANOS)
+    cant_tibasosa = models.DecimalField(max_digits=8, decimal_places=1, default=Decimal("0.0"), verbose_name="Tibasosa")
+    cant_nobsa = models.DecimalField(max_digits=8, decimal_places=1, default=Decimal("0.0"), verbose_name="Nobsa")
+    cant_fira = models.DecimalField(max_digits=8, decimal_places=1, default=Decimal("0.0"), verbose_name="Fira")
+    cant_aquitania = models.DecimalField(max_digits=8, decimal_places=1, default=Decimal("0.0"), verbose_name="Aquitania")
+    cant_la14 = models.DecimalField(max_digits=8, decimal_places=1, default=Decimal("0.0"), verbose_name="La 14")
+    cant_la18 = models.DecimalField(max_digits=8, decimal_places=1, default=Decimal("0.0"), verbose_name="La 18")
+    cant_santa_rosa = models.DecimalField(max_digits=8, decimal_places=1, default=Decimal("0.0"), verbose_name="Santa Rosa")
 
     # Chequeo de Recepción en Bodega (Hoja 4: Formato Pedidos -> Ped vs Recb)
     cantidad_recibida = models.DecimalField(
-        max_digits=8, decimal_places=1, default=0.0, verbose_name="Bultos/Pacas Recibidos (Recb)"
+        max_digits=8, decimal_places=1, default=Decimal("0.0"), verbose_name="Bultos/Pacas Recibidos (Recb)"
     )
     recibido_confirmado = models.BooleanField(
         default=False, verbose_name="¿Mercancía Recibida y Sumada al Stock?"
@@ -395,13 +456,16 @@ class PedidoProveedor(models.Model):
 
     # Liquidación de Pagos y Comparativo (Columnas P, S..Y, Hoja4 y RESUMEN PAGOS)
     costo_bulto = models.DecimalField(
-        max_digits=12, decimal_places=2, default=0.00, verbose_name="Precio Compra Bulto / Paca"
+        max_digits=12, decimal_places=2, default=Decimal("0.00"), verbose_name="Precio Compra Bulto / Paca"
     )
     pago_mercado_anterior = models.DecimalField(
-        max_digits=12, decimal_places=2, default=0.00, verbose_name="Pago Mercado Anterior (Hoja4)"
+        max_digits=12, decimal_places=2, default=Decimal("0.00"), verbose_name="Pago Mercado Anterior (Hoja4)"
+    )
+    monto_abonado = models.DecimalField(
+        max_digits=12, decimal_places=2, default=Decimal("0.00"), verbose_name="Monto Abonado"
     )
     estado_pago = models.CharField(
-        max_length=20, choices=ESTADO_PAGO_CHOICES, default="Pendiente", verbose_name="Estado de Pago"
+        max_length=20, choices=ESTADO_PAGO_CHOICES, default="Pendiente", db_index=True, verbose_name="Estado de Pago"
     )
 
     class Meta:
@@ -409,6 +473,9 @@ class PedidoProveedor(models.Model):
         verbose_name_plural = "Pedidos a Proveedores (Mercado)"
         db_table = "pedidos_proveedores"
         ordering = ["proveedor__razon_social", "producto__nombre"]
+        indexes = [
+            models.Index(fields=["fecha_mercado", "estado_pago"]),
+        ]
 
     @property
     def cantidad_pedida(self):
@@ -420,6 +487,7 @@ class PedidoProveedor(models.Model):
             + Decimal(str(self.cant_aquitania or 0))
             + Decimal(str(self.cant_la14 or 0))
             + Decimal(str(self.cant_la18 or 0))
+            + Decimal(str(self.cant_santa_rosa or 0))
         )
 
     @property
@@ -439,6 +507,14 @@ class PedidoProveedor(models.Model):
     def total_liquidacion(self):
         """Fórmula Excel Hoja 2 (Col Y: TOTAL = Bultos * Precio Compra Bulto)."""
         return round(self.bultos_efectivos_liquidacion * Decimal(str(self.costo_bulto or 0)), 2)
+
+    @property
+    def saldo_pendiente(self):
+        """Retorna el saldo por pagar al proveedor descontando abonos realizados."""
+        if self.estado_pago == "Pagado":
+            return Decimal("0.00")
+        abono = Decimal(str(self.monto_abonado or 0))
+        return max(Decimal("0.00"), round(self.total_liquidacion - abono, 2))
 
     @property
     def unidades_utiles_recibidas(self):
@@ -461,6 +537,58 @@ class PedidoProveedor(models.Model):
         return f"Pedido {self.producto.codigo_mostrar} ({self.producto.nombre}) - {self.proveedor.razon_social}: Ped {self.cantidad_pedida} / Recb {self.cantidad_recibida}"
 
 
+class HistorialMercadoProveedor(models.Model):
+    """
+    Conserva el historial permanente de cada corte de mercado (Hoja4 / PEDIDO histórico)
+    cuando se ejecuta la Macro de Nuevo Mercado, evitando perder fechas anteriores.
+    """
+    id_historial = models.BigAutoField(primary_key=True)
+    pedido_origen = models.ForeignKey(
+        PedidoProveedor,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="historial_mercados",
+        verbose_name="Pedido Origen"
+    )
+    producto = models.ForeignKey(
+        Producto,
+        on_delete=models.PROTECT,
+        related_name="historial_mercados",
+        verbose_name="Producto"
+    )
+    proveedor = models.ForeignKey(
+        Proveedor,
+        on_delete=models.PROTECT,
+        related_name="historial_mercados",
+        verbose_name="Proveedor"
+    )
+    fecha_mercado = models.DateField(default=timezone.now, db_index=True, verbose_name="Fecha de Mercado Cerrado")
+    fecha_cierre = models.DateTimeField(auto_now_add=True, verbose_name="Fecha y Hora de Cierre")
+    cant_tibasosa = models.DecimalField(max_digits=8, decimal_places=1, default=Decimal("0.0"))
+    cant_nobsa = models.DecimalField(max_digits=8, decimal_places=1, default=Decimal("0.0"))
+    cant_fira = models.DecimalField(max_digits=8, decimal_places=1, default=Decimal("0.0"))
+    cant_aquitania = models.DecimalField(max_digits=8, decimal_places=1, default=Decimal("0.0"))
+    cant_la14 = models.DecimalField(max_digits=8, decimal_places=1, default=Decimal("0.0"))
+    cant_la18 = models.DecimalField(max_digits=8, decimal_places=1, default=Decimal("0.0"))
+    cant_santa_rosa = models.DecimalField(max_digits=8, decimal_places=1, default=Decimal("0.0"))
+    bultos_pedidos = models.DecimalField(max_digits=10, decimal_places=1, default=Decimal("0.0"))
+    bultos_recibidos = models.DecimalField(max_digits=10, decimal_places=1, default=Decimal("0.0"))
+    costo_bulto = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    total_liquidacion = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    monto_abonado = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    estado_pago = models.CharField(max_length=20, default="Pendiente")
+
+    class Meta:
+        verbose_name = "Historial de Mercado (Proveedor)"
+        verbose_name_plural = "Historiales de Mercado (Proveedores)"
+        db_table = "historial_mercados_proveedores"
+        ordering = ["-fecha_mercado", "-id_historial"]
+
+    def __str__(self):
+        return f"Mercado {self.fecha_mercado} - {self.proveedor.razon_social} ({self.producto.nombre}): ${self.total_liquidacion:,.0f}"
+
+
 # ==============================================================================
 # 4. ENTIDAD CLIENTE
 # Gestión de compradores con diferenciación minorista / mayorista.
@@ -477,7 +605,7 @@ class Cliente(models.Model):
 
     id_cliente = models.BigAutoField(primary_key=True)
     tipo_cliente = models.CharField(max_length=10, choices=TIPO_CHOICES, default="DETAL", verbose_name="Tipo de Cliente")
-    cupo_credito = models.DecimalField(max_digits=12, decimal_places=2, default=0.00, verbose_name="Cupo de Crédito")
+    cupo_credito = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"), verbose_name="Cupo de Crédito")
     puntos_fidelidad = models.IntegerField(default=0, verbose_name="Puntos de Fidelidad")
 
     class Meta:
@@ -575,8 +703,8 @@ class PerfilUsuario(models.Model):
 
 
 # ==============================================================================
-# 5. ENTIDAD VENTA
-# Gestión de transacciones comerciales y punto de venta
+# 5. ENTIDAD VENTA Y DETALLE DE VENTA POR PRODUCTO
+# Gestión de transacciones comerciales, cálculo exacto de costo/ganancia y stock
 # ==============================================================================
 class Venta(models.Model):
     id_venta = models.AutoField(primary_key=True)
@@ -589,12 +717,13 @@ class Venta(models.Model):
         verbose_name="Cajero / Vendedor"
     )
     origen_venta = models.CharField(max_length=40, default="Tienda Física", verbose_name="Origen de Venta")
-    fecha_venta = models.DateTimeField(default=timezone.now, verbose_name="Fecha y Hora")
-    subtotal = models.DecimalField(max_digits=12, decimal_places=2, default=0.00, verbose_name="Subtotal")
-    descuento = models.DecimalField(max_digits=12, decimal_places=2, default=0.00, blank=True, null=True, verbose_name="Descuento")
-    total_neto = models.DecimalField(max_digits=12, decimal_places=2, default=0.00, verbose_name="Total Neto")
+    fecha_venta = models.DateTimeField(default=timezone.now, db_index=True, verbose_name="Fecha y Hora")
+    subtotal = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"), verbose_name="Subtotal")
+    descuento = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"), blank=True, null=True, verbose_name="Descuento")
+    total_neto = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"), verbose_name="Total Neto")
     medio_pago = models.CharField(max_length=30, default="Efectivo", verbose_name="Medio de Pago")
     estado_venta = models.CharField(max_length=30, default="Completada", blank=True, null=True, verbose_name="Estado")
+    stock_descontado = models.BooleanField(default=False, verbose_name="¿Stock Descontado?")
 
     class Meta:
         verbose_name = "Venta"
@@ -611,6 +740,56 @@ class Venta(models.Model):
 
     def __str__(self):
         return f"Venta #{self.id_venta} - Total: ${self.total_neto}"
+
+
+class DetalleVenta(models.Model):
+    """
+    Línea de detalle por producto vendido en una Venta.
+    Permite calcular la ganancia y el costo real de cada transacción y descontar stock.
+    """
+    id_detalle = models.BigAutoField(primary_key=True)
+    venta = models.ForeignKey(
+        Venta,
+        on_delete=models.CASCADE,
+        related_name="detalles",
+        verbose_name="Venta"
+    )
+    producto = models.ForeignKey(
+        Producto,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="detalles_venta",
+        verbose_name="Producto"
+    )
+    nombre_producto = models.CharField(max_length=120, default="", verbose_name="Nombre Producto")
+    cantidad = models.DecimalField(max_digits=10, decimal_places=3, default=Decimal("1.000"), verbose_name="Cantidad")
+    precio_unitario = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"), verbose_name="Precio Unitario")
+    costo_unitario = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"), verbose_name="Costo Unitario Real")
+    subtotal = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"), verbose_name="Subtotal Línea")
+
+    class Meta:
+        verbose_name = "Detalle de Venta"
+        verbose_name_plural = "Detalles de Venta"
+        db_table = "detalles_venta"
+
+    @property
+    def costo_total(self):
+        return round(Decimal(str(self.cantidad or 0)) * Decimal(str(self.costo_unitario or 0)), 2)
+
+    @property
+    def ganancia_neta(self):
+        return round(Decimal(str(self.subtotal or 0)) - self.costo_total, 2)
+
+    def save(self, *args, **kwargs):
+        if self.producto and not self.nombre_producto:
+            self.nombre_producto = self.producto.nombre
+        if not self.subtotal or self.subtotal <= 0:
+            self.subtotal = round(Decimal(str(self.cantidad or 0)) * Decimal(str(self.precio_unitario or 0)), 2)
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"Detalle Venta #{self.venta_id}: {self.nombre_producto} x {self.cantidad}"
 
 
 # ==============================================================================

@@ -30,10 +30,14 @@
 //   Precio Venta Sugerido = Redondear_100(Costo Unitario Real * Factor Utilidad)
 // ============================================================================
 
-function redondearHoja3(valor) {
+function redondearHoja3(valor, modo = 'cercano') {
   const num = Number(valor) || 0;
   if (num <= 0) return 0;
-  return Math.floor((num + 50) / 100) * 100;
+  const paso = num < 1000 ? 50 : 100;
+  if (modo === 'arriba') {
+    return Math.ceil(num / paso) * paso;
+  }
+  return Math.round(num / paso) * paso;
 }
 
 function calcularPrecioConMermaModal(prefijo) {
@@ -43,6 +47,7 @@ function calcularPrecioConMermaModal(prefijo) {
   const idMerma = esNuevo ? 'nuevo_merma' : 'edit_merma';
   const idFactor = esNuevo ? 'nuevo_factor_utilidad' : 'edit_factor_utilidad';
   const idRedondeo = esNuevo ? 'nuevo_redondeo' : 'edit_redondeo';
+  const idModoRedondeo = esNuevo ? 'nuevo_modo_redondeo' : 'edit_modo_redondeo';
   const idCostoUnit = esNuevo ? 'nuevo_costo' : 'edit_costo';
   const idPrecioUnit = esNuevo ? 'nuevo_precio' : 'edit_precio';
   const idResumen = esNuevo ? 'resumenMermaNuevo' : 'resumenMermaEdit';
@@ -52,6 +57,7 @@ function calcularPrecioConMermaModal(prefijo) {
   const merma = parseFloat(document.getElementById(idMerma)?.value) || 0;
   const factor = parseFloat(document.getElementById(idFactor)?.value) || 1.35;
   const usarRedondeo = document.getElementById(idRedondeo)?.checked !== false;
+  const modoRedondeo = document.getElementById(idModoRedondeo)?.value || 'cercano';
 
   const unidadesUtiles = Math.max(0.01, medida - merma);
   const resumenEl = document.getElementById(idResumen);
@@ -59,19 +65,22 @@ function calcularPrecioConMermaModal(prefijo) {
   if (costoBulto > 0) {
     const costoUnitarioReal = costoBulto / unidadesUtiles;
     const precioExacto = costoUnitarioReal * factor;
-    const precioFinal = usarRedondeo ? redondearHoja3(precioExacto) : Math.round(precioExacto);
-
     const inputCosto = document.getElementById(idCostoUnit);
     const inputPrecio = document.getElementById(idPrecioUnit);
     if (inputCosto) inputCosto.value = costoUnitarioReal.toFixed(2);
-    if (inputPrecio) inputPrecio.value = precioFinal.toFixed(2);
+
+    let precioFinal = parseFloat(inputPrecio?.value) || Math.round(precioExacto);
+    if (modoRedondeo !== 'manual') {
+      precioFinal = usarRedondeo ? redondearHoja3(precioExacto, modoRedondeo) : Math.round(precioExacto);
+      if (inputPrecio) inputPrecio.value = precioFinal.toFixed(2);
+    }
 
     if (resumenEl) {
       resumenEl.innerHTML = `
         Unidades útiles: <strong>${unidadesUtiles.toFixed(1)}</strong> (${medida} - ${merma} merma) •
         Costo real: <strong>$${Math.round(costoUnitarioReal).toLocaleString('es-CO')}</strong> •
         Exacto: $${Math.round(precioExacto).toLocaleString('es-CO')} →
-        <strong>Venta Hoja3: $${precioFinal.toLocaleString('es-CO')} COP</strong>
+        <strong>Venta Hoja3 (${modoRedondeo}): $${precioFinal.toLocaleString('es-CO')} COP</strong>
       `;
     }
 
@@ -134,6 +143,7 @@ function abrirModalEditar(btn) {
   const merma = btn.getAttribute('data-merma') || '0';
   const factorUtilidad = btn.getAttribute('data-factor-utilidad') || '1.35';
   const redondeo = btn.getAttribute('data-redondeo') !== 'false';
+  const modoRedondeo = btn.getAttribute('data-modo-redondeo') || 'cercano';
   const costo = btn.getAttribute('data-costo');
   const precio = btn.getAttribute('data-precio');
   const enOferta = btn.getAttribute('data-oferta') === 'true';
@@ -157,6 +167,7 @@ function abrirModalEditar(btn) {
   if (document.getElementById('edit_merma')) document.getElementById('edit_merma').value = parseFloat(merma) || 0;
   if (document.getElementById('edit_factor_utilidad')) document.getElementById('edit_factor_utilidad').value = parseFloat(factorUtilidad) || 1.35;
   if (document.getElementById('edit_redondeo')) document.getElementById('edit_redondeo').checked = redondeo;
+  if (document.getElementById('edit_modo_redondeo')) document.getElementById('edit_modo_redondeo').value = modoRedondeo;
 
   document.getElementById('edit_costo').value = parseFloat(costo) || '';
   document.getElementById('edit_precio').value = parseFloat(precio) || '';
@@ -338,11 +349,22 @@ function cerrarModalEliminarUsuario() {
 }
 
 // ============================================================================
-// 4. MODALES DE VENTAS Y CALCULADORA DE FRUTAS POR PESO
+// 4. MODALES DE VENTAS Y CALCULADORA DE FRUTAS POR PESO (CON DETALLEVENTA)
 // ============================================================================
+let itemsNuevaVentaModal = [];
+
+function actualizarInputItemsNuevaVenta() {
+  const inputJson = document.getElementById('nueva_venta_items_json');
+  if (inputJson) {
+    inputJson.value = JSON.stringify(itemsNuevaVentaModal);
+  }
+}
+
 function abrirModalNuevaVenta() {
   const modal = document.getElementById('modalNuevaVenta');
   if (modal) {
+    itemsNuevaVentaModal = [];
+    actualizarInputItemsNuevaVenta();
     modal.classList.add('open');
     recalcularTotalesNuevaVenta();
   }
@@ -367,13 +389,29 @@ function recalcularTotalesNuevaVenta() {
 
 function sumarFrutaNuevaVenta() {
   const sel = document.getElementById('nv_sel_fruta');
-  const precio = parseFloat(sel.options[sel.selectedIndex]?.getAttribute('data-precio')) || 0;
+  const opt = sel?.options[sel.selectedIndex];
+  const idProd = opt?.value || '';
+  const precio = parseFloat(opt?.getAttribute('data-precio')) || 0;
   const cant = parseFloat(document.getElementById('nv_cant_fruta').value) || 0;
   if (precio > 0 && cant > 0) {
     const monto = precio * cant;
     let sub = parseFloat(document.getElementById('nueva_venta_subtotal').value) || 0;
     sub += monto;
     document.getElementById('nueva_venta_subtotal').value = sub.toFixed(2);
+    if (idProd) {
+      const existente = itemsNuevaVentaModal.find(it => String(it.id) === String(idProd));
+      if (existente) {
+        existente.cantidad = Number((existente.cantidad + cant).toFixed(3));
+      } else {
+        itemsNuevaVentaModal.push({
+          id: parseInt(idProd, 10),
+          nombre: (opt.textContent || '').trim(),
+          precio: precio,
+          cantidad: cant
+        });
+      }
+      actualizarInputItemsNuevaVenta();
+    }
     recalcularTotalesNuevaVenta();
   }
 }
@@ -1029,7 +1067,8 @@ function recalcularModalPedidoSedes() {
   const aqu = parseFloat(document.getElementById('ped_aqu')?.value) || 0;
   const la14 = parseFloat(document.getElementById('ped_la14')?.value) || 0;
   const la18 = parseFloat(document.getElementById('ped_la18')?.value) || 0;
-  const totalPed = tib + nob + fir + aqu + la14 + la18;
+  const sr = parseFloat(document.getElementById('ped_santarosa')?.value) || 0;
+  const totalPed = tib + nob + fir + aqu + la14 + la18 + sr;
 
   const costoBulto = parseFloat(document.getElementById('ped_costo_bulto')?.value) || 0;
   const recb = parseFloat(document.getElementById('ped_recb')?.value) || 0;
@@ -1056,11 +1095,15 @@ function abrirModalPedidoProveedor() {
   document.getElementById('ped_aqu').value = '0';
   document.getElementById('ped_la14').value = '0';
   document.getElementById('ped_la18').value = '0';
+  if (document.getElementById('ped_santarosa')) document.getElementById('ped_santarosa').value = '0';
   document.getElementById('ped_recb').value = '0';
   document.getElementById('ped_pago_ant').value = '0';
+  if (document.getElementById('ped_monto_abonado')) document.getElementById('ped_monto_abonado').value = '0';
   document.getElementById('ped_estado_pago').value = 'Pendiente';
   const chkStock = document.getElementById('ped_confirmar_stock');
   if (chkStock) chkStock.checked = false;
+  const chkPrecio = document.getElementById('ped_actualizar_precio');
+  if (chkPrecio) chkPrecio.checked = false;
 
   sincronizarProductoModalPedido();
   modal.classList.add('open');
@@ -1082,13 +1125,21 @@ function abrirModalEditarPedidoProveedor(btn) {
   document.getElementById('ped_aqu').value = parseFloat(btn.getAttribute('data-aqu')) || 0;
   document.getElementById('ped_la14').value = parseFloat(btn.getAttribute('data-la14')) || 0;
   document.getElementById('ped_la18').value = parseFloat(btn.getAttribute('data-la18')) || 0;
+  if (document.getElementById('ped_santarosa')) {
+    document.getElementById('ped_santarosa').value = parseFloat(btn.getAttribute('data-santarosa')) || 0;
+  }
   document.getElementById('ped_recb').value = parseFloat(btn.getAttribute('data-recb')) || 0;
   document.getElementById('ped_costo_bulto').value = parseFloat(btn.getAttribute('data-costo-bulto')) || 0;
   document.getElementById('ped_pago_ant').value = parseFloat(btn.getAttribute('data-pago-ant')) || 0;
+  if (document.getElementById('ped_monto_abonado')) {
+    document.getElementById('ped_monto_abonado').value = parseFloat(btn.getAttribute('data-monto-abonado')) || 0;
+  }
   document.getElementById('ped_estado_pago').value = btn.getAttribute('data-estado-pago') || 'Pendiente';
 
   const chkStock = document.getElementById('ped_confirmar_stock');
   if (chkStock) chkStock.checked = false;
+  const chkPrecio = document.getElementById('ped_actualizar_precio');
+  if (chkPrecio) chkPrecio.checked = false;
 
   recalcularModalPedidoSedes();
   modal.classList.add('open');

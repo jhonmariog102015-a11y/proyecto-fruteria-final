@@ -829,7 +829,8 @@ class VentasTestCase(TestCase):
         self.assertNotContains(response, 'Ver Módulo Completo')
 
     def test_api_estado_tiempo_real_devuelve_metricas_y_ganancias_reales(self):
-        """Verifica el endpoint de tiempo real con ganancias por Día, Mes, Año y General."""
+        """Verifica el endpoint de tiempo real con ganancias por Día, Mes, Año y General (requiere personal autenticado)."""
+        self.client.login(username='cajero_test', password='password123')
         response = self.client.get(reverse('api_estado_tiempo_real'))
         self.assertEqual(response.status_code, 200)
         data = response.json()
@@ -840,6 +841,23 @@ class VentasTestCase(TestCase):
             self.assertIn('ganancia', data['ganancias_periodos'][periodo])
         self.assertGreaterEqual(data['ganancias_periodos']['dia']['ingresos'], 14000.0)
         self.assertGreaterEqual(len(data['ventas']), 1)
+
+    def test_api_estado_tiempo_real_protegida_y_catalogo_publico_seguro(self):
+        """Verifica que usuarios anónimos o clientes no puedan leer costos/ganancias en /api/estado-tiempo-real/, pero sí /api/catalogo-tiempo-real/."""
+        self.client.logout()
+        resp_privada_anon = self.client.get(reverse('api_estado_tiempo_real'))
+        self.assertEqual(resp_privada_anon.status_code, 302)
+
+        resp_publica = self.client.get(reverse('api_catalogo_tiempo_real'))
+        self.assertEqual(resp_publica.status_code, 200)
+        data_pub = resp_publica.json()
+        self.assertTrue(data_pub['ok'])
+        self.assertIn('productos_resumen', data_pub)
+        self.assertNotIn('ganancias_periodos', data_pub)
+        self.assertNotIn('ventas', data_pub)
+        for item in data_pub['productos_resumen']:
+            self.assertNotIn('costo_compra', item)
+            self.assertNotIn('ganancia_stock', item)
 
     def test_api_pedido_whatsapp_actualiza_y_elimina_en_tiempo_real(self):
         """Verifica que si el cliente modifica su pedido en el carrito, la venta se actualice en tiempo real."""
@@ -1183,5 +1201,195 @@ class ExcelMacroWebIntegrationTestCase(TestCase):
         self.assertEqual(pedido.cantidad_pedida, Decimal('0.00'))
         self.assertEqual(pedido.requerido, 'NO')
         self.assertEqual(pedido.pago_mercado_anterior, Decimal('288000.00'))
+
+        # Verificar que el ciclo cerrado quedó archivado en HistorialMercadoProveedor
+        from principal.models import HistorialMercadoProveedor
+        hist = HistorialMercadoProveedor.objects.filter(producto=prod, proveedor=self.prov).first()
+        self.assertIsNotNone(hist)
+        self.assertEqual(hist.bultos_pedidos, Decimal('4.0'))
+        self.assertEqual(hist.bultos_recibidos, Decimal('4.0'))
+        self.assertEqual(hist.total_liquidacion, Decimal('288000.00'))
+
+    def test_confirmacion_explicita_precio_venta_en_pedido_proveedor(self):
+        """Verifica que cambiar costo_bulto en pedido no altere el precio público sin confirmación explícita."""
+        prod = Producto.objects.create(
+            codigo='110',
+            tipo_item='P',
+            proveedor=self.prov,
+            nombre='Aguacate Papelillo',
+            categoria=self.cat,
+            costo_bulto=Decimal('100000.00'),
+            medida_bulto=Decimal('22.00'),
+            merma_kg=Decimal('2.00'),  # 20 útiles -> costo 5000
+            factor_utilidad=Decimal('1.40'),
+            costo_compra=Decimal('5000.00'),
+            precio_venta_unitario=Decimal('7000.00'),
+            stock_actual=Decimal('15.000'),
+        )
+        # 1. Guardar pedido con nuevo costo_bulto=120000 SIN marcar actualizar_precio_venta
+        self.client.post(reverse('dashboard_guardar_pedido_proveedor'), {
+            'id_producto': prod.id_producto,
+            'id_proveedor': self.prov.id_proveedor,
+            'cant_tibasosa': '2',
+            'cant_santa_rosa': '1',
+            'costo_bulto': '120000',
+            'monto_abonado': '100000',
+            'estado_pago': 'Abonado',
+        })
+        prod.refresh_from_db()
+        # El costo se actualiza (120000 / 20 = 6000), pero el precio de venta se mantiene en 7000
+        self.assertEqual(prod.costo_bulto, Decimal('120000.00'))
+        self.assertEqual(prod.costo_compra, Decimal('6000.00'))
+        self.assertEqual(prod.precio_venta_unitario, Decimal('7000.00'))
+
+        ped = self.PedidoProveedor.objects.get(producto=prod)
+        self.assertEqual(ped.cantidad_pedida, Decimal('3.0'))
+        self.assertEqual(ped.saldo_pendiente, Decimal('260000.00'))
+
+        # 2. Guardar pedido marcando explícitamente actualizar_precio_venta='on'
+        self.client.post(reverse('dashboard_guardar_pedido_proveedor'), {
+            'id_pedido': ped.id_pedido,
+            'id_producto': prod.id_producto,
+            'id_proveedor': self.prov.id_proveedor,
+            'cant_tibasosa': '2',
+            'cant_santa_rosa': '1',
+            'costo_bulto': '120000',
+            'estado_pago': 'Abonado',
+            'actualizar_precio_venta': 'on',
+        })
+        prod.refresh_from_db()
+        # 6000 * 1.40 = 8400
+        self.assertEqual(prod.precio_venta_unitario, Decimal('8400.00'))
+
+    def test_detalle_venta_descuenta_y_reintegra_stock_con_ganancia_real(self):
+        """Verifica que DetalleVenta calcule la ganancia real por ítem y descuente/reintegre stock atómicamente."""
+        import json
+        from principal.models import DetalleVenta
+        prod = Producto.objects.create(
+            codigo='120',
+            tipo_item='P',
+            proveedor=self.prov,
+            nombre='Fresa Extra',
+            categoria=self.cat,
+            costo_compra=Decimal('4000.00'),
+            precio_venta_unitario=Decimal('6500.00'),
+            stock_actual=Decimal('20.000'),
+        )
+        # Crear venta Completada con 3 kg de Fresa Extra
+        resp = self.client.post(reverse('dashboard_crear_venta'), {
+            'origen_venta': 'Tienda Física',
+            'subtotal': '19500',
+            'descuento': '0',
+            'total_neto': '19500',
+            'medio_pago': 'Efectivo',
+            'estado_venta': 'Completada',
+            'items_json': json.dumps([
+                {'id': prod.id_producto, 'nombre': 'Fresa Extra', 'precio': 6500, 'cantidad': 3}
+            ]),
+        })
+        self.assertRedirects(resp, '/dashboard/#ventas')
+        prod.refresh_from_db()
+        self.assertEqual(prod.stock_actual, Decimal('17.000'))
+
+        venta = Venta.objects.latest('id_venta')
+        self.assertTrue(venta.stock_descontado)
+        det = DetalleVenta.objects.get(venta=venta)
+        self.assertEqual(det.costo_unitario, Decimal('4000.00'))
+        self.assertEqual(det.precio_unitario, Decimal('6500.00'))
+        self.assertEqual(det.ganancia_neta, Decimal('7500.00'))
+
+        # Si la venta se cambia a Anulada, el stock se reintegra automáticamente
+        self.client.post(reverse('dashboard_editar_venta', args=[venta.id_venta]), {
+            'origen_venta': 'Tienda Física',
+            'subtotal': '19500',
+            'descuento': '0',
+            'total_neto': '19500',
+            'medio_pago': 'Efectivo',
+            'estado_venta': 'Anulada',
+        })
+        prod.refresh_from_db()
+        self.assertEqual(prod.stock_actual, Decimal('20.000'))
+
+    def test_protect_impide_eliminar_proveedor_o_producto_con_historial(self):
+        """Verifica que on_delete=PROTECT impida borrar productos o proveedores con pedidos financieros."""
+        prod = Producto.objects.create(
+            codigo='130',
+            tipo_item='G',
+            proveedor=self.prov,
+            nombre='Arroz Roa Paca',
+            categoria=self.cat,
+            costo_compra=Decimal('3200.00'),
+            precio_venta_unitario=Decimal('4200.00'),
+            stock_actual=Decimal('50.000'),
+        )
+        self.PedidoProveedor.objects.create(
+            producto=prod,
+            proveedor=self.prov,
+            cant_tibasosa=Decimal('5.0'),
+            costo_bulto=Decimal('80000.00'),
+        )
+        resp_del_prov = self.client.post(reverse('dashboard_eliminar_proveedor', args=[self.prov.id_proveedor]))
+        self.assertEqual(resp_del_prov.status_code, 302)
+        self.assertTrue(self.prov.__class__.objects.filter(pk=self.prov.id_proveedor).exists())
+
+        resp_del_prod = self.client.post(reverse('dashboard_eliminar_producto', args=[prod.id_producto]))
+        self.assertEqual(resp_del_prod.status_code, 302)
+        self.assertTrue(Producto.objects.filter(pk=prod.id_producto).exists())
+
+    def test_modos_redondeo_hoja3_y_limpieza_telefono_whatsapp(self):
+        """Verifica modos de redondeo (cercano, arriba, manual) y sanitización de teléfonos '0.0'."""
+        from principal.models import limpiar_telefono_whatsapp
+        self.assertEqual(limpiar_telefono_whatsapp('0.0'), '')
+        self.assertEqual(limpiar_telefono_whatsapp('0'), '')
+        self.assertEqual(limpiar_telefono_whatsapp('3112345678.0'), '573112345678')
+
+        # 2112.5 -> cercano = 2100, arriba = 2200
+        self.assertEqual(Producto.redondear_hoja3(Decimal('2112.5'), modo='cercano'), Decimal('2100'))
+        self.assertEqual(Producto.redondear_hoja3(Decimal('2112.5'), modo='arriba'), Decimal('2200'))
+        # Menor a 1000 redondea a múltiplo de 50
+        self.assertEqual(Producto.redondear_hoja3(Decimal('730'), modo='cercano'), Decimal('750'))
+        self.assertEqual(Producto.redondear_hoja3(Decimal('710'), modo='arriba'), Decimal('750'))
+
+    def test_comando_importar_excel_crea_y_actualiza_catalogo(self):
+        """Verifica que el comando 'python manage.py importar_excel' importe hojas DATOS y Hoja3."""
+        import tempfile
+        import openpyxl
+        from django.core.management import call_command
+
+        wb = openpyxl.Workbook()
+        ws_datos = wb.active
+        ws_datos.title = 'DATOS'
+        ws_datos.append(['', 'TABLA MAESTRA'])
+        ws_datos.append(['', 'CODIGO', 'PRODUCTO', 'TIPO', 'MEDIDA', 'MERMA', '% UTILIDAD', 'PROVEEDOR', 'CELULAR'])
+        ws_datos.append([None, '701', 'LULO ESPECIAL TEST', 'P', 25, 2, 1.35, 'FINCA EL LULO', 0.0])
+        ws_datos.append([None, '702', 'CILANTRO FRESCO TEST', 'H', 10, 1, 1.40, 'HUERTA VERDE', '3159998877.0'])
+
+        ws_h3 = wb.create_sheet('Hoja3')
+        ws_h3.append([])
+        ws_h3.append(['', 'CODIGO', 'PRODUCTO', '', 'COSTO', 'COSTO ANT', 'MEDIDA', 'MERMA', 'UTILIDAD', 'CALC', 'PRECIO K', 'PRECIO ANT'])
+        ws_h3.append([None, '701', 'LULO ESPECIAL TEST', None, 92000, 88000, 25, 2, 1.35, 5400, 5500, 5200])
+
+        with tempfile.NamedTemporaryFile(suffix='.xlsx', delete=False) as tmp:
+            ruta_tmp = tmp.name
+        wb.save(ruta_tmp)
+
+        try:
+            call_command('importar_excel', archivo=ruta_tmp)
+            lulo = Producto.objects.get(codigo='701')
+            self.assertEqual(lulo.nombre, 'LULO ESPECIAL TEST')
+            self.assertEqual(lulo.costo_bulto, Decimal('92000.00'))
+            self.assertEqual(lulo.precio_venta_unitario, Decimal('5500.00'))
+            self.assertEqual(lulo.proveedor.telefono, '')
+            self.assertEqual(lulo.proveedor.telefono_whatsapp, '')
+
+            cilantro = Producto.objects.get(codigo='702')
+            self.assertEqual(cilantro.tipo_item, 'H')
+            self.assertEqual(cilantro.proveedor.telefono, '3159998877')
+            self.assertEqual(cilantro.proveedor.telefono_whatsapp, '573159998877')
+        finally:
+            import os
+            if os.path.exists(ruta_tmp):
+                os.remove(ruta_tmp)
+
 
 
