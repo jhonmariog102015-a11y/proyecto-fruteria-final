@@ -353,13 +353,33 @@ class Producto(models.Model):
             return act - ant
         return Decimal('0.00')
 
+    @classmethod
+    def visibles_en_tienda(cls):
+        """
+        Queryset único de la vitrina pública. Oculta:
+        - Insumos internos [E] (Bolsas, Vinipel, Bandejas).
+        - Productos sin precio de venta (> 0) para que nunca se exhiba '$0' tras importar la hoja DATOS.
+        - Filas comodín de la hoja DATOS con prefijo 'ZZ' (ej. 'ZZ Varios 1') y estado 'Próximamente'.
+        """
+        return (
+            cls.objects.exclude(tipo_item="E")
+            .filter(precio_venta_unitario__gt=0)
+            .exclude(nombre__istartswith="ZZ ")
+            .exclude(estado="Próximamente")
+        )
+
     @property
     def visible_en_tienda(self):
         """
-        Oculta los insumos internos de operación (Categoría E: Bolsas, Vinipel, Bandejas)
-        en la vitrina pública de clientes (catalogo_frutas.html), manteniéndolos en #inventario y #proveedores.
+        Oculta los insumos internos de operación (Categoría E: Bolsas, Vinipel, Bandejas),
+        productos sin precio, filas comodín 'ZZ ...' y 'Próximamente' en la vitrina pública
+        (catalogo_frutas.html), manteniéndolos en #inventario y #proveedores.
         """
-        return self.tipo_item != "E"
+        if self.tipo_item == "E" or self.estado == "Próximamente":
+            return False
+        if (self.nombre or "").strip().upper().startswith("ZZ "):
+            return False
+        return bool(self.precio_venta_unitario and self.precio_venta_unitario > 0)
 
     @property
     def precio_efectivo(self):

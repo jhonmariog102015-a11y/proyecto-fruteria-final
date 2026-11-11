@@ -415,7 +415,7 @@ def catalogo_tiempo_real_api(request):
     márgenes, proveedores, inversiones y ventas privadas del negocio.
     """
     productos = (
-        Producto.objects.exclude(tipo_item='E')
+        Producto.visibles_en_tienda()
         .order_by('id_producto')
     )
     productos_publicos = []

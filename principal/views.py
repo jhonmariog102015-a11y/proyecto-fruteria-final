@@ -84,7 +84,7 @@ def inicio(request):
     """
     context = {
         'titulo': 'Al Paso Frutería — Mercado Campesino',
-        'total_productos': Producto.objects.exclude(tipo_item='E').count(),
+        'total_productos': Producto.visibles_en_tienda().count(),
     }
     return render(request, 'principal/index.html', context)
 
@@ -98,8 +98,8 @@ def catalogo_frutas_view(request):
     para que solo sean visibles en #inventario, #proveedores y #resumen administrativo.
     """
     productos = (
-        Producto.objects.select_related('categoria', 'proveedor')
-        .exclude(tipo_item='E')
+        Producto.visibles_en_tienda()
+        .select_related('categoria', 'proveedor')
         .order_by('id_producto')
     )
     categorias = Categoria.objects.all().order_by('nombre')

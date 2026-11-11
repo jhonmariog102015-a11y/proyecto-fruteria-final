@@ -1350,46 +1350,138 @@ class ExcelMacroWebIntegrationTestCase(TestCase):
         self.assertEqual(Producto.redondear_hoja3(Decimal('730'), modo='cercano'), Decimal('750'))
         self.assertEqual(Producto.redondear_hoja3(Decimal('710'), modo='arriba'), Decimal('750'))
 
-    def test_comando_importar_excel_crea_y_actualiza_catalogo(self):
-        """Verifica que el comando 'python manage.py importar_excel' importe hojas DATOS y Hoja3."""
+    def _crear_excel_con_layout_real(self):
+        """Genera un libro con la MISMA estructura de columnas que precios_(2).xlsm real."""
+        import datetime
         import tempfile
         import openpyxl
-        from django.core.management import call_command
 
         wb = openpyxl.Workbook()
-        ws_datos = wb.active
-        ws_datos.title = 'DATOS'
-        ws_datos.append(['', 'TABLA MAESTRA'])
-        ws_datos.append(['', 'CODIGO', 'PRODUCTO', 'TIPO', 'MEDIDA', 'MERMA', '% UTILIDAD', 'PROVEEDOR', 'CELULAR'])
-        ws_datos.append([None, '701', 'LULO ESPECIAL TEST', 'P', 25, 2, 1.35, 'FINCA EL LULO', 0.0])
-        ws_datos.append([None, '702', 'CILANTRO FRESCO TEST', 'H', 10, 1, 1.40, 'HUERTA VERDE', '3159998877.0'])
+        ws = wb.active
+        ws.title = 'DATOS'
+        ws.append([])
+        ws.append([None, 'CODIGO', 'CATEGORIA', 'PRODUCTO', 'MEDIDA', 'MERMA', '% UTILIDAD', 'PROVEEDOR', 'CELULAR'])
+        ws.append([None, 'za13', 'P', 'Agua Hazz Pj', 22, 2, 1.4, 'ELIZA', 3107858686.0])
+        ws.append([None, 'E003', 'E', 'BANDEJA I PEQUEÑA', 1.0, None, None, 'ZZ BOLSAS D', 0.0])
+        ws.append([None, 'GA03', 'G', 'Arroz 3000 gr', 5, None, None, None, None])
+        ws.append([None, 'OTR1', None, 'ZZ Varios 1', None, None, None, None, None])
+        ws.append([None, 'Y03', 'O', 'Yogurt', 1.0, None, None, None, None])
+        ws.append([None, 'Y04', 'O', 'Yogurt', 1.0, None, None, None, None])  # mismo nombre, otro código
 
-        ws_h3 = wb.create_sheet('Hoja3')
-        ws_h3.append([])
-        ws_h3.append(['', 'CODIGO', 'PRODUCTO', '', 'COSTO', 'COSTO ANT', 'MEDIDA', 'MERMA', 'UTILIDAD', 'CALC', 'PRECIO K', 'PRECIO ANT'])
-        ws_h3.append([None, '701', 'LULO ESPECIAL TEST', None, 92000, 88000, 25, 2, 1.35, 5400, 5500, 5200])
+        ped = wb.create_sheet('PEDIDO - PAGOS - PRECIOS')
+        for _ in range(3):
+            ped.append([])
+        ped.append([None, 'FECHA DE PEDIDO'] + [None] * 4 + ['PRODUCTO'])
+        fila_vacia = [None] * 16
 
-        with tempfile.NamedTemporaryFile(suffix='.xlsx', delete=False) as tmp:
-            ruta_tmp = tmp.name
-        wb.save(ruta_tmp)
+        def fila(fecha, codigo, precio):
+            f = list(fila_vacia)
+            f[1], f[5], f[15] = fecha, codigo, precio
+            return f
+        ped.append(fila(datetime.datetime(2025, 2, 9), 'za13', 80000))
+        ped.append(fila(datetime.datetime(2025, 2, 16), 'za13', '  44,000 '))   # texto sucio: $44.000
+        ped.append(fila('9-Feb', 'za13', 1))                                   # fecha texto: se ignora
 
+        gr = wb.create_sheet('PEDIDO GRANOS')
+        for _ in range(3):
+            gr.append([])
+        g = [None] * 17
+        g[5], g[15], g[16] = 'GA03', 11520, 1.22
+        gr.append(g)
+
+        tmp = tempfile.NamedTemporaryFile(suffix='.xlsx', delete=False)
+        tmp.close()
+        wb.save(tmp.name)
+        return tmp.name
+
+    def test_comando_importar_excel_con_estructura_real_sin_inventar_datos(self):
+        """Verifica el importador con el layout real de DATOS/PEDIDO: sin stock, proveedor ni precios inventados."""
+        import os
+        from django.core.management import call_command
+
+        ruta = self._crear_excel_con_layout_real()
         try:
-            call_command('importar_excel', archivo=ruta_tmp)
-            lulo = Producto.objects.get(codigo='701')
-            self.assertEqual(lulo.nombre, 'LULO ESPECIAL TEST')
-            self.assertEqual(lulo.costo_bulto, Decimal('92000.00'))
-            self.assertEqual(lulo.precio_venta_unitario, Decimal('5500.00'))
-            self.assertEqual(lulo.proveedor.telefono, '')
-            self.assertEqual(lulo.proveedor.telefono_whatsapp, '')
+            call_command('importar_excel', archivo=ruta, dry_run=True)
+            self.assertFalse(Producto.objects.filter(codigo='ZA13').exists())  # dry-run no guarda
 
-            cilantro = Producto.objects.get(codigo='702')
-            self.assertEqual(cilantro.tipo_item, 'H')
-            self.assertEqual(cilantro.proveedor.telefono, '3159998877')
-            self.assertEqual(cilantro.proveedor.telefono_whatsapp, '573159998877')
+            call_command('importar_excel', archivo=ruta)
+
+            agua = Producto.objects.get(codigo='ZA13')
+            self.assertEqual(agua.nombre, 'Agua Hazz Pj')
+            self.assertEqual(agua.tipo_item, 'P')
+            self.assertEqual(agua.medida_bulto, Decimal('22.00'))
+            self.assertEqual(agua.merma_kg, Decimal('2.00'))
+            # Último mercado con fecha real = 44.000 (texto '  44,000 '); 44000 / (22-2) = 2200 -> x1.4 = 3080 -> 3100
+            self.assertEqual(agua.costo_bulto, Decimal('44000.00'))
+            self.assertEqual(agua.costo_bulto_anterior, Decimal('80000.00'))
+            self.assertEqual(agua.costo_compra, Decimal('2200.00'))
+            self.assertEqual(agua.precio_venta_unitario, Decimal('3100.00'))
+            self.assertEqual(agua.stock_actual, Decimal('0.000'))
+            self.assertEqual(agua.proveedor.razon_social, 'ELIZA')
+            self.assertEqual(agua.proveedor.telefono, '3107858686')
+
+            bandeja = Producto.objects.get(codigo='E003')
+            self.assertEqual(bandeja.tipo_item, 'E')
+            self.assertEqual(bandeja.proveedor.telefono, '')            # 0.0 -> vacío
+            self.assertEqual(bandeja.proveedor.telefono_whatsapp, '')
+
+            arroz = Producto.objects.get(codigo='GA03')
+            self.assertEqual(arroz.factor_utilidad, Decimal('1.22'))     # factor tomado de PEDIDO GRANOS
+            self.assertEqual(arroz.costo_compra, Decimal('11520.00'))
+            self.assertIsNone(arroz.proveedor)                           # no se inventa 'Central de Abastos'
+
+            # Mismo nombre, códigos distintos: no se fusionan
+            self.assertEqual(Producto.objects.filter(nombre='Yogurt').count(), 2)
+
+            # Productos sin costo digitado: precio 0, 'Próximamente' y ocultos de la tienda pública
+            varios = Producto.objects.get(codigo='OTR1')
+            self.assertEqual(varios.precio_venta_unitario, Decimal('0.00'))
+            self.assertEqual(varios.estado, 'Próximamente')
+            visibles = set(Producto.visibles_en_tienda().values_list('codigo', flat=True))
+            self.assertIn('ZA13', visibles)
+            self.assertNotIn('OTR1', visibles)
+            self.assertNotIn('E003', visibles)
+            self.assertNotIn('Y03', visibles)
+
+            # Reimportar no duplica ni toca stock ni precios existentes
+            agua.stock_actual = Decimal('7.000')
+            agua.save()
+            call_command('importar_excel', archivo=ruta)
+            self.assertEqual(Producto.objects.filter(codigo='ZA13').count(), 1)
+            agua.refresh_from_db()
+            self.assertEqual(agua.stock_actual, Decimal('7.000'))
         finally:
-            import os
-            if os.path.exists(ruta_tmp):
-                os.remove(ruta_tmp)
+            if os.path.exists(ruta):
+                os.remove(ruta)
 
+    def test_pedido_no_sobrescribe_proveedor_habitual_del_producto(self):
+        """En el Excel real ~22% de los pedidos van a un proveedor distinto al de DATOS: no se debe pisar el habitual."""
+        from principal.models import Proveedor
+        otro = Proveedor.objects.create(razon_social='Otro Proveedor', nit_rut='900-OTRO', estado='Activo')
+        prod = Producto.objects.create(
+            codigo='140', tipo_item='P', proveedor=self.prov, nombre='Mora', categoria=self.cat,
+            costo_compra=Decimal('3000.00'), precio_venta_unitario=Decimal('4500.00'),
+        )
+        self.client.post(reverse('dashboard_guardar_pedido_proveedor'), {
+            'id_producto': prod.id_producto, 'id_proveedor': otro.id_proveedor, 'cant_tibasosa': '1', 'costo_bulto': '0',
+        })
+        prod.refresh_from_db()
+        self.assertEqual(prod.proveedor_id, self.prov.id_proveedor)
+        self.assertTrue(self.PedidoProveedor.objects.filter(producto=prod, proveedor=otro).exists())
 
-
+    def test_catalogo_publico_oculta_productos_sin_precio_y_comodines_zz(self):
+        """La vitrina no debe mostrar $0, 'ZZ Varios' ni 'Próximamente' tras importar la hoja DATOS."""
+        Producto.objects.create(nombre='ZZ Varios 9', categoria=self.cat, costo_compra=Decimal('1.00'),
+                                precio_venta_unitario=Decimal('2000.00'), stock_actual=Decimal('5.000'))
+        Producto.objects.create(nombre='Sin Precio Aun', categoria=self.cat, costo_compra=Decimal('0.00'),
+                                precio_venta_unitario=Decimal('0.00'), stock_actual=Decimal('5.000'))
+        Producto.objects.create(nombre='Fruta Con Precio', categoria=self.cat, costo_compra=Decimal('1000.00'),
+                                precio_venta_unitario=Decimal('2000.00'), stock_actual=Decimal('5.000'))
+        resp = self.client.get(reverse('catalogo_frutas'))
+        self.assertContains(resp, 'Fruta Con Precio')
+        self.assertNotContains(resp, 'ZZ Varios 9')
+        self.assertNotContains(resp, 'Sin Precio Aun')
+        nombres_api = [x['nombre'] for x in self.client.get(reverse('api_catalogo_tiempo_real')).json()['productos_resumen']]
+        self.assertIn('Fruta Con Precio', nombres_api)
+        self.assertNotIn('ZZ Varios 9', nombres_api)
+        self.assertNotIn('Sin Precio Aun', nombres_api)
