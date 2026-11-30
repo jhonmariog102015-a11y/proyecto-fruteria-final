@@ -6,6 +6,8 @@
 #   'CustomUserAdmin' estaban declarados dos veces en este archivo.
 # - Se añadió soporte visual (insignia azul) para el rol 'cliente' en el listado
 #   de usuarios y perfiles del administrador.
+# - Se registró 'PedidoProveedor' y los nuevos campos de merma, bulto y proveedor
+#   provenientes del libro Excel precios_(2).xlsm.
 # - El acceso a '/admin/' está restringido exclusivamente a Super Administradores
 #   mediante 'superuser_only_has_permission'.
 # ==============================================================================
@@ -15,7 +17,11 @@ from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.models import User
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
-from .models import Categoria, Proveedor, Producto, Cliente, RegistroLogin, PerfilUsuario, Venta
+from .models import (
+    Categoria, Proveedor, Producto, PedidoProveedor, HistorialMercadoProveedor,
+    Cliente, RegistroLogin, PerfilUsuario, Venta, DetalleVenta, LoteProducto, MovimientoInventario
+)
+from .servicios import inventario
 
 
 class FruteriaAdminMediaMixin:
@@ -23,7 +29,7 @@ class FruteriaAdminMediaMixin:
 
     class Media:
         css = {
-            "all": ("css/admin_custom.css",)
+            "all": ("css/admin/admin_custom.css",)
         }
 
 
@@ -44,8 +50,14 @@ class ProveedorAdmin(FruteriaAdminMediaMixin, admin.ModelAdmin):
 class ProductoAdmin(FruteriaAdminMediaMixin, admin.ModelAdmin):
     list_display = (
         'id_producto',
+        'codigo',
         'nombre',
+        'tipo_item',
         'categoria',
+        'proveedor',
+        'costo_bulto',
+        'medida_bulto',
+        'merma_kg',
         'costo_compra',
         'precio_venta_unitario',
         'en_oferta',
@@ -54,13 +66,16 @@ class ProductoAdmin(FruteriaAdminMediaMixin, admin.ModelAdmin):
         'stock_actual',
         'estado'
     )
-    search_fields = ('nombre', 'categoria__nombre', 'origen')
-    list_filter = ('categoria', 'en_oferta', 'estado', 'unidad_medida')
+    search_fields = ('codigo', 'nombre', 'categoria__nombre', 'proveedor__razon_social', 'origen')
+    list_filter = ('tipo_item', 'categoria', 'proveedor', 'en_oferta', 'estado', 'unidad_medida')
     list_editable = ('costo_compra', 'precio_venta_unitario', 'en_oferta', 'precio_oferta', 'stock_actual', 'estado')
 
     fieldsets = (
-        ('Información General del Producto', {
-            'fields': ('nombre', 'categoria', 'imagen_url', 'origen', 'unidad_medida', 'brix_minimo')
+        ('Información General y Hoja DATOS', {
+            'fields': ('codigo', 'tipo_item', 'nombre', 'categoria', 'proveedor', 'imagen_url', 'origen', 'unidad_medida', 'brix_minimo')
+        }),
+        ('Liquidación por Bulto/Paca, Merma y Redondeo (Hojas 2, 5 y Hoja3)', {
+            'fields': ('costo_bulto', 'costo_bulto_anterior', 'medida_bulto', 'merma_kg', 'factor_utilidad', 'precio_venta_anterior', 'redondeo_comercial', 'modo_redondeo')
         }),
         ('Estructura de Precios, Costos y Ofertas (Margen de Ganancia)', {
             'fields': ('costo_compra', 'precio_venta_unitario', 'en_oferta', 'precio_oferta'),
@@ -77,7 +92,7 @@ class ProductoAdmin(FruteriaAdminMediaMixin, admin.ModelAdmin):
         margen = obj.margen_ganancia
         pct = obj.porcentaje_margen
         if margen > 0:
-            color = "#1b5e20"  # Verde oscuro legible
+            color = "#1b5e20"
             badge_bg = "#e8f5e9"
             signo = "+"
         elif margen == 0:
@@ -85,7 +100,7 @@ class ProductoAdmin(FruteriaAdminMediaMixin, admin.ModelAdmin):
             badge_bg = "#f5f5f5"
             signo = ""
         else:
-            color = "#b71c1c"  # Rojo
+            color = "#b71c1c"
             badge_bg = "#ffebee"
             signo = ""
         margen_str = f"{signo}${margen:,.0f}"
@@ -99,6 +114,88 @@ class ProductoAdmin(FruteriaAdminMediaMixin, admin.ModelAdmin):
         )
 
 
+    def save_model(self, request, obj, form, change):
+        # El stock editado aquí también queda en el kardex (y mueve los lotes si baja).
+        anterior = (Producto.objects.filter(pk=obj.pk).values_list('stock_actual', flat=True).first()
+                    if change else None)
+        super().save_model(request, obj, form, change)
+        inventario.registrar_cambio_directo(
+            obj, anterior if anterior is not None else 0, request.user, creado=not change,
+            nota='Editado en la administración técnica' if change else '',
+        )
+
+
+@admin.register(LoteProducto)
+class LoteProductoAdmin(FruteriaAdminMediaMixin, admin.ModelAdmin):
+    list_display = ('id_lote', 'producto', 'proveedor', 'fecha_ingreso', 'fecha_vencimiento',
+                    'cantidad_inicial', 'cantidad_disponible', 'costo_unitario')
+    list_filter = ('fecha_vencimiento',)
+    search_fields = ('producto__nombre', 'producto__codigo')
+    raw_id_fields = ('producto', 'proveedor', 'pedido')
+
+
+@admin.register(MovimientoInventario)
+class MovimientoInventarioAdmin(FruteriaAdminMediaMixin, admin.ModelAdmin):
+    """El kardex es un registro histórico: se consulta, no se edita."""
+    list_display = ('fecha', 'producto', 'tipo', 'motivo', 'cantidad', 'saldo', 'lote', 'venta', 'usuario', 'nota')
+    list_filter = ('tipo', 'motivo')
+    search_fields = ('producto__nombre', 'producto__codigo', 'nota')
+    date_hierarchy = 'fecha'
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+@admin.register(PedidoProveedor)
+class PedidoProveedorAdmin(FruteriaAdminMediaMixin, admin.ModelAdmin):
+    list_display = (
+        'id_pedido',
+        'fecha_mercado',
+        'producto',
+        'proveedor',
+        'cantidad_pedida',
+        'cantidad_recibida',
+        'recibido_confirmado',
+        'costo_bulto',
+        'total_liquidacion',
+        'monto_abonado',
+        'saldo_pendiente',
+        'estado_pago',
+    )
+    list_filter = ('fecha_mercado', 'proveedor', 'recibido_confirmado', 'estado_pago')
+    search_fields = ('producto__nombre', 'producto__codigo', 'proveedor__razon_social')
+
+
+@admin.register(HistorialMercadoProveedor)
+class HistorialMercadoProveedorAdmin(FruteriaAdminMediaMixin, admin.ModelAdmin):
+    list_display = (
+        'id_historial',
+        'fecha_cierre',
+        'fecha_mercado',
+        'producto',
+        'proveedor',
+        'bultos_pedidos',
+        'bultos_recibidos',
+        'costo_bulto',
+        'total_liquidacion',
+        'monto_abonado',
+        'estado_pago',
+    )
+    list_filter = ('fecha_mercado', 'proveedor', 'estado_pago')
+    search_fields = ('producto__codigo', 'producto__nombre', 'proveedor__razon_social')
+
+
+class DetalleVentaInline(admin.TabularInline):
+    model = DetalleVenta
+    extra = 0
+    readonly_fields = ('subtotal', 'costo_total', 'ganancia_neta')
+
+
 @admin.register(Cliente)
 class ClienteAdmin(FruteriaAdminMediaMixin, admin.ModelAdmin):
     list_display = ('id_cliente', 'tipo_cliente', 'cupo_credito', 'puntos_fidelidad')
@@ -107,6 +204,7 @@ class ClienteAdmin(FruteriaAdminMediaMixin, admin.ModelAdmin):
 
 @admin.register(Venta)
 class VentaAdmin(FruteriaAdminMediaMixin, admin.ModelAdmin):
+    inlines = (DetalleVentaInline,)
     list_display = (
         'id_venta',
         'id_usuario_cajero',
@@ -123,6 +221,23 @@ class VentaAdmin(FruteriaAdminMediaMixin, admin.ModelAdmin):
     ordering = ('-fecha_venta',)
 
 
+@admin.register(DetalleVenta)
+class DetalleVentaAdmin(FruteriaAdminMediaMixin, admin.ModelAdmin):
+    list_display = (
+        'id_detalle',
+        'venta',
+        'nombre_producto',
+        'cantidad',
+        'precio_unitario',
+        'costo_unitario',
+        'subtotal',
+        'costo_total',
+        'ganancia_neta',
+    )
+    list_filter = ('venta__fecha_venta', 'venta__estado_venta')
+    search_fields = ('nombre_producto', 'producto__codigo')
+
+
 @admin.register(RegistroLogin)
 class RegistroLoginAdmin(FruteriaAdminMediaMixin, admin.ModelAdmin):
     list_display = ('fecha_creacion', 'identificador', 'rol', 'telefono', 'estado', 'ip_origen')
@@ -131,7 +246,7 @@ class RegistroLoginAdmin(FruteriaAdminMediaMixin, admin.ModelAdmin):
     readonly_fields = ('fecha_creacion', 'identificador', 'telefono', 'rol', 'estado', 'ip_origen')
 
     def has_add_permission(self, request):
-        return False  # Los registros son automáticos, no se crean a mano
+        return False
 
 
 @admin.register(PerfilUsuario)
@@ -160,9 +275,6 @@ class PerfilUsuarioAdmin(FruteriaAdminMediaMixin, admin.ModelAdmin):
         return mark_safe('<span style="background:#fee2e2; color:#991b1b; padding:2px 8px; border-radius:4px; font-weight:600;">Inactivo</span>')
 
 
-# ==============================================================================
-# INTEGRACIÓN DE PERFIL INSTITUCIONAL EN EL ADMINISTRADOR DE USUARIOS DE DJANGO
-# ==============================================================================
 class PerfilUsuarioInline(admin.StackedInline):
     model = PerfilUsuario
     can_delete = False
@@ -209,10 +321,6 @@ class CustomUserAdmin(FruteriaAdminMediaMixin, BaseUserAdmin):
         return mark_safe('<span style="background:#fee2e2; color:#991b1b; padding:2px 8px; border-radius:4px; font-weight:600;">Inactivo</span>')
 
 
-# ==============================================================================
-# RESTRICCIÓN DE SEGURIDAD: DJANGO ADMIN EXCLUSIVO PARA SUPERUSUARIOS
-# Solo los usuarios con is_superuser=True y is_active=True pueden acceder a /admin/
-# ==============================================================================
 def superuser_only_has_permission(request):
     """Garantiza que el panel nativo de Django (/admin/) sea accesible únicamente para Super Admins."""
     return bool(request.user and request.user.is_active and request.user.is_superuser)

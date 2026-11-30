@@ -1,0 +1,24 @@
+# Cobertura de las pruebas (scripts/pruebas.bat o scripts/pruebas.sh).
+# El reporte falla si la cobertura total baja del 85 %.
+[run]
+source =
+    principal
+    config
+branch = True
+omit =
+    */migrations/*
+    */tests/*
+    */venv/*
+    manage.py
+    config/asgi.py
+    config/wsgi.py
+
+[report]
+fail_under = 85
+show_missing = True
+skip_covered = True
+precision = 1
+
+[html]
+directory = htmlcov
+title = Cobertura de pruebas - Al Paso Frutería

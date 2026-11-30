@@ -1,0 +1,49 @@
+{% load static formato %}<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Habladores · {{ titulo }} | Al Paso Frutería</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/panel/impresion.css' %}?v=1.0">
+</head>
+<body class="hoja-pagina hoja-pagina--habladores">
+  <div class="hoja-acciones">
+    <a class="hoja-btn" href="{% url 'dashboard' %}#inventario">← Volver al inventario</a>
+    <div class="hoja-acciones-grupo">
+      <span class="hoja-eyebrow">{{ productos|length }} etiqueta{{ productos|length|pluralize }} · {{ titulo }}</span>
+      <button type="button" class="hoja-btn hoja-btn--primario" data-imprimir {% if not productos %}disabled{% endif %}>Imprimir</button>
+    </div>
+  </div>
+
+  {% if productos %}
+  <main class="habladores">
+    {% for p in productos %}
+    <article class="hablador{% if p.oferta_vigente %} hablador--oferta{% endif %}">
+      <header>
+        <span>{{ p.categoria.nombre|default:"Frutería" }}</span>
+        <span>{{ p.codigo_mostrar }}</span>
+      </header>
+      <h2>{{ p.nombre }}</h2>
+      {% if p.oferta_vigente %}
+      <p class="hablador-antes">Antes {{ p.precio_venta_unitario|cop }}</p>
+      <p class="hablador-precio">{{ p.precio_oferta|cop }}</p>
+      <p class="hablador-sello">¡Oferta!</p>
+      {% else %}
+      <p class="hablador-precio">{{ p.precio_venta_unitario|cop }}</p>
+      {% endif %}
+      <footer>por {{ p.unidad_medida|default:"kg" }} · Al Paso Frutería · {{ fecha|date:"d/m/Y" }}</footer>
+    </article>
+    {% endfor %}
+  </main>
+  {% else %}
+  <main class="hoja hoja--vacia">
+    <h1>No hay productos para imprimir</h1>
+    <p>Elija productos con ?ids=… o use «Precios que cambiaron» desde el inventario.</p>
+  </main>
+  {% endif %}
+  <script src="{% static 'js/panel/impresion.js' %}?v=1.0"></script>
+</body>
+</html>

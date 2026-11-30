@@ -1,0 +1,1762 @@
+/* ==============================================================================
+   CARRITO DE COMPRAS UNIVERSAL Y NOTIFICACIONES TOAST (principal/static/css/cart.css)
+   Al Paso Frutería — Experiencia de Canasta y Checkout directo a WhatsApp
+   ============================================================================== */
+
+/* 1. Botón de Canasta en Navbar */
+.btn-nav-cart {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: #1e3a29;
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    padding: 0.55rem 1.1rem;
+    border-radius: 999px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.88rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+
+.btn-nav-cart:hover {
+    background: #254a34;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+}
+
+.cart-count-badge {
+    background: #e11d48;
+    color: #ffffff;
+    font-size: 0.72rem;
+    font-weight: 800;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: 10px;
+    display: none; /* Oculto por defecto hasta que cart.js detecte productos en canasta */
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+}
+
+/* Tipografía de estado vacío en canasta */
+.cart-empty-title {
+    font-size: 1rem;
+    font-weight: 700;
+    color: #1e3a29;
+    margin: 0 0 0.3rem;
+}
+
+.cart-empty-subtitle {
+    color: #64748b;
+    display: block;
+}
+
+/* 2. Capa de Fondo (Overlay) */
+.cart-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.45);
+    backdrop-filter: blur(3px);
+    z-index: 1000;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.3s ease, visibility 0.3s ease;
+}
+
+.cart-overlay.open {
+    opacity: 1;
+    visibility: visible;
+}
+
+/* 3. Panel Lateral Deslizante (Cart Drawer) */
+.cart-drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    max-width: 420px;
+    background: #ffffff;
+    border-left: 1px solid #e2ece3;
+    box-shadow: -8px 0 35px rgba(0, 0, 0, 0.18);
+    z-index: 1001;
+    transform: translateX(100%);
+    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    display: flex;
+    flex-direction: column;
+}
+
+.cart-drawer.open {
+    transform: translateX(0);
+}
+
+.cart-drawer-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1.25rem 1.5rem;
+    border-bottom: 1px solid #edf4ee;
+    background: #fbfdfa;
+}
+
+.cart-drawer-header h3 {
+    margin: 0;
+    font-family: 'Syne', sans-serif;
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: #142a1b;
+}
+
+.close-cart-btn {
+    background: transparent;
+    border: none;
+    color: #64748b;
+    font-size: 1.5rem;
+    line-height: 1;
+    cursor: pointer;
+    padding: 4px;
+    border-radius: 6px;
+    transition: color 0.15s ease, background 0.15s ease;
+}
+
+.close-cart-btn:hover {
+    color: #0f172a;
+    background: #e2ece3;
+}
+
+.cart-drawer-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 1.25rem 1.5rem;
+}
+
+.cart-empty-msg {
+    text-align: center;
+    padding: 3rem 1rem;
+    color: #64748b;
+}
+
+.cart-empty-icon {
+    width: 60px;
+    height: 60px;
+    margin: 0 auto 1rem;
+    background: #e8f5e9;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #2e7d32;
+}
+
+/* 4. Elementos individuales del Carrito */
+.cart-item {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    padding: 0.85rem 0;
+    border-bottom: 1px solid #f1f5f9;
+}
+
+.cart-item-visual {
+    width: 44px;
+    height: 44px;
+    background: #f1f6f2;
+    border: 1px solid #e2ece3;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 0.95rem;
+    color: #1e3a29;
+    flex-shrink: 0;
+    overflow: hidden;
+}
+
+.cart-item-visual img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.cart-item-details {
+    flex: 1;
+    min-width: 0;
+}
+
+.cart-item-title {
+    font-weight: 700;
+    font-size: 0.92rem;
+    color: #1e293b;
+    margin-bottom: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.cart-item-unit {
+    font-size: 0.74rem;
+    color: #64748b;
+}
+
+.cart-item-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 2px 4px;
+}
+
+.qty-btn {
+    background: transparent;
+    border: none;
+    color: #334155;
+    cursor: pointer;
+    width: 22px;
+    height: 22px;
+    font-weight: 800;
+    display: grid;
+    place-items: center;
+    border-radius: 4px;
+    transition: background 0.15s ease;
+}
+
+.qty-btn:hover {
+    background: #e2e8f0;
+    color: #0f172a;
+}
+
+.qty-val {
+    font-size: 0.85rem;
+    font-weight: 700;
+    min-width: 20px;
+    text-align: center;
+    color: #0f172a;
+}
+
+.cart-item-subtotal {
+    font-weight: 800;
+    font-size: 0.92rem;
+    color: #1e3a29;
+    min-width: 68px;
+    text-align: right;
+}
+
+.cart-item-remove {
+    background: transparent;
+    border: none;
+    color: #94a3b8;
+    cursor: pointer;
+    padding: 4px;
+    font-size: 1.1rem;
+    line-height: 1;
+    transition: color 0.15s ease;
+}
+
+.cart-item-remove:hover {
+    color: #dc2626;
+}
+
+/* 5. Pie del Carrito y Botón de WhatsApp */
+.cart-drawer-footer {
+    padding: 1.25rem 1.5rem;
+    border-top: 1px solid #edf4ee;
+    background: #fbfdfa;
+}
+
+.cart-total-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1rem;
+}
+
+.cart-total-row span {
+    font-size: 0.95rem;
+    color: #64748b;
+    font-weight: 600;
+}
+
+.cart-total-row strong {
+    font-family: 'Syne', sans-serif;
+    font-size: 1.45rem;
+    color: #142a1b;
+}
+
+.btn-whatsapp-order {
+    width: 100%;
+    background: #25d366;
+    color: #ffffff;
+    border: none;
+    padding: 0.9rem 1.25rem;
+    border-radius: 10px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.95rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(37, 211, 102, 0.35);
+    transition: all 0.2s ease;
+}
+
+.btn-whatsapp-order:hover:not(.disabled) {
+    background: #1ebe5c;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 18px rgba(37, 211, 102, 0.45);
+}
+
+.btn-whatsapp-order.disabled {
+    background: #cbd5e1;
+    color: #64748b;
+    box-shadow: none;
+    cursor: not-allowed;
+}
+
+/* ==============================================================================
+   6. SISTEMA DE NOTIFICACIONES TOAST FLOTANTES
+   ============================================================================== */
+.toast-container {
+    position: fixed;
+    bottom: 24px;
+    left: 24px;
+    z-index: 1050;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    pointer-events: none;
+}
+
+.toast-alert {
+    pointer-events: auto;
+    background: #ffffff;
+    border-left: 4px solid #1e3a29;
+    border-radius: 10px;
+    padding: 0.85rem 1.2rem;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 280px;
+    max-width: 380px;
+    animation: toastSlideUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+.toast-alert.hiding {
+    opacity: 0;
+    transform: translateY(15px);
+}
+
+.toast-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: #e8f5e9;
+    color: #1e3a29;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.95rem;
+    font-weight: 800;
+    flex-shrink: 0;
+}
+
+.toast-text {
+    flex: 1;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.88rem;
+    color: #1e293b;
+    line-height: 1.35;
+}
+
+.toast-action-btn {
+    background: #e8f5e9;
+    color: #1e3a29;
+    border: none;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.15s ease;
+}
+
+.toast-action-btn:hover {
+    background: #c8e6c9;
+}
+
+@keyframes toastSlideUp {
+    from {
+        opacity: 0;
+        transform: translateY(20px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@media (max-width: 768px) {
+    .toast-container {
+        left: 12px;
+        right: 12px;
+        bottom: 84px; /* para no tapar el botón flotante de WhatsApp */
+    }
+    .toast-alert {
+        max-width: 100%;
+        min-width: auto;
+    }
+}
+
+/* ==============================================================================
+   7. BOTÓN FLOTANTE PERSISTENTE DE WHATSAPP UNIVERSAL
+   ============================================================================== */
+.whatsapp-floating-btn {
+    position: fixed;
+    bottom: 28px;
+    right: 28px;
+    z-index: 99999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    background: #25D366;
+    color: #FFFFFF;
+    box-shadow: 0 8px 24px rgba(37, 211, 102, 0.45);
+    text-decoration: none;
+    transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.whatsapp-floating-btn:hover {
+    transform: scale(1.1) translateY(-3px);
+    box-shadow: 0 12px 30px rgba(37, 211, 102, 0.65);
+    background: #20BA5A;
+    color: #FFFFFF;
+}
+
+.whatsapp-floating-btn svg {
+    width: 32px;
+    height: 32px;
+    fill: #FFFFFF;
+    color: #FFFFFF;
+}
+
+.whatsapp-floating-btn .floating-tooltip {
+    position: absolute;
+    right: 74px;
+    background: #1A3A26;
+    color: #FFFFFF;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.82rem;
+    font-weight: 600;
+    white-space: nowrap;
+    padding: 0.5rem 0.95rem;
+    border-radius: 8px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateX(8px);
+    transition: opacity 0.25s ease, transform 0.25s ease, visibility 0.25s;
+}
+
+.whatsapp-floating-btn .floating-tooltip::after {
+    content: '';
+    position: absolute;
+    top: 50% !important;
+    right: -6px;
+    transform: translateY(-50%);
+    border-width: 6px 0 6px 6px;
+    border-style: solid;
+    border-color: transparent transparent transparent #1A3A26;
+}
+
+.whatsapp-floating-btn:hover .floating-tooltip {
+    opacity: 1;
+    visibility: visible;
+    transform: translateX(0);
+}
+
+.whatsapp-floating-btn::before {
+    content: '';
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+    background: rgba(37, 211, 102, 0.35);
+    z-index: -1;
+    animation: waPulse 2.4s infinite;
+}
+
+@keyframes waPulse {
+    0% { transform: scale(0.95); opacity: 0.8; }
+    70% { transform: scale(1.3); opacity: 0; }
+    100% { transform: scale(1.3); opacity: 0; }
+}
+
+@media (max-width: 768px) {
+    .whatsapp-floating-btn {
+        bottom: 20px;
+        right: 20px;
+        width: 54px;
+        height: 54px;
+        transition: bottom 0.3s ease, transform 0.3s ease;
+    }
+
+    /* Cuando la barra móvil está visible, el botón de WhatsApp se eleva para no tapar */
+    body.has-mobile-cart .whatsapp-floating-btn,
+    .mobile-floating-cart-bar.visible ~ .whatsapp-floating-btn {
+        bottom: 84px;
+    }
+
+    .whatsapp-floating-btn svg {
+        width: 28px;
+        height: 28px;
+    }
+
+    .whatsapp-floating-btn .floating-tooltip {
+        display: none;
+    }
+}
+
+/* ==============================================================================
+   7. MENÚ DESPLEGABLE DE CATÁLOGO (Navbar Dropdown)
+   ============================================================================== */
+.nav-item-dropdown {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    box-sizing: border-box;
+}
+
+.nav-link-dropdown {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    position: relative;
+}
+
+.nav-item-dropdown .nav-cat-label {
+    position: relative;
+    display: inline-flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+}
+
+.nav-item-dropdown .dropdown-arrow {
+    position: static;
+    transform: none;
+    display: inline-block;
+    transition: transform 0.25s ease;
+    font-size: 0.72rem;
+    line-height: 1;
+    color: #64748B;
+}
+
+.nav-item-dropdown:hover .dropdown-arrow,
+.nav-item-dropdown.open .dropdown-arrow {
+    transform: rotate(180deg);
+}
+
+.dropdown-menu {
+    position: absolute;
+    top: calc(100% + 10px);
+    left: 50%;
+    transform: translateX(-50%) translateY(8px);
+    min-width: 230px;
+    background: #ffffff;
+    border: 1px solid #e2ece3;
+    border-radius: 12px;
+    box-shadow: 0 16px 36px rgba(26, 58, 38, 0.12), 0 4px 12px rgba(0, 0, 0, 0.04);
+    padding: 0.6rem 0.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    opacity: 0;
+    visibility: hidden;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    z-index: 200;
+}
+
+/* Puente invisible para mantener el hover suave sin perder foco */
+.dropdown-menu::before {
+    content: '';
+    position: absolute;
+    top: -12px;
+    left: 0;
+    right: 0;
+    height: 12px;
+}
+
+.nav-item-dropdown:hover .dropdown-menu,
+.nav-item-dropdown:focus-within .dropdown-menu {
+    opacity: 1;
+    visibility: visible;
+    transform: translateX(-50%) translateY(0);
+}
+
+.dropdown-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0.6rem 0.9rem;
+    font-size: 0.88rem;
+    font-weight: 500;
+    color: #2e382e;
+    text-decoration: none;
+    border-radius: 8px;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.dropdown-item .item-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+}
+
+.ui-icon-img {
+    width: 17px;
+    height: 17px;
+    display: inline-block;
+    vertical-align: -3px;
+    object-fit: contain;
+    flex-shrink: 0;
+}
+
+.ui-icon-white {
+    filter: brightness(0) invert(1);
+}
+
+.ui-icon-green {
+    filter: brightness(0) saturate(100%) invert(20%) sepia(24%) saturate(1380%) hue-rotate(96deg) brightness(94%) contrast(92%);
+}
+
+.ui-icon-muted {
+    filter: brightness(0) saturate(100%) invert(42%) sepia(12%) saturate(600%) hue-rotate(175deg) brightness(95%) contrast(90%);
+}
+
+.ui-icon-amber {
+    filter: brightness(0) saturate(100%) invert(34%) sepia(84%) saturate(1350%) hue-rotate(24deg) brightness(92%) contrast(95%);
+}
+
+.ui-icon-red {
+    filter: brightness(0) saturate(100%) invert(18%) sepia(84%) saturate(2600%) hue-rotate(348deg) brightness(92%) contrast(95%);
+}
+
+.fav-empty-icon-img {
+    width: 44px;
+    height: 44px;
+    display: block;
+    margin: 0 auto 0.6rem;
+    opacity: 0.42;
+}
+
+.dropdown-item:hover {
+    background: #f0f7f2;
+    color: #1e3a29;
+}
+
+.dropdown-divider {
+    height: 1px;
+    background: #edf2ee;
+    margin: 4px 6px;
+}
+
+.dropdown-item.featured {
+    font-weight: 700;
+    color: #1e3a29;
+    background: #f4faf5;
+}
+
+/* ==============================================================================
+   7.1 CATEGORÍAS ILUSTRADAS EN EL NAVBAR (Inicio, Frutas, Granos y Ofertas)
+   ============================================================================== */
+.nav-link-cat {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    text-align: center;
+    text-decoration: none;
+    gap: 6px;
+    padding: 0.42rem 0.65rem;
+    flex: 0 0 auto;
+    min-width: 112px;
+    box-sizing: border-box;
+    border-radius: 14px;
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), background 0.18s ease, box-shadow 0.18s ease;
+    cursor: pointer;
+}
+
+.nav-item-dropdown .nav-link-cat {
+    width: auto;
+    min-width: 96px;
+    flex: 0 0 auto;
+}
+
+.nav-link-cat:hover {
+    transform: translateY(-2px);
+    background: #f3f9f5;
+    box-shadow: 0 4px 12px rgba(26, 58, 38, 0.07);
+}
+
+.cat-icon-badge {
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border: 1px solid rgba(22, 48, 32, 0.08);
+    box-shadow: 0 2px 6px rgba(22, 48, 32, 0.05);
+    transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.cat-badge-home {
+    background: linear-gradient(145deg, #f0fdf4 0%, #dcfce7 100%);
+}
+
+.cat-badge-fruits {
+    background: linear-gradient(145deg, #fff7ed 0%, #ffedd5 100%);
+}
+
+.cat-badge-grains {
+    background: linear-gradient(145deg, #fefce8 0%, #fef3c7 100%);
+}
+
+.cat-badge-offers {
+    background: linear-gradient(145deg, #fff1f2 0%, #ffe4e6 100%);
+}
+
+.nav-link-cat:hover .cat-icon-badge,
+.nav-link-cat.active .cat-icon-badge {
+    transform: scale(1.06);
+    border-color: rgba(46, 125, 50, 0.28);
+    box-shadow: 0 6px 14px rgba(26, 58, 38, 0.11);
+}
+
+.nav-link-cat .cat-nav-icon {
+    width: 30px;
+    height: 30px;
+    display: block;
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    filter: drop-shadow(0 1px 1.5px rgba(22, 48, 32, 0.08));
+}
+
+.nav-link-cat:hover .cat-nav-icon {
+    transform: scale(1.05);
+}
+
+.nav-link-cat .nav-cat-label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #334155;
+    white-space: nowrap;
+    line-height: 1.2;
+    text-align: center;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 1.3em;
+    margin-top: 0;
+    letter-spacing: -0.1px;
+    transition: color 0.2s ease;
+    box-sizing: border-box;
+}
+
+.nav-link-cat:hover .nav-cat-label,
+.nav-link-cat.active .nav-cat-label,
+.nav-link-dropdown.active .nav-cat-label {
+    color: #163020;
+    font-weight: 700;
+}
+
+.nav-link-cat.active .nav-cat-label,
+.nav-link-dropdown.active .nav-cat-label {
+    border-bottom: 2.5px solid var(--orange, #E65100);
+    padding-bottom: 2px;
+}
+
+/* Adaptación responsive para el menú móvil */
+@media (max-width: 1100px) {
+    .nav-link-cat {
+        flex-direction: row;
+        justify-content: flex-start;
+        align-items: center;
+        gap: 12px;
+        padding: 0.55rem 0.85rem;
+        width: 100%;
+        min-width: 0;
+        min-height: 0;
+        flex: 1 1 100%;
+        border-radius: 12px;
+    }
+
+    .nav-link-cat:hover {
+        background: #f0f7f2;
+        transform: translateX(4px);
+    }
+
+    .cat-icon-badge {
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+    }
+
+    .nav-link-cat .cat-nav-icon {
+        width: 24px;
+        height: 24px;
+    }
+
+    .nav-link-cat .nav-cat-label {
+        font-size: 0.95rem;
+        text-align: left;
+        justify-content: flex-start;
+        white-space: nowrap;
+        margin-top: 0;
+    }
+
+    .nav-divider {
+        width: 100%;
+        height: 1px;
+        background: #e2e8f0;
+        margin: 0.35rem 0;
+    }
+
+    .nav-item-dropdown {
+        width: 100%;
+        flex: 1 1 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .nav-item-dropdown .nav-link-dropdown {
+        width: 100%;
+        display: flex;
+        justify-content: space-between;
+        padding: 0.65rem 0.85rem;
+        font-size: 1rem;
+        font-weight: 700;
+    }
+
+    .nav-item-dropdown .dropdown-arrow {
+        position: static;
+        transform: none;
+        margin-left: 0.5rem;
+    }
+
+    .nav-item-dropdown:hover .dropdown-arrow,
+    .nav-item-dropdown.open .dropdown-arrow {
+        transform: rotate(180deg);
+    }
+
+    .nav-item-dropdown .dropdown-menu {
+        position: static;
+        width: 100%;
+        box-shadow: none;
+        border: 1px solid #e2ece3;
+        margin-top: 0.4rem;
+        opacity: 1;
+        visibility: visible;
+        transform: none;
+        padding: 0.5rem;
+        background: #fcfdfc;
+    }
+}
+
+
+/* ==============================================================================
+   9. BARRA FLOTANTE MÓVIL INFERIOR DE CANASTA (Mobile Bottom Bar)
+   ============================================================================== */
+.mobile-floating-cart-bar {
+    position: fixed;
+    bottom: -80px;
+    left: 14px;
+    right: 14px;
+    background: #1e3a29;
+    color: #ffffff;
+    padding: 0.8rem 1.2rem;
+    border-radius: 14px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    z-index: 998;
+    cursor: pointer;
+    transition: bottom 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+    font-family: 'DM Sans', sans-serif;
+}
+
+.mobile-floating-cart-bar.visible {
+    bottom: 14px;
+}
+
+.cart-bar-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.cart-bar-count {
+    font-size: 0.78rem;
+    color: #a4c7b0;
+    text-transform: uppercase;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+}
+
+.cart-bar-total {
+    font-size: 1.15rem;
+    font-weight: 800;
+    color: #ffffff;
+}
+
+.cart-bar-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #4caf70;
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 0.85rem;
+    padding: 0.5rem 1rem;
+    border-radius: 8px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+}
+
+@media (min-width: 769px) {
+    .mobile-floating-cart-bar {
+        display: none !important;
+    }
+}
+
+/* ==============================================================================
+   10. PIE DE PÁGINA PROFESIONAL (Footer con Acceso Empleados)
+   ============================================================================== */
+.footer-main {
+    background: #13271a;
+    color: rgba(255, 255, 255, 0.75);
+    font-family: 'DM Sans', sans-serif;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.footer-container {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 3.5rem 2rem 2rem;
+    display: grid;
+    grid-template-columns: 1.6fr 1fr 1.2fr 1fr;
+    gap: 2.5rem;
+}
+
+.footer-col h4 {
+    font-family: 'Syne', sans-serif;
+    color: #ffffff;
+    font-size: 1.02rem;
+    font-weight: 700;
+    margin-bottom: 1.2rem;
+    position: relative;
+    padding-bottom: 0.4rem;
+}
+
+.footer-col h4::after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 30px;
+    height: 2px;
+    background: #4caf70;
+}
+
+.footer-brand-desc {
+    font-size: 0.88rem;
+    line-height: 1.65;
+    margin-top: 1rem;
+    color: rgba(255, 255, 255, 0.65);
+}
+
+.footer-badge-campesino {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(76, 175, 112, 0.15);
+    border: 1px solid rgba(76, 175, 112, 0.3);
+    color: #79d698;
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 0.35rem 0.75rem;
+    border-radius: 999px;
+    margin-top: 1.1rem;
+}
+
+.footer-links-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+.footer-links-list a {
+    color: rgba(255, 255, 255, 0.7);
+    text-decoration: none;
+    font-size: 0.88rem;
+    transition: color 0.2s, transform 0.2s;
+    display: inline-block;
+}
+
+.footer-links-list a:hover {
+    color: #ffffff;
+    transform: translateX(3px);
+}
+
+.footer-contact-info p {
+    font-size: 0.86rem;
+    line-height: 1.55;
+    margin-bottom: 0.7rem;
+    color: rgba(255, 255, 255, 0.7);
+}
+
+.footer-contact-info strong {
+    color: #ffffff;
+}
+
+.footer-contact-info a {
+    color: #79d698;
+    text-decoration: none;
+}
+
+.footer-contact-info a:hover {
+    text-decoration: underline;
+}
+
+.footer-employee-card {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 10px;
+    padding: 1.1rem;
+}
+
+.footer-employee-card p {
+    font-size: 0.8rem;
+    color: rgba(255, 255, 255, 0.6);
+    margin-bottom: 0.8rem;
+    line-height: 1.4;
+}
+
+.btn-footer-employee {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: transparent;
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    padding: 0.55rem 1rem;
+    border-radius: 6px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    text-decoration: none;
+    transition: all 0.2s ease;
+}
+
+.btn-footer-employee:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: #ffffff;
+    transform: translateY(-1px);
+}
+
+.footer-bottom-bar {
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    padding: 1.2rem 2rem;
+    max-width: 1240px;
+    margin: 0 auto;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 1rem;
+    font-size: 0.8rem;
+    color: rgba(255, 255, 255, 0.45);
+}
+
+@media (max-width: 900px) {
+    .footer-container {
+        grid-template-columns: 1fr 1fr;
+        padding: 2.5rem 1.5rem 1.5rem;
+    }
+}
+
+@media (max-width: 580px) {
+    .footer-container {
+        grid-template-columns: 1fr;
+        gap: 2rem;
+    }
+    .footer-bottom-bar {
+        flex-direction: column;
+        text-align: center;
+    }
+}
+
+/* ==============================================================================
+   BARRA DE ICONOS DE ACCIÓN UNIFICADA (LUPA, HOMBRE, CORAZÓN, CARRITO)
+   Inspirado en ecommerce modernos de alta gama (Shopify / Zara)
+   ============================================================================== */
+.nav-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.nav-actions .nav-icon-action-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    color: #1e293b !important;
+    cursor: pointer;
+    position: relative;
+    text-decoration: none;
+    transition: all 0.2s ease;
+    padding: 0;
+}
+
+.nav-actions .nav-icon-action-btn:hover {
+    background: rgba(0, 0, 0, 0.06) !important;
+    color: #15803d !important;
+    transform: translateY(-1px);
+}
+
+.nav-actions .nav-icon-action-btn svg {
+    display: block;
+    color: currentColor;
+    transition: transform 0.2s ease;
+}
+
+.nav-actions .nav-icon-action-btn:hover svg {
+    transform: scale(1.08);
+}
+
+/* Badge circular negro (Exacto al de referencia del usuario con fondo negro y número blanco) */
+.nav-action-badge {
+    position: absolute;
+    top: -2px;
+    right: -4px;
+    min-width: 19px;
+    height: 19px;
+    background: #000000 !important;
+    color: #ffffff !important;
+    font-family: -apple-system, BlinkMacSystemFont, 'Plus Jakarta Sans', sans-serif;
+    font-size: 11px;
+    font-weight: 800;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 4px;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+    line-height: 1;
+    pointer-events: none;
+    z-index: 2;
+}
+
+/* Indicador de estado verde si el usuario está autenticado */
+.user-auth-indicator {
+    position: absolute;
+    bottom: 5px;
+    right: 5px;
+    width: 9px;
+    height: 9px;
+    background: #10b981;
+    border: 2px solid #ffffff;
+    border-radius: 50%;
+}
+
+/* Utilidad accesible para lectores de pantalla */
+.sr-only {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip: rect(0, 0, 0, 0) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
+}
+
+/* 2. Hombre / Popover de Usuario */
+.nav-user-wrap {
+    position: relative;
+}
+
+.nav-user-popover {
+    position: absolute;
+    top: calc(100% + 10px);
+    right: -10px;
+    background: #ffffff;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    border-radius: 14px;
+    padding: 1.1rem;
+    width: 270px;
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.15);
+    display: none;
+    z-index: 1000;
+    animation: popoverFadeIn 0.2s ease forwards;
+}
+
+@keyframes popoverFadeIn {
+    from { opacity: 0; transform: translateY(-6px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.nav-user-wrap.active .nav-user-popover {
+    display: block;
+}
+
+.user-popover-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 0.75rem;
+}
+
+.user-popover-header.unauth {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    margin-bottom: 0.9rem;
+}
+
+.user-popover-header.unauth strong {
+    font-size: 0.95rem;
+    color: #0f172a;
+}
+
+.user-popover-header.unauth small {
+    color: #64748b;
+    font-size: 0.8rem;
+}
+
+.user-popover-avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: #1e3a29;
+    color: #ffffff;
+    display: grid;
+    place-items: center;
+    font-weight: 800;
+    font-size: 0.85rem;
+}
+
+.user-popover-meta strong {
+    display: block;
+    color: #0f172a;
+    font-size: 0.9rem;
+}
+
+.user-popover-meta small {
+    display: block;
+    color: #059669;
+    font-size: 0.76rem;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.user-popover-divider {
+    height: 1px;
+    background: rgba(0, 0, 0, 0.07);
+    margin: 0.75rem 0;
+}
+
+.user-popover-link {
+    width: 100%;
+    box-sizing: border-box;
+    justify-content: center;
+}
+
+.user-popover-action-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    width: 100%;
+    padding: 0.55rem 0.85rem;
+    border-radius: 999px;
+    background: #f1f5f9;
+    color: #334155 !important;
+    text-decoration: none !important;
+    font-size: 0.82rem;
+    font-weight: 700;
+    border: 1px solid #e2e8f0;
+    box-sizing: border-box;
+    transition: all 0.18s ease;
+}
+
+.user-popover-action-btn {
+    margin-bottom: 0.55rem;
+}
+
+.user-popover-action-btn svg {
+    flex-shrink: 0;
+    stroke: currentColor;
+    color: inherit;
+}
+
+.user-popover-action-btn:hover {
+    background: #e2e8f0;
+    color: #0f172a !important;
+    border-color: #cbd5e1;
+    transform: translateY(-1px);
+}
+
+.user-popover-logout-form {
+    margin: 0;
+}
+
+.user-popover-logout-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    background: #fee2e2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+    padding: 0.45rem 0.85rem;
+    border-radius: 8px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.18s ease;
+}
+
+.user-popover-logout-btn:hover {
+    background: #fca5a5;
+    color: #991b1b;
+}
+
+/* 3. Drawer de Favoritos */
+.fav-drawer-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(3px);
+    z-index: 1050;
+    opacity: 0;
+    visibility: hidden;
+    transition: all 0.3s ease;
+}
+
+.fav-drawer-overlay.open {
+    opacity: 1;
+    visibility: visible;
+}
+
+.fav-drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    max-width: 380px;
+    background: #ffffff;
+    box-shadow: -8px 0 30px rgba(0, 0, 0, 0.2);
+    z-index: 1060;
+    display: flex;
+    flex-direction: column;
+    transform: translateX(100%);
+    transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+    font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.fav-drawer.open {
+    transform: translateX(0);
+}
+
+.fav-drawer-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1.25rem 1.5rem;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.fav-drawer-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.fav-drawer-title-wrap h3 {
+    margin: 0;
+    font-size: 1.1rem;
+    font-weight: 800;
+    color: #0f172a;
+}
+
+.close-fav-btn {
+    border: none;
+    background: transparent;
+    font-size: 24px;
+    line-height: 1;
+    color: #64748b;
+    cursor: pointer;
+    padding: 0 4px;
+}
+
+.close-fav-btn:hover {
+    color: #0f172a;
+}
+
+.fav-drawer-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 1.25rem;
+}
+
+.fav-empty-state {
+    text-align: center;
+    padding: 3rem 1.5rem;
+}
+
+.fav-empty-icon {
+    font-size: 3rem;
+    margin-bottom: 0.75rem;
+    opacity: 0.7;
+}
+
+.fav-empty-title {
+    font-size: 1rem;
+    font-weight: 700;
+    color: #1e293b;
+    margin-bottom: 0.35rem;
+}
+
+.fav-empty-subtitle {
+    display: block;
+    color: #64748b;
+    font-size: 0.85rem;
+    margin-bottom: 1.5rem;
+}
+
+.btn-fav-go-catalog {
+    display: inline-block;
+    background: #1e3a29;
+    color: #ffffff !important;
+    text-decoration: none;
+    font-weight: 700;
+    font-size: 0.85rem;
+    padding: 0.65rem 1.25rem;
+    border-radius: 999px;
+    transition: all 0.2s ease;
+}
+
+.btn-fav-go-catalog:hover {
+    background: #2e7d32;
+    transform: translateY(-1px);
+}
+
+.fav-items-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+}
+
+.fav-item-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0.75rem;
+    border-radius: 10px;
+    border: 1px solid rgba(0, 0, 0, 0.06);
+    background: #fafaf9;
+    transition: all 0.2s ease;
+}
+
+.fav-item-row:hover {
+    background: #f5f5f4;
+    border-color: rgba(0, 0, 0, 0.1);
+}
+
+.fav-item-img {
+    width: 50px;
+    height: 50px;
+    border-radius: 8px;
+    overflow: hidden;
+    flex-shrink: 0;
+    background: #ffffff;
+}
+
+.fav-item-img img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.fav-item-details {
+    flex: 1;
+    min-width: 0;
+}
+
+.fav-item-details h4 {
+    margin: 0 0 2px 0;
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: #0f172a;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.fav-item-price {
+    display: block;
+    font-size: 0.82rem;
+    font-weight: 800;
+    color: #1e3a29;
+}
+
+.fav-item-origin {
+    display: block;
+    color: #64748b;
+    font-size: 0.72rem;
+}
+
+.fav-item-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.btn-fav-add-cart {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: #1e3a29;
+    color: #ffffff;
+    border: none;
+    padding: 0.45rem 0.75rem;
+    border-radius: 6px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.18s ease;
+}
+
+.btn-fav-add-cart:hover {
+    background: #2e7d32;
+    transform: translateY(-1px);
+}
+
+.btn-fav-remove {
+    background: transparent;
+    border: none;
+    color: #94a3b8;
+    font-size: 14px;
+    cursor: pointer;
+    padding: 4px;
+    line-height: 1;
+    transition: color 0.18s ease;
+}
+
+.btn-fav-remove:hover {
+    color: #dc2626;
+}
+
+/* 4. Botón Corazón en Tarjeta de Frutas */
+.btn-card-fav {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.95);
+    backdrop-filter: blur(4px);
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #64748b;
+    cursor: pointer;
+    transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    z-index: 5;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+    padding: 0;
+    flex-shrink: 0;
+}
+
+/* En el catálogo de frutas: alinea limpiamente a la derecha sin superponerse a badges */
+.card-top .btn-card-fav {
+    position: static;
+    margin-left: auto;
+}
+
+.btn-card-fav:hover {
+    background: #ffffff;
+    color: #e11d48;
+    transform: scale(1.15);
+}
+
+.btn-card-fav.is-fav {
+    background: #ffffff;
+    color: #e11d48;
+    border-color: rgba(225, 29, 72, 0.3);
+}
+
+.btn-card-fav.is-fav svg {
+    fill: #e11d48;
+    stroke: #e11d48;
+}
+
+@media (max-width: 640px) {
+    .nav-actions .nav-icon-action-btn {
+        width: 38px;
+        height: 38px;
+    }
+    .nav-user-popover {
+        right: -50px;
+        width: 260px;
+    }
+}
+
+/* ==============================================================================
+   SCROLLBAR VERDE INSTITUCIONAL — TIENDA PÚBLICA Y DRAWERS DE CANASTA / FAVORITOS
+   ============================================================================== */
+@supports not selector(::-webkit-scrollbar) {
+    html,
+    body,
+    .cart-drawer-body,
+    .fav-drawer-body {
+        scrollbar-width: thin;
+        scrollbar-color: #2E6B43 #edf5ef;
+    }
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+.cart-drawer-body::-webkit-scrollbar,
+.fav-drawer-body::-webkit-scrollbar {
+    width: 9px;
+    height: 9px;
+}
+
+html::-webkit-scrollbar-track,
+body::-webkit-scrollbar-track,
+.cart-drawer-body::-webkit-scrollbar-track,
+.fav-drawer-body::-webkit-scrollbar-track {
+    background: #edf5ef;
+}
+
+html::-webkit-scrollbar-thumb,
+body::-webkit-scrollbar-thumb,
+.cart-drawer-body::-webkit-scrollbar-thumb,
+.fav-drawer-body::-webkit-scrollbar-thumb {
+    background: linear-gradient(180deg, #4CAF70 0%, #2E6B43 100%);
+    border-radius: 999px;
+    border: 2px solid #edf5ef;
+}
+
+html::-webkit-scrollbar-thumb:hover,
+body::-webkit-scrollbar-thumb:hover,
+.cart-drawer-body::-webkit-scrollbar-thumb:hover,
+.fav-drawer-body::-webkit-scrollbar-thumb:hover {
+    background: linear-gradient(180deg, #2E6B43 0%, #1A3A26 100%);
+}
+
+
+/* ==============================================================================
+   ESTADOS Y COMPONENTES QUE ANTES SE PINTABAN CON ESTILOS EN LÍNEA DESDE EL JS
+   ============================================================================== */
+.oculto { display: none !important; }
+body.sin-scroll { overflow: hidden; }
+
+/* Notificaciones por tipo (mensajes del servidor y avisos de la canasta) */
+.toast-alert--info { border-left-color: #0369a1; }
+.toast-alert--info .toast-icon { background: #e0f2fe; color: #0369a1; }
+.toast-alert--warning { border-left-color: #b45309; }
+.toast-alert--warning .toast-icon { background: #fef3c7; color: #b45309; }
+.toast-alert--error { border-left-color: #b91c1c; }
+.toast-alert--error .toast-icon { background: #fee2e2; color: #b91c1c; }
+
+/* Insignia "Pedido #VTA-X en vivo" del encabezado de la canasta */
+.cart-live-badge {
+    display: inline-block;
+    margin-left: 8px;
+    font-size: 0.72rem;
+    background: #dcfce7;
+    color: #15803d;
+    border: 1px solid #86efac;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-weight: 700;
+    vertical-align: middle;
+}
+
+/* Botón "Vaciar canasta / Iniciar nuevo pedido" */
+.btn-clear-cart {
+    width: 100%;
+    margin-top: 8px;
+    background: none;
+    border: 1px dashed #cbd5e1;
+    color: #64748b;
+    font-size: 0.82rem;
+    padding: 6px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+.btn-clear-cart:hover { border-color: #94a3b8; color: #334155; background: #f8fafc; }
+
+/* Favorita agotada */
+.fav-item-agotado { opacity: 0.6; }
+.fav-item-agotado .fav-item-origin { color: #b91c1c; font-weight: 600; }
+.btn-fav-add-cart:disabled { cursor: not-allowed; opacity: 0.5; }
+
+/* Enlaces del menú de la cuenta (sirve para <a> y <button>) */
+.user-popover-link {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    padding: 0.5rem 0.65rem;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: #334155;
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-decoration: none;
+    text-align: left;
+    cursor: pointer;
+}
+.user-popover-link:hover { background: #f1f5f9; color: #1e3a29; }
+.user-popover-link img { width: 16px; height: 16px; }

@@ -1,0 +1,61 @@
+/* ==============================================================================
+   COMPROBANTE DE VENTA (principal/static/css/panel/recibo.css)
+   Ticket de panel/recibo_venta.html para impresoras térmicas de 58 u 80 mm.
+   El tamaño de la hoja (@page) está en recibo_58.css / recibo_80.css.
+   ============================================================================== */
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body.ticket-pagina {
+    font-family: 'Consolas', 'Courier New', ui-monospace, monospace;
+    background: #eef2f0;
+    color: #000;
+    padding: 1.5rem 0.75rem 3rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+/* --- Botones (solo en pantalla) --- */
+.receipt-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem; margin-bottom: 0.6rem; }
+.btn-receipt {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 0.55rem 1.1rem; border-radius: 8px;
+    font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 0.86rem; font-weight: 700;
+    text-decoration: none; cursor: pointer; border: 1px solid transparent;
+}
+.btn-print { background: #1f7a45; color: #fff; }
+.btn-print:hover { background: #17603a; }
+.btn-back { background: #fff; color: #334155; border-color: #cbd5e1; }
+.btn-back:hover { background: #f8fafc; }
+.btn-receipt img { width: 15px; height: 15px; filter: brightness(0) invert(1); }
+.receipt-ayuda {
+    max-width: 420px; margin-bottom: 1rem; text-align: center;
+    font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 0.78rem; color: #5b6b62;
+}
+
+/* --- Ticket --- */
+.ticket {
+    width: 80mm; padding: 4mm 4mm 6mm;
+    background: #fff; font-size: 12.5px; line-height: 1.35;
+    box-shadow: 0 8px 24px rgba(16, 32, 24, 0.12);
+}
+.ticket-58 .ticket { width: 58mm; padding: 3mm 2.5mm 5mm; font-size: 11px; }
+.ticket-centro { text-align: center; }
+.ticket-logo { display: block; width: 26mm; max-width: 60%; margin: 0 auto 2mm; filter: grayscale(1) contrast(1.4); }
+.ticket-tienda { font-size: 1.2em; font-weight: 800; letter-spacing: 0.04em; }
+.ticket-sep { border-top: 1px dashed #000; margin: 2.5mm 0; }
+.ticket-fila { display: flex; justify-content: space-between; align-items: baseline; gap: 2mm; }
+.ticket-fila > :last-child { text-align: right; overflow-wrap: anywhere; }
+.ticket-fila > :first-child { flex-shrink: 0; }
+.ticket-lineas { list-style: none; display: grid; gap: 1.5mm; }
+.ticket-producto { display: block; font-weight: 700; overflow-wrap: anywhere; }
+.ticket-lineas .ticket-fila > :first-child { flex-shrink: 1; }
+.ticket-total { margin: 1mm 0; font-size: 1.35em; font-weight: 800; }
+.ticket-estado { display: inline-block; margin-top: 2mm; padding: 0.5mm 2mm; border: 1px solid #000; font-weight: 800; }
+.ticket-gracias { font-size: 0.9em; }
+
+@media print {
+    body.ticket-pagina { display: block; background: #fff; padding: 0; }
+    .receipt-actions, .receipt-ayuda { display: none !important; }
+    .ticket { box-shadow: none; margin: 0; }
+}

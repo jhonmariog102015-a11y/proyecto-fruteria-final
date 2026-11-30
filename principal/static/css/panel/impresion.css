@@ -1,0 +1,143 @@
+/* ==============================================================================
+   HOJAS IMPRIMIBLES DEL PANEL (principal/static/css/panel/impresion.css)
+   Cierre del día (operacion/cierre.html, A4 para imprimir o guardar como PDF) y
+   habladores de precio (operacion/habladores.html, 3 × 3 por hoja carta).
+   Mismos colores y letra que el panel (dashboard.css).
+   ============================================================================== */
+
+.hoja-pagina {
+  --hj-bg: #f4f6f5;
+  --hj-surface: #ffffff;
+  --hj-border: #e3e8e5;
+  --hj-border-strong: #cfd8d3;
+  --hj-text: #18211c;
+  --hj-text-2: #4b5a52;
+  --hj-text-3: #6f7d75;
+  --hj-brand: #1f7a45;
+  --hj-brand-strong: #17603a;
+  --hj-brand-soft: #e6f3eb;
+  --hj-offer: #c2410c;
+
+  margin: 0;
+  padding: 20px 16px 48px;
+  background: var(--hj-bg);
+  color: var(--hj-text);
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.hoja-pagina *, .hoja-pagina *::before, .hoja-pagina *::after { box-sizing: border-box; }
+.hoja-pagina h1, .hoja-pagina h2, .hoja-pagina p { margin: 0; }
+.hoja-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* --- Barra de acciones (solo en pantalla) --- */
+.hoja-acciones {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+  max-width: 900px; margin: 0 auto 16px;
+}
+.hoja-acciones-grupo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.hoja-btn {
+  display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px;
+  border: 1px solid var(--hj-border-strong); border-radius: 9px; background: var(--hj-surface);
+  color: var(--hj-text); font: inherit; font-weight: 650; font-size: 13px; text-decoration: none; cursor: pointer;
+}
+.hoja-btn:hover { background: #f8faf9; }
+.hoja-btn:focus-visible { outline: 2px solid var(--hj-brand); outline-offset: 2px; }
+.hoja-btn--chico { height: 32px; padding: 0 10px; }
+.hoja-btn--primario { background: var(--hj-brand); border-color: var(--hj-brand); color: #fff; }
+.hoja-btn--primario:hover { background: var(--hj-brand-strong); }
+.hoja-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.hoja-fecha { display: inline-flex; gap: 6px; margin: 0; }
+.hoja-fecha input {
+  height: 32px; padding: 0 8px; border: 1px solid var(--hj-border-strong); border-radius: 8px;
+  background: var(--hj-surface); font: inherit; color: var(--hj-text);
+}
+.hoja-eyebrow { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--hj-text-3); }
+
+/* --- Hoja del cierre --- */
+.hoja {
+  max-width: 900px; margin: 0 auto; padding: 36px 40px;
+  background: var(--hj-surface); border: 1px solid var(--hj-border); border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(16, 32, 24, 0.05), 0 2px 8px rgba(16, 32, 24, 0.04);
+}
+.hoja-cabeza {
+  display: flex; justify-content: space-between; align-items: flex-end; gap: 24px;
+  padding-bottom: 16px; margin-bottom: 22px; border-bottom: 2px solid var(--hj-brand);
+}
+.hoja-cabeza h1 { margin-top: 4px; font-size: 26px; line-height: 1.15; font-weight: 800; }
+.hoja-logo { width: 90px; height: auto; }
+.hoja h2 { margin: 24px 0 8px; font-size: 15.5px; font-weight: 750; }
+.hoja h2 small { font-size: 12px; font-weight: 500; color: var(--hj-text-3); }
+.hoja-columnas { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+
+.hoja-cifras { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.hoja-cifras div { padding: 12px 14px; border: 1px solid var(--hj-border); border-radius: 10px; background: #f8faf9; }
+.hoja-cifras span { display: block; font-size: 12px; font-weight: 650; color: var(--hj-text-3); }
+.hoja-cifras strong { display: block; margin-top: 2px; font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.hoja-cifras small { display: block; font-size: 11.5px; color: var(--hj-text-3); }
+
+.hoja-tabla { width: 100%; border-collapse: collapse; font-size: 13px; }
+.hoja-tabla th, .hoja-tabla td { padding: 7px 8px; border-bottom: 1px solid var(--hj-border); text-align: left; }
+.hoja-tabla thead th { font-size: 11.5px; font-weight: 700; color: var(--hj-text-3); text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1px solid var(--hj-border-strong); }
+.hoja-tabla tfoot th { border-top: 1px solid var(--hj-border-strong); border-bottom: 0; }
+.hoja-tabla .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hoja-lista { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+.hoja-lista li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px dotted var(--hj-border-strong); }
+.hoja-vacio { color: var(--hj-text-3); font-style: italic; }
+
+.hoja-pie {
+  display: flex; justify-content: space-between; align-items: flex-end; gap: 24px;
+  margin-top: 36px; padding-top: 14px; border-top: 1px solid var(--hj-border); font-size: 12px; color: var(--hj-text-3);
+}
+.hoja-firma { min-width: 230px; padding-top: 34px; border-top: 1px solid var(--hj-text); text-align: center; color: var(--hj-text-2); }
+.hoja--vacia { max-width: 640px; text-align: center; }
+.hoja--vacia h1 { font-size: 24px; margin-bottom: 8px; }
+
+/* --- Habladores: 3 × 3 por hoja carta --- */
+.habladores {
+  display: grid; grid-template-columns: repeat(3, 1fr);
+  max-width: 900px; margin: 0 auto; background: #fff; border: 1px solid var(--hj-border);
+}
+.hablador {
+  position: relative; display: flex; flex-direction: column; min-height: 250px; padding: 16px 16px 12px;
+  border-right: 1px dashed var(--hj-border-strong); border-bottom: 1px dashed var(--hj-border-strong);
+  break-inside: avoid;
+}
+.hablador:nth-child(3n) { border-right: 0; }
+.hablador header { display: flex; justify-content: space-between; font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--hj-text-3); }
+.hablador h2 { margin: 12px 0 auto; font-size: 24px; line-height: 1.1; font-weight: 800; color: var(--hj-brand-strong); }
+.hablador-precio { margin-top: 10px !important; font-size: 44px; line-height: 1; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.hablador-antes { margin-top: 10px !important; font-size: 14px; color: var(--hj-text-3); text-decoration: line-through; }
+.hablador-sello {
+  position: absolute; right: 14px; bottom: 62px; padding: 3px 10px; transform: rotate(-4deg);
+  background: var(--hj-offer); color: #fff; font-size: 13px; font-weight: 800; text-transform: uppercase;
+}
+.hablador--oferta .hablador-precio { color: var(--hj-offer); }
+.hablador footer { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--hj-text); font-size: 11px; color: var(--hj-text-2); }
+
+@media (max-width: 760px) {
+  .hoja { padding: 22px 16px; }
+  .hoja-columnas, .hoja-cifras { grid-template-columns: 1fr 1fr; }
+  .habladores { grid-template-columns: 1fr 1fr; }
+  .hablador:nth-child(3n) { border-right: 1px dashed var(--hj-border-strong); }
+  .hablador:nth-child(2n) { border-right: 0; }
+}
+
+/* --- Impresión: cierre en A4 (o «Guardar como PDF»), habladores en carta --- */
+@page { size: A4; margin: 14mm; }
+@page carta { size: letter; margin: 10mm; }
+@media print {
+  .hoja-pagina { background: #fff; padding: 0; font-size: 12px; }
+  .hoja-acciones { display: none !important; }
+  .hoja { max-width: none; margin: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; }
+  .hoja-columnas { grid-template-columns: 1fr 1fr; }
+  .hoja-cifras { grid-template-columns: repeat(4, 1fr); }
+  .hoja-cifras div { background: #fff; }
+  .hoja-cifras, .hoja-tabla tr, .hoja-lista li { break-inside: avoid; }
+  .hoja h2 { break-after: avoid; }
+  .habladores { page: carta; max-width: none; margin: 0; border: 0; grid-template-columns: repeat(3, 1fr); }
+  .hablador { min-height: 82mm; }
+  .hablador:nth-child(3n) { border-right: 0; }
+  .hablador:nth-child(9n) { break-after: page; }
+  .hoja-pagina { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

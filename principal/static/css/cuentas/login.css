@@ -1,0 +1,438 @@
+/* ==============================================================================
+   AL PASO FRUTERÍA — SISTEMA DE DISEÑO DE AUTENTICACIÓN (principal/static/css/login.css)
+   ============================================================================== */
+
+:root {
+    --verde-primario: #2E7D32;
+    --verde-hover: #1b5e20;
+    --verde-profundo: #1A3A26;
+    --amarillo-acento: #ffc400;
+    --amarillo-hover: #eeb500;
+    
+    --texto-principal: #1E293B;
+    --texto-secundario: #64748B;
+    --texto-claro: #94A3B8;
+    
+    --fondo-pagina: #FAFAF7;
+    --fondo-tarjeta: #FFFFFF;
+    --fondo-campo: #F8FAFC;
+    
+    --borde-suave: #E2E8F0;
+    --borde-focus: #2E7D32;
+    
+    --error-fondo: #FEF2F2;
+    --error-borde: #FECACA;
+    --error-texto: #DC2626;
+    
+    --radio-tarjeta: 22px;
+    --radio-campo: 12px;
+    --radio-boton: 12px;
+}
+
+/* Reset básico para la vista de login */
+*, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+/* ==============================================================================
+   CUERPO Y FONDO AMBIENTAL
+   ============================================================================== */
+
+/* NOTA PARA EL EQUIPO: Usar exclusivamente 'body.login-body' para evitar contaminar estilos globales de otras vistas */
+body.login-body {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem;
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    background: linear-gradient(135deg, #0e2a1e 0%, #173f2c 45%, #0a1f16 100%);
+    color: var(--texto-principal);
+    position: relative;
+    overflow-x: hidden;
+}
+
+/* Destello ambiental en el fondo (acento esmeralda y oro campesino) */
+body.login-body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background:
+        radial-gradient(circle at 18% 15%, rgba(46, 125, 50, 0.45), transparent 45%),
+        radial-gradient(circle at 82% 85%, rgba(255, 196, 0, 0.20), transparent 42%),
+        radial-gradient(circle at 50% 50%, rgba(14, 42, 30, 0.35), transparent 60%);
+    pointer-events: none;
+    z-index: 1;
+}
+
+/* ==============================================================================
+   CONTENEDOR Y TARJETA DEL LOGIN
+   ============================================================================== */
+
+.login-wrapper {
+    width: 100%;
+    max-width: 440px;
+    position: relative;
+    z-index: 2;
+}
+
+.login-card {
+    background: var(--fondo-tarjeta);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: var(--radio-tarjeta);
+    padding: 2.75rem 2.25rem;
+    box-shadow:
+        0 25px 60px -12px rgba(0, 0, 0, 0.45),
+        0 0 0 1px rgba(255, 255, 255, 0.15);
+    text-align: center;
+    animation: fadeInUp 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes fadeInUp {
+    from {
+        opacity: 0;
+        transform: translateY(20px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* ==============================================================================
+   LOGOTIPO
+   ============================================================================== */
+
+.login-brand {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 1.25rem;
+    text-decoration: none;
+    transition: transform 0.25s ease;
+}
+
+.login-brand:hover {
+    transform: scale(1.03);
+}
+
+.login-brand img {
+    max-height: 72px;
+    max-width: 100%;
+    width: auto;
+    object-fit: contain;
+    filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.05));
+    display: block;
+    margin: 0 auto;
+}
+
+/* ==============================================================================
+   TÍTULOS Y TEXTOS
+   ============================================================================== */
+
+.login-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 1.7rem;
+    font-weight: 800;
+    color: var(--verde-profundo);
+    margin-bottom: 0.35rem;
+    letter-spacing: -0.4px;
+    line-height: 1.2;
+}
+
+.login-subtitle {
+    font-size: 0.9rem;
+    color: var(--texto-secundario);
+    margin-bottom: 1.85rem;
+    line-height: 1.45;
+}
+
+/* ==============================================================================
+   MENSAJE DE ERROR
+   ============================================================================== */
+
+.login-error {
+    background-color: var(--error-fondo);
+    color: var(--error-texto);
+    border: 1px solid var(--error-borde);
+    border-left: 4px solid var(--error-texto);
+    border-radius: 10px;
+    padding: 0.85rem 1rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    margin-bottom: 1.5rem;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    line-height: 1.4;
+    animation: shakeError 0.4s ease-in-out;
+}
+
+@keyframes shakeError {
+    0%, 100% { transform: translateX(0); }
+    20%, 60% { transform: translateX(-4px); }
+    40%, 80% { transform: translateX(4px); }
+}
+
+/* ==============================================================================
+   CAMPOS DEL FORMULARIO
+   ============================================================================== */
+
+.form-group {
+    text-align: left;
+    margin-bottom: 1.25rem;
+}
+
+.form-group label,
+.login-card label {
+    display: block;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--texto-principal);
+    margin-bottom: 0.45rem;
+}
+
+.form-group input,
+.login-card input[type="text"]:not(.form-control),
+.login-card input[type="email"]:not(.form-control),
+.login-card input[type="password"]:not(.form-control) {
+    width: 100%;
+    height: 48px;
+    padding: 0.75rem 1rem;
+    border: 1.5px solid var(--borde-suave);
+    border-radius: var(--radio-campo);
+    font-size: 0.95rem;
+    font-family: inherit;
+    color: var(--texto-principal);
+    background-color: var(--fondo-campo);
+    outline: none;
+    transition: all 0.2s ease;
+}
+
+.form-group input::placeholder,
+.login-card input::placeholder {
+    color: var(--texto-claro);
+    font-weight: 400;
+}
+
+.form-group input:focus,
+.login-card input[type="text"]:not(.form-control):focus,
+.login-card input[type="email"]:not(.form-control):focus,
+.login-card input[type="password"]:not(.form-control):focus {
+    background-color: #FFFFFF;
+    border-color: var(--verde-primario);
+    box-shadow: 0 0 0 4px rgba(46, 125, 50, 0.12);
+}
+
+/* ==============================================================================
+   CONTENEDOR DE CONTRASEÑA CON BOTÓN DE VISIBILIDAD (OJO)
+   ============================================================================== */
+
+.password-wrapper {
+    position: relative;
+    width: 100%;
+    display: flex;
+    align-items: center;
+}
+
+.password-wrapper input {
+    width: 100% !important;
+    padding-right: 46px !important;
+}
+
+.btn-toggle-password {
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: transparent;
+    border: none;
+    color: #64748B;
+    cursor: pointer;
+    padding: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.2rem;
+    line-height: 1;
+    transition: color 0.2s ease, transform 0.15s ease;
+    z-index: 5;
+    outline: none;
+    border-radius: 6px;
+}
+
+.btn-toggle-password:hover {
+    color: var(--verde-primario);
+}
+
+.btn-toggle-password:focus-visible {
+    color: var(--verde-primario);
+    box-shadow: 0 0 0 2px rgba(46, 125, 50, 0.25);
+}
+
+.btn-toggle-password:active {
+    transform: translateY(-50%) scale(0.92);
+}
+
+/* ==============================================================================
+   BOTÓN PRINCIPAL DE INGRESO
+   ============================================================================== */
+
+.btn-submit {
+    width: 100%;
+    height: 50px;
+    background: linear-gradient(135deg, var(--verde-primario) 0%, var(--verde-hover) 100%);
+    color: #FFFFFF;
+    border: none;
+    border-radius: var(--radio-boton);
+    font-size: 0.95rem;
+    font-weight: 700;
+    font-family: inherit;
+    letter-spacing: 0.3px;
+    cursor: pointer;
+    margin-top: 0.6rem;
+    box-shadow: 0 4px 14px rgba(46, 125, 50, 0.28);
+    transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+}
+
+.btn-submit:hover {
+    background: linear-gradient(135deg, var(--verde-hover) 0%, #144618 100%);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(46, 125, 50, 0.38);
+}
+
+.btn-submit:active {
+    transform: translateY(0);
+    box-shadow: 0 3px 8px rgba(46, 125, 50, 0.2);
+}
+
+/* ==============================================================================
+   ENLACE PARA VOLVER A LA TIENDA
+   ============================================================================== */
+
+.login-footer-links,
+.text-center {
+    margin-top: 1rem;
+    text-align: center;
+}
+
+.login-back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--verde-primario);
+    text-decoration: none;
+    transition: all 0.2s ease;
+}
+
+.login-back-link:hover {
+    color: var(--verde-hover);
+    transform: translateX(-3px);
+    text-decoration: underline;
+}
+
+/* ==============================================================================
+   DISEÑO RESPONSIVO (MÓVILES)
+   ============================================================================== */
+
+@media (max-width: 480px) {
+    body.login-body,
+    body {
+        padding: 1rem;
+    }
+
+    .login-card {
+        padding: 2rem 1.4rem;
+        border-radius: 18px;
+    }
+
+    .login-title {
+        font-size: 1.5rem;
+    }
+
+    .login-brand img {
+        max-height: 62px;
+    }
+
+    .form-group input,
+    .btn-submit {
+        height: 46px;
+        font-size: 0.9rem;
+    }
+}
+
+/* Scrollbar verde para vistas de autenticación */
+@supports not selector(::-webkit-scrollbar) {
+    html,
+    body.login-body {
+        scrollbar-width: thin;
+        scrollbar-color: #2E7D32 #0e2a1e;
+    }
+}
+
+html::-webkit-scrollbar,
+body.login-body::-webkit-scrollbar {
+    width: 8px;
+}
+
+html::-webkit-scrollbar-track,
+body.login-body::-webkit-scrollbar-track {
+    background: #0e2a1e;
+}
+
+html::-webkit-scrollbar-thumb,
+body.login-body::-webkit-scrollbar-thumb {
+    background: linear-gradient(180deg, #4CAF70 0%, #2E7D32 100%);
+    border-radius: 999px;
+    border: 2px solid #0e2a1e;
+}
+
+html::-webkit-scrollbar-thumb:hover,
+body.login-body::-webkit-scrollbar-thumb:hover {
+    background: linear-gradient(180deg, #66bb6a 0%, #2E7D32 100%);
+}
+/* ==============================================================================
+   CLASES DE APOYO (antes eran estilos en línea en login y recuperación de clave)
+   ============================================================================== */
+.login-olvido { margin-top: 15px; text-align: center; }
+.login-olvido-link { font-size: 0.85rem; color: #097a57; text-decoration: none; }
+.login-olvido-link:hover { text-decoration: underline; }
+
+/* Círculo con ícono de estado (correo enviado, clave actualizada, enlace expirado) */
+.estado-icono {
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 1.25rem;
+    font-size: 1.8rem;
+}
+.estado-icono--ok { background: #e8f5e9; color: var(--verde-primario); }
+.estado-icono--error { background: #fee2e2; color: #dc2626; }
+.login-title--ok { color: var(--verde-primario); }
+.login-title--error { color: #dc2626; }
+.alerta-icono { margin-right: 8px; font-size: 1.1rem; flex-shrink: 0; }
+
+/* Recuperación sin correo: aviso para pedir el enlace al administrador */
+.login-aviso {
+    background: #fff8e6;
+    border: 1px solid #f3d58a;
+    color: #6b4a00;
+    border-radius: 10px;
+    padding: 12px 14px;
+    font-size: 0.88rem;
+    line-height: 1.5;
+    margin: 0 0 1rem;
+}
+.login-aviso strong { display: block; margin-bottom: 4px; }
+.login-nota { margin-top: 12px; text-align: center; font-size: 0.82rem; color: #64748b; }

@@ -1,0 +1,148 @@
+{% comment %}
+  Sección "Copias de seguridad" del panel (solo administradores).
+  Contexto: respaldo = views.respaldos.contexto_respaldos(request)
+{% endcomment %}
+<div class="rs-aviso rs-aviso--info">
+  <span aria-hidden="true">🔒</span>
+  <span>Todos los datos de la tienda en un archivo cifrado (AES-256). La clave de una copia <strong>no se guarda en ningún lado</strong>:
+    si se olvida, ese archivo no se puede abrir. Guárdela en un gestor de contraseñas o en papel, en un lugar seguro.</span>
+</div>
+
+{% if respaldo.pendiente %}
+<!-- Paso 2 de restaurar: confirmar -->
+<article class="pn-card rs-tarjeta-ancha" id="rsConfirmar">
+  <header class="pn-card-head">
+    <div>
+      <h2 class="pn-h2">Confirmar restauración</h2>
+      <p class="pn-muted">Revise que sea la copia correcta antes de continuar.</p>
+    </div>
+  </header>
+  <dl class="rs-datos">
+    <dt>Archivo</dt><dd>{{ respaldo.pendiente.nombre_archivo }}</dd>
+    <dt>Creada el</dt><dd>{{ respaldo.pendiente.fecha_copia }}</dd>
+    <dt>Creada por</dt><dd>{{ respaldo.pendiente.creado_por }}</dd>
+  </dl>
+  <div class="rs-conteos">
+    {% for nombre, total in respaldo.pendiente.conteos %}
+    <div class="rs-conteo"><strong>{{ total }}</strong><span>{{ nombre }}</span></div>
+    {% endfor %}
+  </div>
+  <div class="rs-aviso rs-aviso--peligro">
+    <span aria-hidden="true">⚠</span>
+    <span><strong>Esto reemplaza TODOS los datos actuales</strong> (productos, ventas, proveedores y usuarios) por los de la copia.
+      Lo registrado después de esa fecha se pierde. Antes de aplicar se guarda automáticamente una copia de cómo está todo ahora,
+      y al terminar tendrá que iniciar sesión de nuevo.</span>
+  </div>
+  <form method="post" action="{% url 'dashboard_respaldo_restaurar' %}" class="rs-formulario" autocomplete="off">
+    {% csrf_token %}
+    <div class="form-group">
+      <label for="rsClaveRestaurar">Clave de la copia</label>
+      <input type="password" id="rsClaveRestaurar" name="clave" class="form-input" required autocomplete="off">
+    </div>
+    <div class="form-group">
+      <label for="rsContrasena">Su contraseña de administrador</label>
+      <input type="password" id="rsContrasena" name="contrasena" class="form-input" required autocomplete="current-password">
+    </div>
+    <div class="form-group">
+      <label for="rsConfirmacion">Escriba <strong>{{ respaldo.palabra_confirmacion }}</strong> para confirmar</label>
+      <input type="text" id="rsConfirmacion" name="confirmacion" class="form-input" required autocomplete="off" pattern="{{ respaldo.palabra_confirmacion }}">
+    </div>
+    <div class="rs-acciones">
+      <button type="submit" class="pn-btn pn-btn--peligro">Restaurar esta copia</button>
+      <button type="submit" class="pn-btn" form="rsCancelar">Cancelar</button>
+    </div>
+  </form>
+  <form method="post" action="{% url 'dashboard_respaldo_cancelar' %}" id="rsCancelar">{% csrf_token %}</form>
+</article>
+{% endif %}
+
+<div class="rs-grid">
+  <!-- Descargar una copia -->
+  <article class="pn-card">
+    <header class="pn-card-head"><div><h2 class="pn-h2">Descargar una copia</h2></div></header>
+    <p class="rs-texto">Crea un archivo <code>.respaldo</code> con todos los datos y lo descarga a este equipo.
+      Guárdelo en una memoria USB o en su nube.</p>
+    <form method="post" action="{% url 'dashboard_respaldo_descargar' %}" class="rs-formulario" autocomplete="off">
+      {% csrf_token %}
+      <div class="form-group">
+        <label for="rsClave">Clave de la copia (mínimo {{ respaldo.minimo_clave }} caracteres)</label>
+        <input type="password" id="rsClave" name="clave" class="form-input" minlength="{{ respaldo.minimo_clave }}" required autocomplete="new-password">
+      </div>
+      <div class="form-group">
+        <label for="rsClave2">Repita la clave</label>
+        <input type="password" id="rsClave2" name="clave_confirmacion" class="form-input" minlength="{{ respaldo.minimo_clave }}" required autocomplete="new-password">
+      </div>
+      <div class="rs-acciones">
+        <button type="submit" class="pn-btn pn-btn--primary">Descargar copia cifrada</button>
+      </div>
+    </form>
+  </article>
+
+  <!-- Restaurar: paso 1 (subir y revisar) -->
+  <article class="pn-card">
+    <header class="pn-card-head"><div><h2 class="pn-h2">Restaurar una copia</h2></div></header>
+    <p class="rs-texto">Suba el archivo y escriba su clave. Primero verá qué contiene; nada cambia hasta que lo confirme.</p>
+    <form method="post" action="{% url 'dashboard_respaldo_revisar' %}" enctype="multipart/form-data" class="rs-formulario" autocomplete="off">
+      {% csrf_token %}
+      <div class="form-group">
+        <label for="rsArchivo">Archivo de la copia (.respaldo)</label>
+        <input type="file" id="rsArchivo" name="archivo" class="form-input" accept=".respaldo" required>
+      </div>
+      <div class="form-group">
+        <label for="rsClaveArchivo">Clave de la copia</label>
+        <input type="password" id="rsClaveArchivo" name="clave" class="form-input" required autocomplete="off">
+      </div>
+      <div class="rs-acciones">
+        <button type="submit" class="pn-btn">Revisar archivo</button>
+      </div>
+    </form>
+  </article>
+</div>
+
+<!-- Copias guardadas en el servidor -->
+<article class="pn-card rs-tarjeta-ancha">
+  <header class="pn-card-head">
+    <div>
+      <h2 class="pn-h2">Copias guardadas en el servidor</h2>
+      <p class="pn-muted">Usan la clave RESPALDO_CLAVE del archivo .env. Se conservan las últimas {{ respaldo.conservar }}.</p>
+    </div>
+    <form method="post" action="{% url 'dashboard_respaldo_servidor' %}">
+      {% csrf_token %}
+      <button type="submit" class="pn-btn pn-btn--primary" {% if not respaldo.clave_servidor_configurada %}disabled title="Defina RESPALDO_CLAVE en el archivo .env"{% endif %}>Crear copia en el servidor</button>
+    </form>
+  </header>
+
+  <dl class="rs-datos">
+    <dt>Carpeta local</dt><dd>{{ respaldo.carpeta_local }}</dd>
+    <dt>Carpeta en la nube</dt><dd>{% if respaldo.carpeta_nube %}{{ respaldo.carpeta_nube }}{% else %}No configurada (RESPALDO_CARPETA_NUBE, p. ej. una carpeta de OneDrive o Google Drive){% endif %}</dd>
+  </dl>
+  {% if not respaldo.clave_servidor_configurada %}
+  <div class="rs-aviso rs-aviso--peligro">
+    <span aria-hidden="true">⚠</span>
+    <span>Falta <strong>RESPALDO_CLAVE</strong> en el archivo <code>.env</code>: sin ella no se pueden crear copias en el servidor ni automáticas.
+      Las descargas de arriba sí funcionan.</span>
+  </div>
+  {% endif %}
+
+  <div class="pn-table-wrap">
+    <table class="pn-table pn-table--compact">
+      <thead><tr><th>Archivo</th><th>Fecha</th><th class="num">Tamaño</th><th class="acciones">Acción</th></tr></thead>
+      <tbody>
+        {% for copia in respaldo.copias %}
+        <tr>
+          <td>{{ copia.nombre }}</td>
+          <td>{{ copia.fecha|date:"d/m/Y h:i A" }}</td>
+          <td class="num">{{ copia.tamano_kb }} KB</td>
+          <td class="acciones"><a class="pn-icon-btn" href="{% url 'dashboard_respaldo_archivo' copia.nombre %}">Descargar</a></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="4" class="pn-empty">Aún no hay copias guardadas en el servidor.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <p class="rs-texto">Copia automática diaria: en el Programador de tareas de Windows cree una tarea que ejecute,
+    desde la carpeta del proyecto:</p>
+  <code class="rs-comando">venv\Scripts\python.exe -X utf8 manage.py copia_seguridad</code>
+</article>

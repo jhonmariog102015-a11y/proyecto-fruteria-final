@@ -16,14 +16,14 @@ class Command(BaseCommand):
         parser.add_argument(
             '--exportar',
             action='store_true',
-            help='Exporta el estado actual de la base de datos a fixtures/datos_iniciales.json'
+            help='Exporta el estado actual de la base de datos a principal/fixtures/datos_iniciales.json'
         )
 
     def handle(self, *args, **options):
-        fixture_path = os.path.join(settings.BASE_DIR, 'fixtures', 'datos_iniciales.json')
+        fixture_path = os.path.join(settings.BASE_DIR, 'principal', 'fixtures', 'datos_iniciales.json')
 
         if options.get('exportar'):
-            self.stdout.write(self.style.NOTICE("Exportando datos actuales a fixtures/datos_iniciales.json..."))
+            self.stdout.write(self.style.NOTICE("Exportando datos actuales a principal/fixtures/datos_iniciales.json..."))
             os.makedirs(os.path.dirname(fixture_path), exist_ok=True)
             try:
                 # Usar call_command con encoding seguro

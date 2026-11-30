@@ -46,6 +46,13 @@ wheels/
 *.sqlite3-shm
 *.sqlite3-wal
 
+# Archivos generados al publicar (collectstatic) y registros del servidor
+staticfiles/
+logs/
+# Copias de seguridad (van cifradas, pero contienen todos los datos de la tienda)
+respaldos/
+*.respaldo
+
 # ------------------------------------------------------------------------------
 # 4. VARIABLES DE ENTORNO Y CREDENCIALES PRIVADAS
 # ------------------------------------------------------------------------------
@@ -98,3 +105,14 @@ documentos_proyecto
 pruebas/
 *.docx
 *.pdf
+
+# Configuración local de Claude Code
+.claude/
+
+# ------------------------------------------------------------------------------
+# Resultados de pruebas y cobertura (scripts/pruebas.bat / pruebas.sh)
+# ------------------------------------------------------------------------------
+.coverage
+.coverage.*
+htmlcov/
+test-results/

@@ -1,0 +1,807 @@
+{% load static l10n formato %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Al Paso Frutería — Panel administrativo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/panel/modales.css' %}?v=1.1">
+  <link rel="stylesheet" href="{% static 'css/panel/dashboard.css' %}?v=1.5">
+  <link rel="stylesheet" href="{% static 'css/panel/respaldos.css' %}?v=1.1">
+  <link rel="stylesheet" href="{% static 'css/panel/bodega.css' %}?v=1.0">
+  <link rel="stylesheet" href="{% static 'css/panel/caja.css' %}?v=1.0">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js" defer></script>
+</head>
+
+<body class="panel-admin" data-es-admin="{% if es_admin %}1{% else %}0{% endif %}" data-version="{{ version_datos }}">
+
+  <div class="pn-shell">
+
+    <!-- ================================================================ -->
+    <!-- BARRA LATERAL                                                    -->
+    <!-- ================================================================ -->
+    <aside class="pn-sidebar" id="dashSidebar" aria-label="Navegación del panel">
+      <a href="{% url 'index' %}" class="pn-logo" title="Ir a la tienda">
+        <img src="{% static 'assets/logo_Transparente.png' %}" alt="Al Paso Frutería">
+      </a>
+
+      <nav class="pn-nav">
+        <button type="button" class="pn-nav-item active" data-section="resumen" onclick="mostrarSeccion('resumen')">
+          <img src="{% static 'assets/icons/sidebar/resumen.svg' %}" alt=""> Resumen
+        </button>
+        <button type="button" class="pn-nav-item" data-section="caja" onclick="mostrarSeccion('caja')">
+          <img src="{% static 'assets/icons/ui/carrito.svg' %}" alt=""> Caja
+          <span class="pn-nav-count pn-nav-count--warn" id="pnNavCajaCount" title="Ventas guardadas en este equipo que faltan por enviar" hidden>0</span>
+        </button>
+        <button type="button" class="pn-nav-item" data-section="inventario" onclick="mostrarSeccion('inventario')">
+          <img src="{% static 'assets/icons/sidebar/inventario.svg' %}" alt=""> Inventario
+          {% if total_bajo_stock or total_agotados %}<span class="pn-nav-count pn-nav-count--warn" title="Productos con stock bajo o agotados">{{ total_bajo_stock|add:total_agotados }}</span>{% endif %}
+        </button>
+        <button type="button" class="pn-nav-item" data-section="bodega" onclick="mostrarSeccion('bodega')">
+          <svg class="pn-nav-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-5 9 5v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M8 20v-7h8v7"/><path d="M8 16h8"/></svg> Bodega
+          <span class="pn-nav-count pn-nav-count--danger" id="pnNavBodegaCount" title="Lotes vencidos o que vencen hoy o mañana" {% if not pendientes.lotes_rojo %}hidden{% endif %}>{{ pendientes.lotes_rojo }}</span>
+        </button>
+        <button type="button" class="pn-nav-item" data-section="ventas" onclick="mostrarSeccion('ventas')">
+          <img src="{% static 'assets/icons/sidebar/ventas.svg' %}" alt=""> Ventas
+        </button>
+        <button type="button" class="pn-nav-item" data-section="proveedores" onclick="mostrarSeccion('proveedores')">
+          <img src="{% static 'assets/icons/sidebar/abastecimiento.svg' %}" alt=""> Proveedores
+        </button>
+        {% if es_admin %}
+        <button type="button" class="pn-nav-item" data-section="usuarios" onclick="mostrarSeccion('usuarios')">
+          <img src="{% static 'assets/icons/sidebar/usuarios.svg' %}" alt=""> Usuarios
+        </button>
+        <button type="button" class="pn-nav-item" data-section="respaldos" onclick="mostrarSeccion('respaldos')">
+          <img src="{% static 'assets/icons/ui/documento.svg' %}" alt=""> Copias de seguridad
+        </button>
+        {% endif %}
+
+        <div class="pn-nav-sep"></div>
+        <a class="pn-nav-item" href="{% url 'index' %}" target="_blank" rel="noopener noreferrer">
+          <img src="{% static 'assets/icons/sidebar/tienda.svg' %}" alt=""> Ver tienda ↗
+        </a>
+        {% if request.user.is_superuser %}
+        <a class="pn-nav-item" href="/admin/" target="_blank" rel="noopener noreferrer">
+          <img src="{% static 'assets/icons/sidebar/admin.svg' %}" alt=""> Administración técnica ↗
+        </a>
+        {% endif %}
+      </nav>
+
+      <div class="pn-user">
+        <span class="pn-avatar">{{ request.user.username|slice:":2"|upper }}</span>
+        <div class="pn-user-info">
+          <strong>{{ request.user.get_full_name|default:request.user.username|capfirst }}</strong>
+          <small>{{ rol_usuario }}</small>
+        </div>
+        <form action="{% url 'logout' %}" method="post" class="pn-logout" data-sin-next>
+          {% csrf_token %}
+          <button type="submit" title="Cerrar sesión" aria-label="Cerrar sesión">
+            <img src="{% static 'assets/icons/sidebar/cerrar_sesion.svg' %}" alt="">
+          </button>
+        </form>
+      </div>
+    </aside>
+    <div class="pn-backdrop" id="dashSidebarOverlay" onclick="toggleDashboardSidebar(false)" aria-hidden="true"></div>
+
+    <!-- ================================================================ -->
+    <!-- CONTENIDO                                                        -->
+    <!-- ================================================================ -->
+    <main class="pn-main" id="pnMain">
+      <header class="pn-topbar">
+        <button type="button" class="pn-menu" id="btnDashboardMenu" aria-label="Abrir menú" aria-expanded="false" onclick="toggleDashboardSidebar(true)">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+        <div class="pn-title">
+          <h1 id="pnTitulo">Resumen</h1>
+          <p id="pnSubtitulo">Cómo va el negocio y qué necesita atención</p>
+        </div>
+
+        <div class="pn-topbar-tools">
+          <div class="pn-segmented" role="group" aria-label="Período" id="pnPeriodo">
+            <button type="button" data-periodo="dia" class="active">Hoy</button>
+            <button type="button" data-periodo="mes">Este mes</button>
+            <button type="button" data-periodo="anio">Este año</button>
+            <button type="button" data-periodo="general">Todo</button>
+          </div>
+          <span class="pn-sync" id="liveSyncIndicator" data-estado="ok" title="Los datos se actualizan solos cada 10 segundos">
+            <span class="live-sync-dot"></span> En tiempo real
+          </span>
+        </div>
+      </header>
+
+      {% if messages %}
+      <div class="pn-messages">
+        {% for message in messages %}
+        <div class="pn-message pn-message--{{ message.tags|default:'info' }}" role="status">
+          <span>{{ message }}</span>
+          <button type="button" onclick="this.parentElement.remove()" aria-label="Cerrar">✕</button>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      <div class="pn-refresh" id="pnAvisoRecarga" hidden>
+        Hay cambios nuevos en el inventario o en los pedidos.
+        <button type="button" onclick="window.location.reload()">Actualizar ahora</button>
+      </div>
+
+      <!-- ============================================================== -->
+      <!-- RESUMEN                                                        -->
+      <!-- ============================================================== -->
+      <section id="seccion-resumen" class="dashboard-section pn-section active" aria-labelledby="pnTitulo">
+
+        <div class="pn-attention" id="pnAtencion">
+          <h2 class="pn-h2">Necesita atención</h2>
+          <div class="pn-attention-grid">
+            <button type="button" class="pn-alert pn-alert--danger" data-ir="inventario" data-filtro="agotado" data-cuenta="agotados" {% if not total_agotados %}hidden{% endif %}>
+              <span class="pn-alert-num" data-valor="agotados">{{ total_agotados }}</span>
+              <span class="pn-alert-text"><strong>Productos agotados</strong><small>No se pueden vender ahora</small></span>
+            </button>
+            <button type="button" class="pn-alert pn-alert--warn" data-ir="inventario" data-filtro="bajo" data-cuenta="bajo_stock" {% if not total_bajo_stock %}hidden{% endif %}>
+              <span class="pn-alert-num" data-valor="bajo_stock">{{ total_bajo_stock }}</span>
+              <span class="pn-alert-text"><strong>Con stock bajo</strong><small>En o por debajo del mínimo</small></span>
+            </button>
+            <button type="button" class="pn-alert pn-alert--info" data-ir="proveedores" data-filtro="pedido" data-cuenta="pedidos_por_recibir" {% if not pendientes.pedidos_por_recibir %}hidden{% endif %}>
+              <span class="pn-alert-num" data-valor="pedidos_por_recibir">{{ pendientes.pedidos_por_recibir }}</span>
+              <span class="pn-alert-text"><strong>Pedidos por recibir</strong><small>Confirma la llegada para sumar stock</small></span>
+            </button>
+            <button type="button" class="pn-alert pn-alert--info" data-ir="ventas" data-filtro="Pendiente" data-cuenta="ventas_pendientes" {% if not pendientes.ventas_pendientes %}hidden{% endif %}>
+              <span class="pn-alert-num" data-valor="ventas_pendientes">{{ pendientes.ventas_pendientes }}</span>
+              <span class="pn-alert-text"><strong>Ventas pendientes</strong><small>Pedidos por cobrar o confirmar</small></span>
+            </button>
+            <button type="button" class="pn-alert pn-alert--neutral" data-ir="inventario" data-filtro="cambio" data-cuenta="cambio_precio" {% if not total_cambio_precio %}hidden{% endif %}>
+              <span class="pn-alert-num" data-valor="cambio_precio">{{ total_cambio_precio }}</span>
+              <span class="pn-alert-text"><strong>Precios que cambiaron</strong><small>Revisa los habladores de la tienda</small></span>
+            </button>
+            <button type="button" class="pn-alert pn-alert--danger" data-ir="bodega" data-filtro="rojo" data-cuenta="lotes_rojo" {% if not pendientes.lotes_rojo %}hidden{% endif %}>
+              <span class="pn-alert-num" data-valor="lotes_rojo">{{ pendientes.lotes_rojo }}</span>
+              <span class="pn-alert-text"><strong>Lotes vencidos o por vencer</strong><small>Vencen hoy o mañana: véndelos o dalos de baja</small></span>
+            </button>
+            <button type="button" class="pn-alert pn-alert--warn" data-ir="bodega" data-filtro="amarillo" data-cuenta="lotes_amarillo" {% if not pendientes.lotes_amarillo %}hidden{% endif %}>
+              <span class="pn-alert-num" data-valor="lotes_amarillo">{{ pendientes.lotes_amarillo }}</span>
+              <span class="pn-alert-text"><strong>Lotes que vencen pronto</strong><small>En los próximos días: ponlos en oferta</small></span>
+            </button>
+            <p class="pn-all-good" id="pnTodoEnOrden" hidden>✓ Todo en orden: no hay alertas pendientes.</p>
+          </div>
+        </div>
+
+        <div class="pn-kpis">
+          <article class="pn-kpi">
+            <span class="pn-kpi-label" title="Solo ventas completadas. Los pedidos pendientes aparecen en «Necesita atención».">Ventas <span class="pn-kpi-period" data-texto-periodo></span></span>
+            <strong class="pn-kpi-value" id="pnKpiIngresos">—</strong>
+            <span class="pn-kpi-foot"><span id="pnKpiVentasN">—</span> · <span class="pn-delta" id="pnDeltaIngresos"></span></span>
+          </article>
+          <article class="pn-kpi">
+            <span class="pn-kpi-label">Ganancia neta</span>
+            <strong class="pn-kpi-value" id="pnKpiGanancia">—</strong>
+            <span class="pn-kpi-foot">Margen <span id="pnKpiMargen">—</span> · <span class="pn-delta" id="pnDeltaGanancia"></span></span>
+          </article>
+          <article class="pn-kpi">
+            <span class="pn-kpi-label">Ticket promedio</span>
+            <strong class="pn-kpi-value" id="pnKpiTicket">—</strong>
+            <span class="pn-kpi-foot">Por venta · <span class="pn-delta" id="pnDeltaTicket"></span></span>
+          </article>
+          <article class="pn-kpi">
+            <span class="pn-kpi-label">Costo de lo vendido</span>
+            <strong class="pn-kpi-value" id="pnKpiCosto">—</strong>
+            <span class="pn-kpi-foot">Lo que costó la mercancía · <span class="pn-delta pn-delta--neutral" id="pnDeltaCosto"></span></span>
+          </article>
+        </div>
+
+        <div class="pn-grid pn-grid--charts">
+          <article class="pn-card">
+            <header class="pn-card-head">
+              <div>
+                <h2 class="pn-h2">Ventas y ganancia — últimos 30 días</h2>
+                <p class="pn-muted">Ingresos por día y la ganancia que dejaron, en pesos</p>
+              </div>
+            </header>
+            <div class="pn-chart pn-chart--tall"><canvas id="pnChartSerie" aria-label="Gráfica de ventas y ganancia de los últimos 30 días" role="img"></canvas></div>
+            <details class="pn-table-view">
+              <summary>Ver como tabla</summary>
+              <div class="pn-table-wrap"><table class="pn-table pn-table--compact"><thead><tr><th>Día</th><th class="num">Ventas</th><th class="num">Ingresos</th><th class="num">Ganancia</th></tr></thead><tbody id="pnTablaSerie"></tbody></table></div>
+            </details>
+          </article>
+
+          <article class="pn-card">
+            <header class="pn-card-head">
+              <div>
+                <h2 class="pn-h2">Productos que más ganancia dejan</h2>
+                <p class="pn-muted" id="pnTopSub">Top 10 del período</p>
+              </div>
+            </header>
+            <div class="pn-chart pn-chart--tall"><canvas id="pnChartTop" aria-label="Top 10 productos por ganancia" role="img"></canvas></div>
+            <p class="pn-empty" id="pnTopVacio" hidden>Aún no hay ventas con productos en este período.</p>
+          </article>
+        </div>
+
+        <div class="pn-grid pn-grid--split">
+          <article class="pn-card">
+            <header class="pn-card-head">
+              <div>
+                <h2 class="pn-h2">Valor del inventario</h2>
+                <p class="pn-muted">Lo que hay hoy en bodega, a costo y a precio de venta</p>
+              </div>
+            </header>
+            <div class="pn-stack" id="pnStackInventario" aria-hidden="true">
+              <span class="pn-stack-seg pn-stack-seg--costo" id="pnStackCosto"></span>
+              <span class="pn-stack-seg pn-stack-seg--ganancia" id="pnStackGanancia"></span>
+            </div>
+            <dl class="pn-legend-list">
+              <div><dt><span class="pn-swatch pn-swatch--costo"></span>Costo en bodega</dt><dd id="pnInvCosto">{{ inversion_total|cop }}</dd></div>
+              <div><dt><span class="pn-swatch pn-swatch--ganancia"></span>Ganancia si se vende todo</dt><dd id="pnInvGanancia">{{ ganancia_potencial|cop }}</dd></div>
+              <div class="pn-legend-total"><dt>Valor a precio de venta</dt><dd id="pnInvVenta">{{ valor_venta_potencial|cop }}</dd></div>
+            </dl>
+            <p class="pn-muted pn-small">Margen promedio sobre el costo: <strong>{{ margen_promedio|porcentaje }}</strong></p>
+          </article>
+
+          <article class="pn-card">
+            <header class="pn-card-head">
+              <div>
+                <h2 class="pn-h2">Últimas ventas</h2>
+                <p class="pn-muted">Las 8 más recientes</p>
+              </div>
+              <button type="button" class="pn-btn pn-btn--ghost" onclick="mostrarSeccion('ventas')">Ver todas →</button>
+            </header>
+            <div class="pn-table-wrap">
+              <table class="pn-table pn-table--compact">
+                <thead><tr><th>Venta</th><th>Cuándo</th><th>Canal</th><th class="num">Total</th><th>Estado</th></tr></thead>
+                <tbody id="pnUltimasVentas"></tbody>
+              </table>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- ============================================================== -->
+      <!-- CAJA                                                           -->
+      <!-- ============================================================== -->
+      {% include 'principal/panel/partials/caja.html' %}
+
+      <!-- ============================================================== -->
+      <!-- INVENTARIO                                                     -->
+      <!-- ============================================================== -->
+      <section id="seccion-inventario" class="dashboard-section pn-section" hidden>
+        <div class="pn-kpis">
+          <article class="pn-kpi">
+            <span class="pn-kpi-label">Productos</span>
+            <strong class="pn-kpi-value">{{ total_productos }}</strong>
+            <span class="pn-kpi-foot">{{ total_perecederos_p }} fruver · {{ total_granos_g }} granos · {{ total_empaques_e }} empaques</span>
+          </article>
+          <article class="pn-kpi">
+            <span class="pn-kpi-label">Invertido en bodega</span>
+            <strong class="pn-kpi-value">{{ inversion_total|cop }}</strong>
+            <span class="pn-kpi-foot">Vale {{ valor_venta_potencial|cop }} a precio de venta</span>
+          </article>
+          <article class="pn-kpi {% if total_bajo_stock %}pn-kpi--warn{% endif %}">
+            <span class="pn-kpi-label">Stock bajo</span>
+            <strong class="pn-kpi-value">{{ total_bajo_stock }}</strong>
+            <span class="pn-kpi-foot">En o por debajo del mínimo</span>
+          </article>
+          <article class="pn-kpi {% if total_agotados %}pn-kpi--danger{% endif %}">
+            <span class="pn-kpi-label">Agotados</span>
+            <strong class="pn-kpi-value">{{ total_agotados }}</strong>
+            <span class="pn-kpi-foot">{{ total_ofertas }} producto(s) en oferta</span>
+          </article>
+        </div>
+
+        <article class="pn-card">
+          <header class="pn-card-head">
+            <div>
+              <h2 class="pn-h2">Productos</h2>
+              <p class="pn-muted" title="Precio de venta = costo del bulto ÷ (medida − merma) × factor de utilidad, redondeado a $100 (hoja «Hoja3» del Excel)">
+                El precio se calcula desde el costo del bulto descontando la merma y redondeando a $100.
+              </p>
+            </div>
+            <div class="pn-actions">
+              <button type="button" class="pn-btn pn-btn--primary" onclick="abrirModalNuevoProducto()">+ Nuevo producto</button>
+              <button type="button" class="pn-btn" onclick="abrirModalNuevaCategoria()">+ Categoría</button>
+              <a class="pn-btn" href="{% url 'dashboard_exportar_inventario_csv' %}">Descargar Excel (CSV)</a>
+              <a class="pn-btn" href="{% url 'op_habladores' %}?cambio=1" target="_blank" rel="noopener" title="Etiquetas de precio de los productos cuyo precio cambió">Imprimir habladores</a>
+            </div>
+          </header>
+
+          <div class="pn-finder" id="pnFinder">
+            <label class="pn-search pn-search--wide">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input type="search" id="pnBuscarInventario" placeholder="Buscar producto por nombre o código, p. ej. «ba»"
+                aria-label="Buscar producto en el inventario" autocomplete="off" spellcheck="false"
+                role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="pnSugerencias">
+              <kbd class="pn-kbd" aria-hidden="true">/</kbd>
+            </label>
+            <div class="pn-suggest" id="pnSugerencias" role="listbox" aria-label="Productos encontrados" hidden></div>
+          </div>
+          <p class="pn-filter-note" id="pnNotaBusqueda" hidden></p>
+
+          <div class="pn-chips" role="group" aria-label="Filtrar productos" id="pnFiltrosInventario">
+            <button type="button" class="pn-chip active" data-filtro="todos">Todos <span>{{ total_productos }}</span></button>
+            <button type="button" class="pn-chip" data-filtro="P" title="Perecederos y hortalizas">Fruver <span>{{ total_perecederos_p }}</span></button>
+            <button type="button" class="pn-chip" data-filtro="G">Granos <span>{{ total_granos_g }}</span></button>
+            <button type="button" class="pn-chip" data-filtro="E" title="Insumos internos, ocultos en la tienda">Empaques <span>{{ total_empaques_e }}</span></button>
+            <button type="button" class="pn-chip" data-filtro="cambio">Precio cambió <span>{{ total_cambio_precio }}</span></button>
+            <button type="button" class="pn-chip" data-filtro="oferta">En oferta <span>{{ total_ofertas }}</span></button>
+            <button type="button" class="pn-chip pn-chip--warn" data-filtro="bajo">Stock bajo <span>{{ total_bajo_stock }}</span></button>
+            <button type="button" class="pn-chip pn-chip--danger" data-filtro="agotado">Agotados <span>{{ total_agotados }}</span></button>
+          </div>
+
+          <div class="pn-table-wrap">
+            <table class="pn-table" id="pnTablaInventario">
+              <thead>
+                <tr>
+                  <th><button type="button" class="pn-sort" data-orden="nombre">Producto</button></th>
+                  <th><button type="button" class="pn-sort" data-orden="stock">Stock</button></th>
+                  <th class="num"><button type="button" class="pn-sort" data-orden="costo">Costo unit.</button></th>
+                  <th class="num"><button type="button" class="pn-sort" data-orden="precio">Precio venta</button></th>
+                  <th class="num"><button type="button" class="pn-sort" data-orden="margen">Margen</button></th>
+                  <th>Cambio de precio</th>
+                  <th class="acciones">Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% comment %}Las filas las dibuja dashboard.js desde data-inventario: solo la página visible (25),
+                así el panel no envía ni procesa todos los productos en HTML.{% endcomment %}
+                <tr><td colspan="7" class="pn-empty">Cargando inventario…</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="pn-pager" data-pager-de="pnTablaInventario"></div>
+        </article>
+
+        <article class="pn-card">
+          <header class="pn-card-head">
+            <div>
+              <h2 class="pn-h2">Categorías ({{ categorias|length }})</h2>
+              <p class="pn-muted">Agrupan los productos en la tienda. Solo se pueden borrar las que están vacías.</p>
+            </div>
+          </header>
+          <ul class="pn-cat-list">
+            {% for cat in categorias %}
+            <li class="pn-cat">
+              <span>{{ cat.nombre }}</span>
+              <span class="pn-cat-count">{{ cat.num_productos }}</span>
+              {% if cat.num_productos == 0 and es_admin %}
+              <form action="{% url 'dashboard_eliminar_categoria' cat.id_categoria %}" method="post" onsubmit="return confirm('¿Eliminar la categoría {{ cat.nombre|escapejs }}?');">
+                {% csrf_token %}
+                <button type="submit" class="pn-cat-del" title="Eliminar categoría vacía" aria-label="Eliminar categoría {{ cat.nombre }}">✕</button>
+              </form>
+              {% endif %}
+            </li>
+            {% empty %}
+            <li class="pn-muted">No hay categorías registradas.</li>
+            {% endfor %}
+          </ul>
+        </article>
+      </section>
+
+      <!-- ============================================================== -->
+      <!-- BODEGA                                                         -->
+      <!-- ============================================================== -->
+      {% include 'principal/panel/partials/bodega.html' %}
+
+      <!-- ============================================================== -->
+      <!-- VENTAS                                                         -->
+      <!-- ============================================================== -->
+      <section id="seccion-ventas" class="dashboard-section pn-section" hidden>
+        <div class="pn-kpis">
+          <article class="pn-kpi">
+            <span class="pn-kpi-label">Ingresos <span class="pn-kpi-period" data-texto-periodo></span></span>
+            <strong class="pn-kpi-value" data-kpi="ingresos">—</strong>
+            <span class="pn-kpi-foot"><span class="pn-delta" data-delta="ingresos"></span></span>
+          </article>
+          <article class="pn-kpi">
+            <span class="pn-kpi-label">Número de ventas</span>
+            <strong class="pn-kpi-value" data-kpi="ventas">—</strong>
+            <span class="pn-kpi-foot"><span class="pn-delta" data-delta="ventas"></span></span>
+          </article>
+          <article class="pn-kpi">
+            <span class="pn-kpi-label">Ticket promedio</span>
+            <strong class="pn-kpi-value" data-kpi="ticket">—</strong>
+            <span class="pn-kpi-foot"><span class="pn-delta" data-delta="ticket"></span></span>
+          </article>
+          <article class="pn-kpi">
+            <span class="pn-kpi-label">Ganancia neta</span>
+            <strong class="pn-kpi-value" data-kpi="ganancia">—</strong>
+            <span class="pn-kpi-foot">Margen <span data-kpi="margen">—</span></span>
+          </article>
+        </div>
+
+        <div class="pn-grid pn-grid--ventas">
+          <article class="pn-card">
+            <header class="pn-card-head">
+              <div>
+                <h2 class="pn-h2">Cómo pagan los clientes</h2>
+                <p class="pn-muted">Ingresos por medio de pago en el período</p>
+              </div>
+            </header>
+            <div class="pn-chart"><canvas id="pnChartMedios" aria-label="Ingresos por medio de pago" role="img"></canvas></div>
+            <p class="pn-empty" id="pnMediosVacio" hidden>Sin ventas en este período.</p>
+          </article>
+
+          <article class="pn-card">
+            <header class="pn-card-head">
+              <div>
+                <h2 class="pn-h2">Historial de ventas</h2>
+                <p class="pn-muted">Del período elegido arriba. Las ganancias marcadas «estimada» vienen de ventas sin detalle de productos.</p>
+              </div>
+              <div class="pn-actions">
+                <button type="button" class="pn-btn pn-btn--primary" onclick="abrirModalNuevaVenta()">+ Nueva venta</button>
+                <a class="pn-btn" href="{% url 'dashboard_exportar_ventas_csv' %}">Descargar Excel (CSV)</a>
+                <a class="pn-btn" href="{% url 'op_cierre' %}">Cierre del día</a>
+              </div>
+            </header>
+            <div class="pn-chips" role="group" aria-label="Filtrar por estado" id="pnFiltrosVentas">
+              <button type="button" class="pn-chip active" data-filtro="todos">Todas</button>
+              <button type="button" class="pn-chip" data-filtro="Completada">Completadas</button>
+              <button type="button" class="pn-chip" data-filtro="Pendiente">Pendientes</button>
+              <button type="button" class="pn-chip" data-filtro="Anulada">Anuladas</button>
+            </div>
+            <div class="pn-table-wrap">
+              <table class="pn-table" id="pnTablaVentas">
+                <thead>
+                  <tr>
+                    <th>Venta</th><th>Fecha</th><th>Cajero</th><th>Canal y pago</th>
+                    <th class="num">Total</th><th class="num">Ganancia</th><th>Estado</th><th class="acciones">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody id="pnVentasBody"></tbody>
+              </table>
+            </div>
+            <p class="pn-muted" id="pnVentasLimite" data-limite="{{ limite_ventas_panel }}" hidden>Se muestran las {{ limite_ventas_panel }} ventas más recientes. Para ver el historial completo usa «Descargar Excel (CSV)». Los totales de arriba sí incluyen todas las ventas.</p>
+            <div class="pn-pager" data-pager-de="pnTablaVentas"></div>
+          </article>
+
+        </div>
+      </section>
+
+      <!-- ============================================================== -->
+      <!-- PROVEEDORES                                                    -->
+      <!-- ============================================================== -->
+      <section id="seccion-proveedores" class="dashboard-section pn-section" hidden>
+        <div class="pn-kpis">
+          <article class="pn-kpi">
+            <span class="pn-kpi-label">A pagar este mercado</span>
+            <strong class="pn-kpi-value">{{ total_liquidacion_mercado_actual|cop }}</strong>
+            <span class="pn-kpi-foot">{{ total_proveedores }} proveedor(es) registrados</span>
+          </article>
+          <article class="pn-kpi">
+            <span class="pn-kpi-label">Frente al mercado anterior</span>
+            <strong class="pn-kpi-value">{{ diferencia_mercados_total|cop_signo }}</strong>
+            <span class="pn-kpi-foot">El anterior fue {{ total_liquidacion_mercado_anterior|cop }}</span>
+          </article>
+          <article class="pn-kpi">
+            <span class="pn-kpi-label">Recibido de lo pedido</span>
+            <strong class="pn-kpi-value">{{ total_bultos_recibidos|floatformat:"-1" }} / {{ total_bultos_pedidos|floatformat:"-1" }} <small>bultos</small></strong>
+            <span class="pn-meter pn-meter--wide"><span data-stock="{{ total_bultos_recibidos|unlocalize }}" data-total="{{ total_bultos_pedidos|unlocalize }}"></span></span>
+          </article>
+          <article class="pn-kpi">
+            <span class="pn-kpi-label">Productos pedidos</span>
+            <strong class="pn-kpi-value">{{ total_items_requeridos_si }}</strong>
+            <span class="pn-kpi-foot">de {{ pedidos_proveedores|length }} en la planilla</span>
+          </article>
+        </div>
+
+        <div class="pn-tabs" role="tablist" aria-label="Proveedores">
+          <button type="button" role="tab" class="pn-tab active" aria-selected="true" data-tab="pedido">Pedido del día</button>
+          <button type="button" role="tab" class="pn-tab" aria-selected="false" data-tab="pagos">Pagos a proveedores</button>
+          <button type="button" role="tab" class="pn-tab" aria-selected="false" data-tab="directorio">Directorio</button>
+        </div>
+
+        <!-- Pedido del día -->
+        <article class="pn-card pn-tabpanel" data-tabpanel="pedido" role="tabpanel">
+          <header class="pn-card-head">
+            <div>
+              <h2 class="pn-h2">Pedido del día por sede</h2>
+              <p class="pn-muted">Al confirmar lo recibido, el sistema suma al inventario lo útil de cada bulto (descontando la merma).</p>
+            </div>
+            <div class="pn-actions">
+              <label class="pn-switch" title="Equivale a la macro «FILTRAR» del Excel: oculta los productos sin pedido">
+                <input type="checkbox" id="pnSoloPedidos"> Mostrar solo lo pedido
+              </label>
+              <button type="button" class="pn-btn pn-btn--primary" onclick="abrirModalPedidoProveedor()">+ Registrar pedido</button>
+              <a class="pn-btn" href="{% url 'dashboard_orden_pedido' %}" target="_blank" rel="noopener">Orden de pedido (imprimir / WhatsApp) ↗</a>
+              {% if es_admin %}
+              <form action="{% url 'dashboard_macro_limpiar_pedidos' %}" method="post" class="pn-inline-form"
+                    onsubmit="return confirm('¿Iniciar un nuevo día de mercado?\n\nLo pagado hoy pasará a «Mercado anterior» y las cantidades pedidas volverán a 0. Los precios no cambian.');">
+                {% csrf_token %}
+                <button type="submit" class="pn-btn pn-btn--warn" title="Antes: «Limpiar planilla (Macro)»">Iniciar nuevo día de mercado</button>
+              </form>
+              {% endif %}
+            </div>
+          </header>
+          <div class="pn-table-wrap">
+            <table class="pn-table" id="pnTablaPedidos">
+              <thead>
+                <tr><th>Producto</th><th>Proveedor</th><th>Pedido por sede</th><th>Recibido</th><th class="num">Costo bulto</th><th class="num">Total</th><th class="acciones">Acciones</th></tr>
+              </thead>
+              <tbody>
+                {% for ped in pedidos_proveedores %}
+                <tr class="pn-row" data-requerido="{{ ped.requerido }}"
+                    data-busqueda="{{ ped.producto.codigo_mostrar|lower }} {{ ped.producto.nombre|lower }} {{ ped.proveedor.razon_social|lower }}">
+                  <td>
+                    <strong>{{ ped.producto.nombre }}</strong>
+                    <small class="pn-muted pn-block">#{{ ped.producto.codigo_mostrar }} · bulto de {{ ped.producto.medida_bulto|floatformat:"-1" }} {{ ped.producto.unidad_medida }}</small>
+                  </td>
+                  <td>{{ ped.proveedor.razon_social }}</td>
+                  <td>
+                    {% if ped.cantidad_pedida > 0 %}
+                    <div class="pn-pills">
+                      {% if ped.cant_tibasosa > 0 %}<span class="pn-pill" title="Tibasosa">Tibasosa {{ ped.cant_tibasosa|floatformat:"-1" }}</span>{% endif %}
+                      {% if ped.cant_nobsa > 0 %}<span class="pn-pill" title="Nobsa">Nobsa {{ ped.cant_nobsa|floatformat:"-1" }}</span>{% endif %}
+                      {% if ped.cant_fira > 0 %}<span class="pn-pill" title="Firavitoba">Firavitoba {{ ped.cant_fira|floatformat:"-1" }}</span>{% endif %}
+                      {% if ped.cant_aquitania > 0 %}<span class="pn-pill" title="Aquitania">Aquitania {{ ped.cant_aquitania|floatformat:"-1" }}</span>{% endif %}
+                      {% if ped.cant_la14 > 0 %}<span class="pn-pill" title="La 14">La 14 {{ ped.cant_la14|floatformat:"-1" }}</span>{% endif %}
+                      {% if ped.cant_la18 > 0 %}<span class="pn-pill" title="La 18">La 18 {{ ped.cant_la18|floatformat:"-1" }}</span>{% endif %}
+                      {% if ped.cant_santa_rosa > 0 %}<span class="pn-pill" title="Santa Rosa">Santa Rosa {{ ped.cant_santa_rosa|floatformat:"-1" }}</span>{% endif %}
+                    </div>
+                    {% else %}
+                    <span class="pn-muted">Sin pedido</span>
+                    {% endif %}
+                  </td>
+                  <td>
+                    {% if ped.cantidad_pedida > 0 %}
+                      <span class="{% if ped.recibido_confirmado %}pn-text-ok{% endif %}">{{ ped.cantidad_recibida|floatformat:"-1" }} de {{ ped.cantidad_pedida|floatformat:"-1" }} bultos</span>
+                      {% if ped.faltante_bultos > 0 %}<small class="pn-text-danger pn-block">Faltan {{ ped.faltante_bultos|floatformat:"-1" }}</small>{% endif %}
+                    {% else %}<span class="pn-muted">—</span>{% endif %}
+                  </td>
+                  <td class="num">{{ ped.costo_bulto|cop }}</td>
+                  <td class="num"><strong>{{ ped.total_liquidacion|cop }}</strong></td>
+                  <td class="acciones">
+                    {% if not ped.recibido_confirmado and ped.cantidad_pedida > 0 %}
+                    <form action="{% url 'dashboard_confirmar_recepcion_pedido' ped.id_pedido %}" method="post" class="pn-receive">
+                      {% csrf_token %}
+                      <label class="pn-sr" for="recb-{{ ped.id_pedido }}">Bultos recibidos</label>
+                      <input id="recb-{{ ped.id_pedido }}" type="number" name="cantidad_recibida" value="{{ ped.cantidad_pedida|unlocalize }}" step="0.5" min="0" title="Bultos que llegaron">
+                      {% if ped.producto.vida_util_dias %}
+                      <label class="pn-sr" for="vence-{{ ped.id_pedido }}">Vence</label>
+                      <input id="vence-{{ ped.id_pedido }}" type="date" name="fecha_vencimiento" value="{{ ped.producto.fecha_vencimiento_sugerida|date:'Y-m-d' }}" title="Fecha en que vence este lote ({{ ped.producto.vida_util_dias }} días en buen estado)">
+                      {% endif %}
+                      <button type="submit" class="pn-icon-btn pn-icon-btn--ok" title="Sumará {{ ped.unidades_utiles_recibidas|floatformat:'-1' }} {{ ped.producto.unidad_medida }} útiles al inventario">Recibir</button>
+                    </form>
+                    {% elif ped.recibido_confirmado %}
+                    <span class="pn-badge pn-badge--ok">Recibido</span>
+                    {% endif %}
+                    <button type="button" class="pn-icon-btn"
+                      data-id="{{ ped.id_pedido }}"
+                      data-producto="{{ ped.producto.id_producto }}"
+                      data-proveedor="{{ ped.proveedor.id_proveedor }}"
+                      data-tib="{{ ped.cant_tibasosa|unlocalize }}"
+                      data-nob="{{ ped.cant_nobsa|unlocalize }}"
+                      data-fir="{{ ped.cant_fira|unlocalize }}"
+                      data-aqu="{{ ped.cant_aquitania|unlocalize }}"
+                      data-la14="{{ ped.cant_la14|unlocalize }}"
+                      data-la18="{{ ped.cant_la18|unlocalize }}"
+                      data-santarosa="{{ ped.cant_santa_rosa|unlocalize }}"
+                      data-recb="{{ ped.cantidad_recibida|unlocalize }}"
+                      data-costo-bulto="{{ ped.costo_bulto|unlocalize }}"
+                      data-pago-ant="{{ ped.pago_mercado_anterior|unlocalize }}"
+                      data-monto-abonado="{{ ped.monto_abonado|unlocalize }}"
+                      data-estado-pago="{{ ped.estado_pago }}"
+                      onclick="abrirModalEditarPedidoProveedor(this)">Editar</button>
+                  </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="7" class="pn-empty">La planilla está vacía. Usa «+ Registrar pedido».</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <!-- Pagos -->
+        <article class="pn-card pn-tabpanel" data-tabpanel="pagos" role="tabpanel" hidden>
+          <header class="pn-card-head">
+            <div>
+              <h2 class="pn-h2">Pagos a proveedores</h2>
+              <p class="pn-muted">Cuánto se le debe a cada proveedor en este mercado y en el anterior.</p>
+            </div>
+          </header>
+          <div class="pn-table-wrap">
+            <table class="pn-table">
+              <thead><tr><th>Proveedor</th><th class="num">Mercado anterior</th><th class="num">Este mercado</th><th class="num">Total</th><th class="num">Saldo pendiente</th><th class="acciones">Enviar orden</th></tr></thead>
+              <tbody>
+                {% for res in resumen_pagos_proveedores %}
+                <tr>
+                  <td><strong>{{ res.razon_social }}</strong><small class="pn-muted pn-block">{{ res.items_count }} producto(s) · {{ res.bultos_pedidos|floatformat:"-1" }} bultos</small></td>
+                  <td class="num pn-muted">{{ res.mercado_anterior|cop }}</td>
+                  <td class="num"><strong>{{ res.mercado_actual|cop }}</strong></td>
+                  <td class="num">{{ res.total_mercados|cop }}</td>
+                  <td class="num">{% if res.saldo_pendiente > 0 %}<span class="pn-text-danger">{{ res.saldo_pendiente|cop }}</span>{% else %}<span class="pn-text-ok">Al día</span>{% endif %}</td>
+                  <td class="acciones">
+                    <a class="pn-icon-btn" href="{% url 'dashboard_orden_pedido' %}?proveedor={{ res.id_proveedor }}" target="_blank" rel="noopener">Imprimir</a>
+                    {% if res.whatsapp_orden_url %}<a class="pn-icon-btn pn-icon-btn--ok" href="{{ res.whatsapp_orden_url }}" target="_blank" rel="noopener noreferrer">WhatsApp</a>{% endif %}
+                  </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="6" class="pn-empty">No hay pagos en este mercado.</td></tr>
+                {% endfor %}
+              </tbody>
+              {% if resumen_pagos_proveedores %}
+              <tfoot>
+                <tr><th>Total</th><td class="num">{{ total_liquidacion_mercado_anterior|cop }}</td><td class="num"><strong>{{ total_liquidacion_mercado_actual|cop }}</strong></td><td class="num">{{ total_liquidacion_acumulada|cop }}</td><td></td><td></td></tr>
+              </tfoot>
+              {% endif %}
+            </table>
+          </div>
+        </article>
+
+        <!-- Directorio -->
+        <article class="pn-card pn-tabpanel" data-tabpanel="directorio" role="tabpanel" hidden>
+          <header class="pn-card-head">
+            <div>
+              <h2 class="pn-h2">Directorio de proveedores ({{ total_proveedores }})</h2>
+              <p class="pn-muted">Fincas y distribuidores con los que se trabaja.</p>
+            </div>
+            <div class="pn-actions">
+              <button type="button" class="pn-btn pn-btn--primary" onclick="abrirModalNuevoProveedor()">+ Nuevo proveedor</button>
+            </div>
+          </header>
+          <div class="pn-table-wrap">
+            <table class="pn-table" id="pnTablaProveedores">
+              <thead><tr><th>Proveedor</th><th>NIT</th><th>Contacto</th><th>Teléfono</th><th>Estado</th><th class="acciones">Acciones</th></tr></thead>
+              <tbody>
+                {% for prov in proveedores %}
+                <tr class="pn-row" data-busqueda="{{ prov.razon_social|lower }} {{ prov.nit_rut|lower }} {{ prov.contacto_nombre|default:''|lower }} {{ prov.email|default:''|lower }}">
+                  <td><strong>{{ prov.razon_social }}</strong>{% if prov.email %}<small class="pn-muted pn-block">{{ prov.email }}</small>{% endif %}</td>
+                  <td><code>{{ prov.nit_rut }}</code></td>
+                  <td>{{ prov.contacto_nombre|default:"—" }}</td>
+                  <td>
+                    {% if prov.telefono_whatsapp %}
+                    <a href="https://wa.me/{{ prov.telefono_whatsapp }}" target="_blank" rel="noopener noreferrer">{{ prov.telefono }} ↗</a>
+                    {% else %}<span class="pn-muted">Sin teléfono</span>{% endif %}
+                  </td>
+                  <td><span class="pn-badge {% if prov.estado == 'Activo' %}pn-badge--ok{% else %}pn-badge--neutral{% endif %}">{{ prov.estado }}</span></td>
+                  <td class="acciones">
+                    <button type="button" class="pn-icon-btn"
+                      data-id="{{ prov.id_proveedor }}"
+                      data-razon="{{ prov.razon_social }}"
+                      data-nit="{{ prov.nit_rut }}"
+                      data-contacto="{{ prov.contacto_nombre|default:'' }}"
+                      data-telefono="{{ prov.telefono|default:'' }}"
+                      data-email="{{ prov.email|default:'' }}"
+                      data-calificacion="{{ prov.calificacion_estrellas|unlocalize }}"
+                      data-estado="{{ prov.estado }}"
+                      onclick="abrirModalEditarProveedor(this)">Editar</button>
+                    {% if es_admin %}
+                    <button type="button" class="pn-icon-btn pn-icon-btn--danger"
+                      data-id="{{ prov.id_proveedor }}" data-razon="{{ prov.razon_social }}"
+                      onclick="abrirModalEliminarProveedor(this)">Eliminar</button>
+                    {% endif %}
+                  </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="6" class="pn-empty">Aún no hay proveedores. Usa «+ Nuevo proveedor».</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+      <!-- ============================================================== -->
+      <!-- USUARIOS (solo administradores)                                -->
+      <!-- ============================================================== -->
+      {% if es_admin %}
+      <section id="seccion-usuarios" class="dashboard-section pn-section" hidden>
+        {% if enlace_recuperacion %}
+        <article class="pn-card rs-tarjeta-ancha" id="rsEnlaceCard">
+          <header class="pn-card-head">
+            <div>
+              <h2 class="pn-h2">Enlace de recuperación para {{ enlace_recuperacion.usuario }}</h2>
+              <p class="pn-muted">Entrégueselo en persona, por WhatsApp o por teléfono: con él escribe su nueva contraseña y usted nunca la conoce.</p>
+            </div>
+          </header>
+          <div class="rs-enlace">
+            <input type="text" id="rsEnlace" class="form-input" value="{{ enlace_recuperacion.enlace }}" readonly aria-label="Enlace de recuperación">
+            <button type="button" class="pn-btn pn-btn--primary" id="rsCopiar">Copiar enlace</button>
+          </div>
+          <div class="rs-aviso rs-aviso--info">
+            <span aria-hidden="true">⏱</span>
+            <span>Vence en <strong>{{ enlace_recuperacion.minutos_vigencia }} minutos</strong> y sirve <strong>una sola vez</strong>.
+              Solo abre donde se pueda abrir la tienda (este equipo o la red del local, mientras no haya hosting).
+              Este enlace no se vuelve a mostrar.</span>
+          </div>
+        </article>
+        {% endif %}
+        <div class="pn-kpis">
+          <article class="pn-kpi"><span class="pn-kpi-label">Administradores</span><strong class="pn-kpi-value">{{ total_admins }}</strong><span class="pn-kpi-foot">Control total del sistema</span></article>
+          <article class="pn-kpi"><span class="pn-kpi-label">Bodegueros</span><strong class="pn-kpi-value">{{ total_bodegueros }}</strong><span class="pn-kpi-foot">Inventario y pedidos</span></article>
+          <article class="pn-kpi"><span class="pn-kpi-label">Cajeros</span><strong class="pn-kpi-value">{{ total_cajeros }}</strong><span class="pn-kpi-foot">Punto de venta</span></article>
+          <article class="pn-kpi"><span class="pn-kpi-label">Cuentas activas</span><strong class="pn-kpi-value">{{ total_activos }}</strong><span class="pn-kpi-foot">Con acceso al panel</span></article>
+        </div>
+
+        <article class="pn-card">
+          <header class="pn-card-head">
+            <div>
+              <h2 class="pn-h2">Personal con acceso</h2>
+              <p class="pn-muted">Las cuentas de clientes de la tienda no aparecen aquí.</p>
+            </div>
+            <div class="pn-actions">
+              <button type="button" class="pn-btn pn-btn--primary" onclick="abrirModalNuevoUsuario()">+ Nuevo usuario</button>
+            </div>
+          </header>
+          <div class="pn-chips" role="group" aria-label="Filtrar por rol" id="pnFiltrosUsuarios">
+            <button type="button" class="pn-chip active" data-filtro="todos">Todos <span>{{ total_activos }}</span></button>
+            <button type="button" class="pn-chip" data-filtro="admin">Administradores <span>{{ total_admins }}</span></button>
+            <button type="button" class="pn-chip" data-filtro="bodeguero">Bodegueros <span>{{ total_bodegueros }}</span></button>
+            <button type="button" class="pn-chip" data-filtro="cajero">Cajeros <span>{{ total_cajeros }}</span></button>
+          </div>
+          <div class="pn-table-wrap">
+            <table class="pn-table" id="pnTablaUsuarios">
+              <thead><tr><th>Usuario</th><th>Correo</th><th>Teléfono</th><th>Rol</th><th>Desde</th><th class="acciones">Acciones</th></tr></thead>
+              <tbody>
+                {% for perfil in perfiles_usuarios %}
+                <tr class="pn-row" data-rol="{% if perfil.usuario.is_superuser or perfil.rol == 'admin' %}admin{% else %}{{ perfil.rol }}{% endif %}"
+                    data-busqueda="{{ perfil.usuario.username|lower }} {{ perfil.usuario.email|lower }} {{ perfil.usuario.first_name|lower }} {{ perfil.usuario.last_name|lower }} {{ perfil.nombre_rol|lower }}">
+                  <td>
+                    <div class="pn-prod">
+                      <span class="pn-prod-initial" aria-hidden="true">{{ perfil.usuario.username|slice:":2"|upper }}</span>
+                      <div><strong>{{ perfil.usuario.username }}</strong><small>{{ perfil.usuario.get_full_name|default:"—" }}</small></div>
+                    </div>
+                  </td>
+                  <td>{{ perfil.usuario.email|default:"—" }}</td>
+                  <td>{{ perfil.telefono|default:"—" }}</td>
+                  <td>
+                    <span class="pn-badge {% if perfil.usuario.is_superuser or perfil.rol == 'admin' %}pn-badge--role-admin{% elif perfil.rol == 'bodeguero' %}pn-badge--role-bodega{% else %}pn-badge--role-caja{% endif %}">{{ perfil.nombre_rol }}</span>
+                  </td>
+                  <td class="pn-muted">{{ perfil.fecha_creacion|date:"d/m/Y" }}</td>
+                  <td class="acciones">
+                    {% if perfil.usuario.is_active %}
+                    <form method="post" action="{% url 'dashboard_enlace_recuperacion' perfil.usuario.id %}" class="pn-form-inline">
+                      {% csrf_token %}
+                      <button type="submit" class="pn-icon-btn" title="Genera un enlace de un solo uso para que la persona cambie su contraseña (sirve sin internet)">Enlace de clave</button>
+                    </form>
+                    {% endif %}
+                    <button type="button" class="pn-icon-btn"
+                      data-id="{{ perfil.usuario.id }}"
+                      data-username="{{ perfil.usuario.username }}"
+                      data-firstname="{{ perfil.usuario.first_name|default:'' }}"
+                      data-lastname="{{ perfil.usuario.last_name|default:'' }}"
+                      data-email="{{ perfil.usuario.email|default:'' }}"
+                      data-telefono="{{ perfil.telefono|default:'' }}"
+                      data-rol="{{ perfil.rol }}"
+                      data-estado="{{ perfil.estado }}"
+                      onclick="abrirModalEditarUsuario(this)">Editar</button>
+                    {% if perfil.usuario.id != request.user.id %}
+                    <button type="button" class="pn-icon-btn pn-icon-btn--danger"
+                      data-id="{{ perfil.usuario.id }}" data-username="{{ perfil.usuario.username }}" data-rol="{{ perfil.nombre_rol }}"
+                      onclick="abrirModalEliminarUsuario(this)">Eliminar</button>
+                    {% endif %}
+                  </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="6" class="pn-empty">No hay personal activo.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+      <!-- ============================================================== -->
+      <!-- COPIAS DE SEGURIDAD (solo administradores)                     -->
+      <!-- ============================================================== -->
+      <section id="seccion-respaldos" class="dashboard-section pn-section" hidden>
+        {% include 'principal/panel/partials/respaldos.html' %}
+      </section>
+      {% endif %}
+
+    </main>
+  </div>
+
+  {% include 'principal/panel/partials/modales.html' %}
+
+  {{ datos_panel|json_script:"data-panel" }}
+  {{ productos_resumen|json_script:"data-inventario" }}
+  {{ ventas_json|json_script:"data-ventas-json" }}
+  {{ caja_config|json_script:"data-caja" }}
+
+  <script src="{% static 'js/panel/modales.js' %}?v=1.1"></script>
+  <script src="{% static 'js/panel/dashboard.js' %}?v=2.0"></script>
+  <script src="{% static 'js/panel/bodega.js' %}?v=1.0"></script>
+  <script src="{% static 'js/panel/caja_codigos.js' %}?v=1.0"></script>
+  <script src="{% static 'js/panel/caja.js' %}?v=1.0"></script>
+</body>
+</html>

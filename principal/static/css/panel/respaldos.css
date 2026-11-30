@@ -1,0 +1,72 @@
+/* ==============================================================================
+   SECCIÓN "COPIAS DE SEGURIDAD" Y ENLACE DE RECUPERACIÓN DEL PANEL
+   (principal/static/css/panel/respaldos.css)
+   Se carga junto a dashboard.css (variables --pn-*) y modales.css (.form-group, .form-input).
+   ============================================================================== */
+
+.rs-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.rs-grid .pn-card { margin-bottom: 0; }
+.rs-tarjeta-ancha { margin-bottom: 16px; }
+
+.rs-texto { color: var(--pn-text-2); font-size: 13.5px; line-height: 1.55; margin: 6px 0 14px; }
+.rs-formulario { display: flex; flex-direction: column; gap: 12px; }
+.rs-formulario .form-group { margin-bottom: 0; }
+.rs-acciones { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.rs-aviso {
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--pn-radius-sm, 10px);
+  font-size: 13px;
+  line-height: 1.5;
+  margin-bottom: 16px;
+}
+.rs-aviso strong { font-weight: 750; }
+.rs-aviso--info { background: var(--pn-info-soft); color: #164a87; border: 1px solid #c6d9f2; }
+.rs-aviso--peligro { background: var(--pn-danger-soft); color: #8c231d; border: 1px solid #f4c4c0; }
+.rs-aviso--ok { background: var(--pn-brand-soft); color: #11592c; border: 1px solid #bfe5cc; }
+
+.rs-datos { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; font-size: 13.5px; margin: 0 0 14px; }
+.rs-datos dt { color: var(--pn-text-3); }
+.rs-datos dd { margin: 0; font-weight: 650; color: var(--pn-text); word-break: break-all; }
+
+.rs-conteos { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 16px; }
+.rs-conteo { padding: 10px 12px; border: 1px solid var(--pn-border); border-radius: 10px; background: var(--pn-surface-2); }
+.rs-conteo strong { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
+.rs-conteo span { font-size: 12px; color: var(--pn-text-3); }
+
+.rs-comando {
+  display: block;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #18211c;
+  color: #e6f3eb;
+  font-family: Consolas, 'Courier New', monospace;
+  font-size: 12.5px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.pn-btn--peligro { background: var(--pn-danger); border-color: var(--pn-danger); color: #fff; }
+.pn-btn--peligro:hover { background: #a02c26; }
+.pn-btn[disabled] { opacity: 0.5; cursor: not-allowed; }
+
+/* Enlace de recuperación */
+.rs-enlace {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+  margin: 8px 0 14px;
+}
+.rs-enlace input { flex: 1; min-width: 0; font-family: Consolas, 'Courier New', monospace; font-size: 12.5px; }
+
+@media (max-width: 760px) {
+  .rs-grid { grid-template-columns: 1fr; }
+  .rs-enlace { flex-direction: column; }
+}

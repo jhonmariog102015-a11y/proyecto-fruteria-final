@@ -1,0 +1,118 @@
+{% load static formato %}<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cierre del {{ fecha|date:"d/m/Y" }} | Al Paso Frutería</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/panel/impresion.css' %}?v=1.0">
+</head>
+<body class="hoja-pagina">
+  <div class="hoja-acciones">
+    <a class="hoja-btn" href="{% url 'dashboard' %}#caja">← Volver a la caja</a>
+    <div class="hoja-acciones-grupo">
+      <a class="hoja-btn hoja-btn--chico" href="?fecha={{ ayer|date:'Y-m-d' }}">‹ Día anterior</a>
+      {% if manana %}<a class="hoja-btn hoja-btn--chico" href="?fecha={{ manana|date:'Y-m-d' }}">Día siguiente ›</a>{% endif %}
+      <form method="get" class="hoja-fecha">
+        <label class="hoja-sr" for="cierreFecha">Otra fecha</label>
+        <input type="date" id="cierreFecha" name="fecha" value="{{ fecha|date:'Y-m-d' }}" max="{% now 'Y-m-d' %}">
+        <button type="submit" class="hoja-btn hoja-btn--chico">Ver</button>
+      </form>
+      <a class="hoja-btn" href="{% url 'op_cierre_excel' %}?fecha={{ fecha|date:'Y-m-d' }}">Descargar Excel</a>
+      <button type="button" class="hoja-btn hoja-btn--primario" data-imprimir
+              title="Abre el cuadro de impresión: en «Destino» elija «Guardar como PDF» para guardarlo en el equipo">Guardar PDF / Imprimir</button>
+    </div>
+  </div>
+
+  <main class="hoja">
+    <header class="hoja-cabeza">
+      <div>
+        <p class="hoja-eyebrow">Al Paso Frutería · Cierre del día</p>
+        <h1>{{ fecha|date:"l j \d\e F \d\e Y"|capfirst }}</h1>
+      </div>
+      <img src="{% static 'assets/logo_Transparente.png' %}" alt="" class="hoja-logo">
+    </header>
+
+    <section class="hoja-cifras" aria-label="Totales del día">
+      <div><span>Vendido (neto)</span><strong>{{ total|cop }}</strong>{% if descuentos %}<small>Bruto {{ bruto|cop }} · Descuentos {{ descuentos|cop }}</small>{% endif %}</div>
+      <div><span>Ventas</span><strong>{{ num_ventas }}</strong><small>Ticket promedio {{ ticket|cop }}</small></div>
+      <div><span>Efectivo esperado</span><strong>{{ efectivo_esperado|cop }}</strong><small>Lo que debe haber en la caja</small></div>
+      <div><span>Ganancia</span><strong>{{ ganancia|cop }}</strong><small>Costo {{ costo|cop }}</small></div>
+    </section>
+
+    <div class="hoja-columnas">
+      <section>
+        <h2>Por medio de pago</h2>
+        <table class="hoja-tabla">
+          <thead><tr><th>Medio</th><th class="num">Ventas</th><th class="num">Total</th></tr></thead>
+          <tbody>
+            {% for medio, n, t in por_medio %}<tr><td>{{ medio }}</td><td class="num">{{ n }}</td><td class="num">{{ t|cop }}</td></tr>
+            {% empty %}<tr><td colspan="3" class="hoja-vacio">Sin ventas completadas.</td></tr>{% endfor %}
+          </tbody>
+          {% if por_medio %}<tfoot><tr><th>Total</th><th class="num">{{ num_ventas }}</th><th class="num">{{ total|cop }}</th></tr></tfoot>{% endif %}
+        </table>
+      </section>
+      <section>
+        <h2>Por cajero</h2>
+        <table class="hoja-tabla">
+          <thead><tr><th>Cajero</th><th class="num">Ventas</th><th class="num">Total</th></tr></thead>
+          <tbody>
+            {% for cajero, n, t in por_cajero %}<tr><td>{{ cajero|capfirst }}</td><td class="num">{{ n }}</td><td class="num">{{ t|cop }}</td></tr>
+            {% empty %}<tr><td colspan="3" class="hoja-vacio">—</td></tr>{% endfor %}
+          </tbody>
+        </table>
+      </section>
+    </div>
+
+    <section>
+      <h2>Productos vendidos{% if productos|length > productos_top|length %} <small>(los {{ productos_top|length }} que más vendieron; el Excel trae todos)</small>{% endif %}</h2>
+      <table class="hoja-tabla">
+        <thead><tr><th>Producto</th><th class="num">Cantidad</th><th class="num">Vendido</th><th class="num">Ganancia</th></tr></thead>
+        <tbody>
+          {% for p in productos_top %}
+          <tr>
+            <td>{{ p.nombre }}</td>
+            <td class="num">{{ p.cantidad|cantidad }} {{ p.unidad }}</td>
+            <td class="num">{{ p.total|cop }}</td>
+            <td class="num">{% if p.ganancia is not None %}{{ p.ganancia|cop }}{% else %}—{% endif %}</td>
+          </tr>
+          {% empty %}<tr><td colspan="4" class="hoja-vacio">No hay ventas con detalle de productos este día.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    <div class="hoja-columnas">
+      <section>
+        <h2>Anuladas ({{ anuladas|length }})</h2>
+        <ul class="hoja-lista">
+          {% for v in anuladas %}<li><span>#VTA-{{ v.id_venta }} · {{ v.fecha_venta|time:"h:i A" }}</span><span>{{ v.total_neto|cop }}</span></li>
+          {% empty %}<li class="hoja-vacio">Ninguna.</li>{% endfor %}
+        </ul>
+      </section>
+      <section>
+        <h2>Pendientes ({{ pendientes|length }})</h2>
+        <ul class="hoja-lista">
+          {% for v in pendientes %}<li><span>#VTA-{{ v.id_venta }} · {{ v.origen_venta }}</span><span>{{ v.total_neto|cop }}</span></li>
+          {% empty %}<li class="hoja-vacio">Ninguna.</li>{% endfor %}
+        </ul>
+      </section>
+    </div>
+
+    <section>
+      <h2>Mermas del día ({{ mermas|length }}){% if valor_mermas %} · {{ valor_mermas|cop }} a costo{% endif %}</h2>
+      <ul class="hoja-lista">
+        {% for m in mermas %}<li><span>{{ m.fecha|time:"h:i A" }} · {{ m.producto.nombre }} · {{ m.cantidad|cantidad|cut:"-" }} {{ m.producto.unidad_medida }}{% if m.motivo %} · {{ m.get_motivo_display }}{% endif %}</span><span>{{ m.valor|cop }}</span></li>
+        {% empty %}<li class="hoja-vacio">No se registraron mermas.</li>{% endfor %}
+      </ul>
+    </section>
+
+    <footer class="hoja-pie">
+      <span>Generado el {{ generado|date:"d/m/Y h:i A" }} por {{ request.user.get_full_name|default:request.user.username }}</span>
+      <span class="hoja-firma">Firma de quien entrega la caja</span>
+    </footer>
+  </main>
+  <script src="{% static 'js/panel/impresion.js' %}?v=1.0"></script>
+</body>
+</html>

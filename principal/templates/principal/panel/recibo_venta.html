@@ -1,0 +1,81 @@
+{% load static formato %}<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Comprobante #VTA-{{ venta.id_venta }} | Al Paso Frutería</title>
+    {% comment %}Ticket para impresora térmica: el ancho del papel (58 u 80 mm) define la hoja de @page.{% endcomment %}
+    <link rel="stylesheet" href="{% static 'css/panel/recibo.css' %}?v=2.0">
+    {% if ancho == 58 %}
+    <link rel="stylesheet" href="{% static 'css/panel/recibo_58.css' %}?v=1.1">
+    {% else %}
+    <link rel="stylesheet" href="{% static 'css/panel/recibo_80.css' %}?v=1.1">
+    {% endif %}
+</head>
+<body class="ticket-pagina ticket-{{ ancho }}"{% if imprimir %} data-imprimir="1"{% endif %}>
+    <div class="receipt-actions">
+        <a href="{% url 'dashboard' %}" class="btn-receipt btn-back">← Volver al panel</a>
+        <a href="?ancho={{ otro_ancho }}" class="btn-receipt btn-back" title="Cambiar el ancho del papel">Papel de {{ otro_ancho }} mm</a>
+        <button type="button" class="btn-receipt btn-print" id="btnImprimirRecibo">
+            <img src="{% static 'assets/icons/ui/imprimir.svg' %}" alt="">
+            Imprimir / Guardar PDF
+        </button>
+    </div>
+    <p class="receipt-ayuda">Ticket de {{ ancho }} mm. En el cuadro de impresión elija la impresora de tickets y márgenes «Ninguno».</p>
+
+    <main class="ticket">
+        <header class="ticket-centro">
+            <img src="{% static 'assets/logo_Transparente.png' %}" alt="" class="ticket-logo">
+            <h1 class="ticket-tienda">AL PASO FRUTERÍA</h1>
+            <p>Mercado Campesino Boyacense · Sogamoso</p>
+        </header>
+
+        <div class="ticket-sep"></div>
+        <div class="ticket-fila"><span>Venta</span><strong>#VTA-{{ venta.id_venta }}</strong></div>
+        <div class="ticket-fila"><span>Fecha</span><span>{{ venta.fecha_venta|date:"d/m/Y" }}</span></div>
+        <div class="ticket-fila"><span>Hora</span><span>{{ venta.fecha_venta|date:"h:i A" }}</span></div>
+        <div class="ticket-fila"><span>Cajero</span><span>{{ venta.id_usuario_cajero.get_full_name|default:venta.id_usuario_cajero.username }}</span></div>
+        <div class="ticket-fila"><span>Cliente</span><span>{{ venta.cliente|default:"Consumidor final" }}</span></div>
+        {% if venta.estado_venta and venta.estado_venta != 'Completada' %}
+        <p class="ticket-centro"><span class="ticket-estado">{{ venta.estado_venta|upper }}</span></p>
+        {% endif %}
+
+        <div class="ticket-sep"></div>
+        {% if lineas %}
+        <ul class="ticket-lineas">
+            {% for d in lineas %}
+            <li>
+                <span class="ticket-producto">{{ d.nombre_producto|default:"Producto" }}</span>
+                <span class="ticket-fila">
+                    <span>{{ d.cantidad|cantidad }} {{ d.producto.unidad_medida|default:"und" }} x {{ d.precio_unitario|cop }}</span>
+                    <strong>{{ d.subtotal|cop }}</strong>
+                </span>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p class="ticket-centro">Venta sin detalle de productos</p>
+        {% endif %}
+
+        <div class="ticket-sep"></div>
+        <div class="ticket-fila"><span>Subtotal</span><span>{{ venta.subtotal|cop }}</span></div>
+        {% if venta.descuento %}
+        <div class="ticket-fila"><span>Descuento</span><span>-{{ venta.descuento|cop }}</span></div>
+        {% endif %}
+        <div class="ticket-fila ticket-total"><span>TOTAL</span><strong>{{ venta.total_neto|cop }}</strong></div>
+        <div class="ticket-fila"><span>Pago</span><span>{{ venta.medio_pago }}</span></div>
+        {% if recibido %}
+        <div class="ticket-fila"><span>Recibido</span><span>{{ recibido|cop }}</span></div>
+        <div class="ticket-fila"><span>Cambio</span><strong>{{ cambio|cop }}</strong></div>
+        {% endif %}
+
+        <div class="ticket-sep"></div>
+        <footer class="ticket-centro ticket-gracias">
+            ¡Gracias por apoyar a las familias campesinas de nuestra región!<br>
+            {{ venta.origen_venta }}
+        </footer>
+    </main>
+
+    <script src="{% static 'js/panel/recibo.js' %}?v=1.1"></script>
+</body>
+</html>
