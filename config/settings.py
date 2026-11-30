@@ -15,6 +15,10 @@ if 'test' in sys.argv:
         'django.contrib.auth.hashers.MD5PasswordHasher',
     ]
 
+# Límite de intentos en el login y en los pedidos públicos (principal/servicios/limites.py).
+# En las pruebas se apaga para que la suite no se bloquee sola; sus propias pruebas lo encienden.
+LIMITES_INTENTOS_ACTIVOS = 'test' not in sys.argv
+
 # --- 1. VARIABLES DE ENTORNO (.env) ---
 # Compatible con django-environ o con os.environ para que cualquier persona pueda ejecutar el proyecto.
 try:

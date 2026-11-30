@@ -1,0 +1,58 @@
+# ==============================================================================
+# principal/servicios/limites.py
+# Límite de intentos por IP (y por usuario en el login) para frenar ataques de fuerza
+# bruta a las contraseñas y el envío masivo de pedidos falsos desde la tienda.
+# Usa la caché de Django (en memoria del proceso: sirve con waitress, que usa un solo
+# proceso). Se desactiva en las pruebas con LIMITES_INTENTOS_ACTIVOS=False.
+# ==============================================================================
+
+from django.conf import settings
+from django.core.cache import cache
+
+# (máximo de intentos, ventana en segundos)
+LOGIN_POR_USUARIO = (5, 15 * 60)       # 5 contraseñas erradas para un mismo usuario desde una IP
+LOGIN_POR_IP = (20, 15 * 60)           # 20 contraseñas erradas desde una misma IP
+PEDIDO_PETICIONES_POR_IP = (120, 10 * 60)  # la canasta sincroniza en cada cambio
+PEDIDO_NUEVOS_POR_IP = (30, 60 * 60)   # pedidos nuevos (no actualizaciones) por hora
+
+
+def activos():
+    return getattr(settings, 'LIMITES_INTENTOS_ACTIVOS', True)
+
+
+def ip_cliente(request):
+    """IP del visitante. Solo se confía en X-Forwarded-For si el sitio está detrás de un proxy."""
+    if getattr(settings, 'SECURE_PROXY_SSL_HEADER', None):
+        reenviada = request.META.get('HTTP_X_FORWARDED_FOR', '')
+        if reenviada:
+            return reenviada.split(',')[0].strip()[:45]
+    return (request.META.get('REMOTE_ADDR') or 'desconocida')[:45]
+
+
+def _clave(nombre, *partes):
+    return 'limite:' + nombre + ':' + ':'.join(str(p).lower()[:150] for p in partes)
+
+
+def excedido(nombre, limite, *partes):
+    """True si ya se alcanzó el máximo de intentos de esa clave en la ventana actual."""
+    if not activos():
+        return False
+    maximo, _ventana = limite
+    return (cache.get(_clave(nombre, *partes)) or 0) >= maximo
+
+
+def registrar(nombre, limite, *partes):
+    """Suma un intento. La ventana empieza con el primer intento."""
+    if not activos():
+        return
+    _maximo, ventana = limite
+    clave = _clave(nombre, *partes)
+    if not cache.add(clave, 1, ventana):
+        try:
+            cache.incr(clave)
+        except ValueError:  # expiró justo entre add e incr
+            cache.add(clave, 1, ventana)
+
+
+def limpiar(nombre, *partes):
+    cache.delete(_clave(nombre, *partes))

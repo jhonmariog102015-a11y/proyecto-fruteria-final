@@ -13,6 +13,7 @@ from django.utils import timezone
 from ..models import Producto, Venta
 from ..permisos import es_personal_operativo, personal_requerido
 from ..servicios.metricas import _calcular_metricas_reales
+from ..servicios import limites
 from ..servicios.numeros import decimal_finito as _decimal_finito
 from .ventas import _guardar_detalles_venta, _sincronizar_stock_venta
 
@@ -83,6 +84,11 @@ def registrar_pedido_whatsapp(request):
     if request.method != 'POST':
         return HttpResponseNotAllowed(['POST'])
 
+    ip = limites.ip_cliente(request)
+    if limites.excedido('pedido_peticiones', limites.PEDIDO_PETICIONES_POR_IP, ip):
+        return JsonResponse({'ok': False, 'error': 'Demasiadas solicitudes. Espere unos minutos e intente de nuevo.'}, status=429)
+    limites.registrar('pedido_peticiones', limites.PEDIDO_PETICIONES_POR_IP, ip)
+
     try:
         payload = json.loads(request.body.decode('utf-8') or '{}')
     except (ValueError, TypeError):
@@ -150,6 +156,10 @@ def registrar_pedido_whatsapp(request):
 
         if not cajero:
             return JsonResponse({'ok': False, 'error': 'No hay cajero disponible.'}, status=503)
+
+        if limites.excedido('pedido_nuevos', limites.PEDIDO_NUEVOS_POR_IP, ip):
+            return JsonResponse({'ok': False, 'error': 'Se alcanzó el máximo de pedidos nuevos por hora. Escríbanos por WhatsApp.'}, status=429)
+        limites.registrar('pedido_nuevos', limites.PEDIDO_NUEVOS_POR_IP, ip)
 
         nueva_venta = Venta.objects.create(
             id_usuario_cajero=cajero,
@@ -230,6 +240,10 @@ def datos_estado_tiempo_real(m=None):
     procesos). El panel la recibe al cargar para que su primera consulta ya sea liviana.
     """
     m = m or _calcular_metricas_reales(usar_cache=True)
+    # Las métricas en caché guardan su propio payload: varias pestañas del panel consultando
+    # cada 10 s no vuelven a serializar ni a calcular el hash de ~400 KB.
+    if '_payload_tiempo_real' in m:
+        return m['_payload_tiempo_real']
     payload = {
         'ok': True,
         'resumen_kpis': {
@@ -255,6 +269,7 @@ def datos_estado_tiempo_real(m=None):
         'ganancias_periodos': m['ganancias_periodos'],
         'productos_resumen': m['productos_resumen'],
         'ventas': m['ventas_json'],
+        'limite_ventas_panel': m['limite_ventas_panel'],
         # Datos del panel (gráficas por día, comparativos, top y pendientes)
         'serie_30_dias': m['serie_30_dias'],
         'periodos_comparados': m['periodos_comparados'],
@@ -268,6 +283,7 @@ def datos_estado_tiempo_real(m=None):
     payload['version'] = hashlib.sha256(
         json.dumps(payload, sort_keys=True, default=str).encode('utf-8')
     ).hexdigest()[:16]
+    m['_payload_tiempo_real'] = payload
     return payload
 
 

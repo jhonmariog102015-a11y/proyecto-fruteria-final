@@ -410,7 +410,7 @@ function abrirModalNuevaVenta() {
     actualizarInputItemsNuevaVenta();
     const sub = document.getElementById('nueva_venta_subtotal');
     const desc = document.getElementById('nueva_venta_descuento');
-    if (sub) sub.value = '0';
+    if (sub) { sub.value = '0'; sub.readOnly = false; }
     if (desc) desc.value = '0';
     modal.classList.add('open');
     recalcularTotalesNuevaVenta();
@@ -458,6 +458,8 @@ function sumarFrutaNuevaVenta() {
         });
       }
       actualizarInputItemsNuevaVenta();
+      // Con productos, el subtotal lo calcula el servidor con los precios vigentes.
+      document.getElementById('nueva_venta_subtotal').readOnly = true;
     }
     recalcularTotalesNuevaVenta();
   }
@@ -492,6 +494,8 @@ function abrirModalEditarVenta(btn) {
   seleccionarOpcionConservando('edit_venta_medio', medio);
   document.getElementById('edit_venta_estado').value = estado;
   document.getElementById('edit_venta_subtotal').value = subtotal.toFixed(2);
+  // Una venta con productos tiene el subtotal fijado por sus líneas: solo se edita el descuento.
+  document.getElementById('edit_venta_subtotal').readOnly = (parseInt(btn.getAttribute('data-lineas'), 10) || 0) > 0;
   document.getElementById('edit_venta_descuento').value = descuento.toFixed(2);
   document.getElementById('edit_venta_total').value = total.toFixed(2);
   document.getElementById('edit_lbl_total').textContent = '$' + total.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + ' COP';

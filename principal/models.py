@@ -778,11 +778,53 @@ class Venta(models.Model):
     estado_venta = models.CharField(max_length=30, default="Completada", blank=True, null=True, verbose_name="Estado")
     stock_descontado = models.BooleanField(default=False, verbose_name="¿Stock Descontado?")
 
+    # Resumen de las líneas (DetalleVenta), guardado en la venta para que el panel sume
+    # ingresos, costos y ganancias con una sola consulta en lugar de recorrer cada línea.
+    # Se mantienen solos con las señales de DetalleVenta (ver recalcular_resumen_lineas).
+    costo_lineas = models.DecimalField(
+        max_digits=14, decimal_places=2, default=Decimal("0.00"), editable=False,
+        verbose_name="Costo real de los productos",
+    )
+    subtotal_lineas = models.DecimalField(
+        max_digits=14, decimal_places=2, default=Decimal("0.00"), editable=False,
+        verbose_name="Suma de las líneas",
+    )
+    num_lineas = models.PositiveIntegerField(default=0, editable=False, verbose_name="Nº de productos")
+
     class Meta:
         verbose_name = "Venta"
         verbose_name_plural = "Ventas"
         db_table = "ventas"
         ordering = ['-fecha_venta']
+        indexes = [
+            models.Index(fields=["estado_venta", "fecha_venta"], name="ventas_estado_fecha_idx"),
+        ]
+
+    CAMPOS_RESUMEN_LINEAS = ('costo_lineas', 'subtotal_lineas', 'num_lineas')
+
+    def save(self, *args, **kwargs):
+        # Al editar una venta ya guardada no se tocan los campos de resumen: los mantienen las
+        # señales de DetalleVenta, y una instancia cargada antes de cambiar las líneas los
+        # pisaría con valores viejos.
+        if not self._state.adding and kwargs.get('update_fields') is None and not kwargs.get('force_insert'):
+            kwargs['update_fields'] = [
+                f.name for f in self._meta.concrete_fields
+                if not f.primary_key and f.name not in self.CAMPOS_RESUMEN_LINEAS
+            ]
+        super().save(*args, **kwargs)
+
+    def recalcular_resumen_lineas(self, guardar=True):
+        """Recalcula costo_lineas, subtotal_lineas y num_lineas desde sus DetalleVenta."""
+        detalles = list(self.detalles.all())
+        self.costo_lineas = sum((d.costo_total for d in detalles), Decimal("0.00"))
+        self.subtotal_lineas = sum((Decimal(str(d.subtotal or 0)) for d in detalles), Decimal("0.00"))
+        self.num_lineas = len(detalles)
+        if guardar:
+            Venta.objects.filter(pk=self.pk).update(
+                costo_lineas=self.costo_lineas,
+                subtotal_lineas=self.subtotal_lineas,
+                num_lineas=self.num_lineas,
+            )
 
     @property
     def cliente(self):
@@ -875,6 +917,34 @@ def garantizar_perfil_usuario(sender, instance, created, **kwargs):
                 'estado': 'activo',
             }
         )
+
+
+from django.db.models.signals import post_delete
+
+
+@receiver(post_save, sender='principal.DetalleVenta')
+@receiver(post_delete, sender='principal.DetalleVenta')
+def actualizar_resumen_venta(sender, instance, **kwargs):
+    """Mantiene al día el resumen de líneas de la venta cuando se crea, edita o borra una línea."""
+    if kwargs.get('raw', False):
+        return  # Restauraciones de copias: se recalcula todo al final (recalcular_resumen_ventas).
+    venta = Venta.objects.filter(pk=instance.venta_id).first()
+    if venta:
+        venta.recalcular_resumen_lineas()
+
+
+def recalcular_resumen_ventas(ventas=None, lote=500):
+    """Recalcula el resumen de líneas de muchas ventas (migración, restauración, datos de prueba)."""
+    ventas = (ventas if ventas is not None else Venta.objects.all()).order_by('pk').prefetch_related('detalles')
+    pendientes = []
+    for venta in ventas.iterator(chunk_size=lote):
+        venta.recalcular_resumen_lineas(guardar=False)
+        pendientes.append(venta)
+        if len(pendientes) >= lote:
+            Venta.objects.bulk_update(pendientes, ['costo_lineas', 'subtotal_lineas', 'num_lineas'])
+            pendientes = []
+    if pendientes:
+        Venta.objects.bulk_update(pendientes, ['costo_lineas', 'subtotal_lineas', 'num_lineas'])
 
 
 @receiver(user_logged_in)

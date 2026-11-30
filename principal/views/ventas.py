@@ -144,8 +144,9 @@ def _guardar_detalles_venta(venta, items_list):
 
         if prod:
             nombre_prod = prod.nombre
-            if precio_item <= Decimal('0.00'):
-                precio_item = prod.precio_efectivo
+            # El precio de un producto del catálogo sale SIEMPRE de la base de datos (no del
+            # navegador): una rebaja se registra en el campo «Descuento» de la venta.
+            precio_item = prod.precio_efectivo or Decimal('0.00')
             costo_unit = prod.costo_unitario_real_bulto if prod.costo_bulto > 0 else prod.costo_compra
         else:
             nombre_prod = str(item.get('nombre') or 'Producto Frutería')[:120]
@@ -162,6 +163,24 @@ def _guardar_detalles_venta(venta, items_list):
             costo_unitario=costo_unit,
             subtotal=subtotal_linea,
         )
+
+
+def _cuadrar_totales_con_lineas(venta, descuento_pedido):
+    """
+    Si la venta tiene productos, el subtotal es la suma de sus líneas (calculada en el
+    servidor) y no el número que llegó del formulario; el descuento pedido se limita a ese
+    subtotal. Así el total, la ganancia y el cierre de caja siempre cuadran con lo vendido.
+    Las ventas sin productos (ventas rápidas por monto) conservan el subtotal digitado.
+    """
+    venta.refresh_from_db(fields=['costo_lineas', 'subtotal_lineas', 'num_lineas'])
+    if not venta.num_lineas:
+        return
+    subtotal = venta.subtotal_lineas
+    descuento = min(max(descuento_pedido, Decimal('0.00')), subtotal)
+    venta.subtotal = subtotal
+    venta.descuento = descuento
+    venta.total_neto = subtotal - descuento
+    venta.save(update_fields=['subtotal', 'descuento', 'total_neto'])
 
 
 @personal_requerido
@@ -183,6 +202,7 @@ def crear_venta_dashboard(request):
             )
             if items_post:
                 _guardar_detalles_venta(nueva_venta, items_post)
+            _cuadrar_totales_con_lineas(nueva_venta, _decimal_finito(request.POST.get('descuento')))
             _sincronizar_stock_venta(nueva_venta)
 
         messages.success(
@@ -212,6 +232,7 @@ def editar_venta_dashboard(request, id_venta):
             items_post = _extraer_items_post_venta(request.POST)
             if items_post:
                 _guardar_detalles_venta(venta, items_post)
+            _cuadrar_totales_con_lineas(venta, _decimal_finito(request.POST.get('descuento')))
             _sincronizar_stock_venta(venta)
 
         messages.success(request, f"¡Venta #VTA-{venta.id_venta} actualizada exitosamente!")

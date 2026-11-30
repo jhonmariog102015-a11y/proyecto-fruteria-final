@@ -29,7 +29,7 @@ from django.utils import timezone
 
 from ..models import (
     Categoria, Cliente, DetalleVenta, HistorialMercadoProveedor, PedidoProveedor,
-    PerfilUsuario, Producto, Proveedor, RegistroLogin, Venta,
+    PerfilUsuario, Producto, Proveedor, RegistroLogin, Venta, recalcular_resumen_ventas,
 )
 from .metricas import invalidar_cache_metricas
 
@@ -185,6 +185,8 @@ def restaurar_respaldo(paquete):
             for sentencia in sql:
                 cursor.execute(sentencia)
 
+    # Copias anteriores a 0015 no traen el resumen de líneas de cada venta: se recalcula.
+    recalcular_resumen_ventas()
     invalidar_cache_metricas()
     return resumen(paquete)
 

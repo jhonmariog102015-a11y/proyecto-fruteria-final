@@ -496,12 +496,16 @@
                 data-origen="${esc(v.origen_venta)}" data-medio="${esc(v.medio_pago)}"
                 data-subtotal="${Number(v.subtotal)}" data-descuento="${Number(v.descuento)}"
                 data-total="${Number(v.total_neto)}" data-estado="${esc(v.estado_venta)}"
+                data-lineas="${Number(v.items_count) || 0}"
                 onclick="abrirModalEditarVenta(this)">Editar</button>
               ${eliminar}
             </td>
           </tr>`;
       }).join('');
     }
+    // El panel recibe solo las ventas más recientes; avisa cuando el historial está recortado.
+    const aviso = document.getElementById('pnVentasLimite');
+    if (aviso) aviso.hidden = (estado.ventas || []).length < Number(aviso.dataset.limite || Infinity);
     pintarPaginador('pnTablaVentas', filas.length, estado.ventasTabla.pagina, (p) => {
       estado.ventasTabla.pagina = p;
       renderTablaVentas();
