@@ -6,6 +6,7 @@
 from decimal import Decimal
 import csv
 import json
+from django.conf import settings
 from django.contrib import messages
 from django.db import transaction
 from django.http import HttpResponse
@@ -19,6 +20,12 @@ from ..servicios.numeros import decimal_finito as _decimal_finito
 
 
 ESTADOS_VENTA_VALIDOS = ('Completada', 'Pendiente', 'Anulada')
+ANCHOS_TICKET = ('58', '80')
+
+
+def ancho_ticket_por_defecto():
+    """Ancho del papel de la impresora de tickets (settings.CAJA_ANCHO_TICKET: 58 u 80 mm)."""
+    return 58 if str(getattr(settings, 'CAJA_ANCHO_TICKET', 80)) == '58' else 80
 
 
 def _extraer_datos_venta(post_data):
@@ -306,10 +313,23 @@ def exportar_ventas_csv(request):
 @personal_requerido
 def recibo_venta_view(request, id_venta):
     """
-    COMPROBANTE / TIRILLA DE VENTA IMPRIMIBLE
+    COMPROBANTE / TICKET DE VENTA IMPRIMIBLE
+    Pensado para impresoras térmicas: ?ancho=58 o ?ancho=80 (mm; por defecto CAJA_ANCHO_TICKET).
+    Con ?imprimir=1 abre el cuadro de impresión apenas carga (opción «Imprimir al cobrar» de la caja).
     """
     venta = get_object_or_404(
-        Venta.objects.select_related('id_usuario_cajero').prefetch_related('detalles'),
+        Venta.objects.select_related('id_usuario_cajero').prefetch_related('detalles__producto'),
         pk=id_venta,
     )
-    return render(request, 'principal/panel/recibo_venta.html', {'venta': venta})
+    ancho = str(request.GET.get('ancho', '')).strip()
+    ancho = int(ancho) if ancho in ANCHOS_TICKET else ancho_ticket_por_defecto()
+    recibido = venta.efectivo_recibido if venta.medio_pago == 'Efectivo' and venta.efectivo_recibido else None
+    return render(request, 'principal/panel/recibo_venta.html', {
+        'venta': venta,
+        'lineas': list(venta.detalles.all()),
+        'ancho': ancho,
+        'otro_ancho': 58 if ancho == 80 else 80,
+        'recibido': recibido,
+        'cambio': max(recibido - (venta.total_neto or Decimal('0')), Decimal('0')) if recibido else None,
+        'imprimir': request.GET.get('imprimir') == '1',
+    })

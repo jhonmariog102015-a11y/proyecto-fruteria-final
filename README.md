@@ -61,6 +61,7 @@ fruteria/
 │   │   ├── usuarios.py             #   Personal y roles
 │   │   ├── pedidos.py              #   Proveedores y pedidos de mercado por sede
 │   │   ├── ventas.py               #   Ventas del panel, recibo y CSV
+│   │   ├── operacion.py            #   Caja, habladores y cierre del día (Excel y PDF)
 │   │   ├── api.py                  #   Endpoints JSON (pedido WhatsApp, tiempo real)
 │   │   └── gestion.py              #   CRUD de /gestion/ (FBV y CBV)
 │   ├── servicios/                  # Lógica reutilizable sin vistas
@@ -183,13 +184,12 @@ Todas las copias van cifradas con **AES-256** (la clave se deriva con scrypt y n
 * **Con internet y correo configurado** (`EMAIL_HOST_PASSWORD` en `.env`): «¿Olvidaste tu contraseña?» envía el enlace por correo.
 * **Sin internet:** el administrador genera en el panel (*Usuarios → Enlace de clave*) un enlace de un solo uso que vence en 1 hora y se lo entrega a la persona. Para el personal también sirve `python manage.py changepassword usuario`.
 
-## 🧪 Diseño de prueba (pendiente de aprobación)
+## 🧾 Caja, ticket y cierre del día
 
-Rediseño completo de la tienda, el acceso y el panel, con herramientas nuevas de trabajo diario (Hoy, Caja rápida, Pedidos de la tienda, ajustes rápidos de inventario, habladores y cierre del día). No reemplaza al diseño oficial:
-
-* Se ve abriendo cualquier página con `?tema=prueba` (por ejemplo `http://127.0.0.1:8000/?tema=prueba`) y se vuelve con `?tema=oficial` o con el botón flotante «Ver el oficial».
-* Solo existe en desarrollo (`TEMA_PRUEBA_DISPONIBLE`, por defecto igual a `DJANGO_DEBUG`).
-* Archivos: `principal/tema.py`, `principal/templates_prueba/`, `principal/static/prueba/` y `principal/views/operacion.py` (rutas `/dashboard/op/…`, que responden 404 fuera del diseño de prueba).
+* **Caja** (menú *Caja* del panel): busca por nombre o código (tecla **F2**), funciona con lector de código de barras USB (escribe el código y Enter) y con las etiquetas de la balanza (EAN-13 que empieza por 2: dígitos 2 a 6 = PLU, 7 a 12 = gramos o precio según `CAJA_BALANZA_MODO`). Calcula el cambio y abre el recibo.
+* **Sin conexión:** si se cae internet al cobrar, la venta queda guardada en el equipo y se envía sola cuando vuelve la conexión, sin duplicarse.
+* **Ticket** para impresoras térmicas de 58 u 80 mm (`CAJA_ANCHO_TICKET`, o el selector de la caja).
+* **Cierre del día** (`/dashboard/op/cierre/`): ventas por medio de pago y cajero, productos, anuladas y mermas; se descarga en Excel o se guarda como PDF.
 
 ---
 

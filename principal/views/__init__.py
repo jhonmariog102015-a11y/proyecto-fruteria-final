@@ -88,14 +88,10 @@ from .bodega import (  # noqa: F401
     dar_baja_lote_api,
     cambiar_vencimiento_api,
 )
-# Herramientas del rediseño de prueba (responden 404 fuera de ?tema=prueba)
+# Caja del panel, habladores y cierre del día
 from .operacion import (  # noqa: F401
-    hoy_api,
     caja_registrar_venta,
-    venta_detalle_api,
-    venta_cambiar_estado,
-    producto_ajustar_stock,
-    producto_accion_rapida,
     habladores_view,
     cierre_dia_view,
+    cierre_excel,
 )

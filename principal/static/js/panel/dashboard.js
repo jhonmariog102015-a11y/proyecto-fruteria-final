@@ -40,6 +40,7 @@
 
   const SECCIONES = {
     resumen: ['Resumen', 'Cómo va el negocio y qué necesita atención'],
+    caja: ['Caja', 'Cobra en el mostrador: busca o pasa el lector, suma y calcula el cambio'],
     inventario: ['Inventario', 'Productos, existencias, costos y precios'],
     bodega: ['Bodega', 'Vencimientos por lote, mermas, qué pedir y kardex de cada producto'],
     ventas: ['Ventas', 'Historial de ventas y cómo pagan los clientes'],
@@ -124,6 +125,8 @@
 
     // Chart.js necesita redimensionar cuando su contenedor deja de estar oculto
     Object.values(estado.graficas).forEach(g => g && g.resize());
+    // Las secciones con su propio script (p. ej. caja.js) saben cuándo se muestran.
+    document.dispatchEvent(new CustomEvent('panel:seccion', { detail: { seccion: clave } }));
   };
 
   function irConFiltro(seccion, filtro) {

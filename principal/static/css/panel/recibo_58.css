@@ -1,0 +1,3 @@
+/* Hoja del ticket para impresora térmica de 58 mm, sin márgenes. El alto real (el del
+ * contenido) lo fija recibo.js antes de imprimir; este alto solo se usa si no hay JavaScript. */
+@page { size: 58mm 200mm; margin: 0; }

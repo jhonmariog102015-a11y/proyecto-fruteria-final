@@ -39,3 +39,13 @@ def porcentaje(valor, decimales=1):
     """18.456 → '18,5 %'."""
     numero = _a_decimal(valor)
     return f"{numero:.{int(decimales)}f}".replace('.', ',') + ' %'
+
+
+@register.filter
+def cantidad(valor):
+    """1.250 → '1,25'; 2.000 → '2'; 0.5 → '0,5' (hasta 3 decimales, sin ceros de sobra)."""
+    numero = _a_decimal(valor).quantize(Decimal('0.001'), rounding=ROUND_HALF_UP)
+    entero, _, decimales = f"{abs(numero):f}".partition('.')
+    decimales = decimales.rstrip('0')
+    texto = f"{int(entero):,}".replace(',', '.') + (f",{decimales}" if decimales else '')
+    return f"-{texto}" if numero < 0 else texto

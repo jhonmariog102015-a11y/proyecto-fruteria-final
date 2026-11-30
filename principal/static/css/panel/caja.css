@@ -1,0 +1,136 @@
+/* ============================================================================
+ * CAJA (principal/static/css/panel/caja.css)
+ * Solo lo propio de la sección Caja; el resto reutiliza las clases .pn-* y las
+ * variables --pn-* de dashboard.css (tarjetas, botones, buscador, insignias).
+ * ========================================================================== */
+.cj-barra { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cj-pendientes {
+  display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px;
+  border: 1px solid #f1d79c; border-radius: 999px; background: var(--pn-warn-soft);
+  color: #6b4000; font: inherit; font-weight: 700; font-size: 13px; cursor: pointer;
+}
+.cj-pendientes-punto { width: 9px; height: 9px; border-radius: 50%; background: var(--pn-warn); animation: cj-latido 1.6s ease-in-out infinite; }
+.cj-pendientes--error { border-color: #f4c4c0; background: var(--pn-danger-soft); color: #8c231d; }
+.cj-pendientes--error .cj-pendientes-punto { background: var(--pn-danger); }
+@keyframes cj-latido { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .cj-pendientes-punto { animation: none; } }
+
+.cj-aviso {
+  padding: 10px 14px; border-radius: var(--pn-radius-sm);
+  border: 1px solid #bfe5cc; background: var(--pn-ok-soft); color: #11592c; font-weight: 600;
+}
+.cj-aviso[data-tipo="alerta"] { border-color: #f1d79c; background: var(--pn-warn-soft); color: #6b4000; }
+.cj-aviso[data-tipo="error"] { border-color: #f4c4c0; background: var(--pn-danger-soft); color: #8c231d; }
+.cj-error {
+  margin: 0 0 10px; padding: 8px 12px; border-radius: var(--pn-radius-sm);
+  background: var(--pn-danger-soft); color: #8c231d; font-weight: 600;
+}
+
+/* --- Cola de ventas sin conexión --- */
+.cj-cola-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.cj-cola-item {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 10px 12px; border: 1px solid var(--pn-border); border-radius: var(--pn-radius-sm); background: var(--pn-surface-2);
+}
+.cj-cola-item > div { min-width: 0; display: grid; gap: 2px; }
+.cj-cola-item small { color: var(--pn-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cj-cola-item--error { border-color: #f4c4c0; background: #fff8f7; }
+.cj-cola-error { color: #8c231d; font-weight: 600; font-size: 13px; }
+
+/* --- Disposición: productos a la izquierda, venta a la derecha --- */
+.cj-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr); gap: var(--pn-gap); align-items: start; }
+.cj-finder { max-width: none; }
+.cj-ayuda { margin: -2px 0 6px; font-size: 12.5px; }
+
+.cj-rapidos { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.cj-rapido {
+  display: grid; gap: 4px; min-height: 72px; padding: 10px 12px; text-align: left;
+  border: 1px solid var(--pn-border); border-radius: var(--pn-radius-sm); background: var(--pn-surface);
+  font: inherit; color: var(--pn-text); cursor: pointer;
+}
+.cj-rapido:hover { border-color: var(--pn-brand); background: var(--pn-brand-soft); }
+.cj-rapido:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; }
+.cj-rapido strong { font-size: 13.5px; line-height: 1.25; }
+.cj-rapido span { font-weight: 700; color: var(--pn-brand-strong); font-variant-numeric: tabular-nums; }
+.cj-rapido small { color: var(--pn-text-3); font-weight: 500; }
+.cj-rapido--agotado { opacity: 0.6; }
+
+/* --- Venta en curso --- */
+.cj-ticket { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 12px; }
+.cj-ticket .pn-card-head { margin-bottom: 0; align-items: center; }
+.cj-lineas { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 42vh; overflow-y: auto; }
+.cj-linea {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto 84px 30px; align-items: center; gap: 8px;
+  padding: 8px 4px; border-bottom: 1px solid var(--pn-border);
+}
+.cj-linea-nombre { min-width: 0; display: grid; }
+.cj-linea-nombre strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cj-linea-nombre small { color: var(--pn-text-3); font-size: 12px; }
+.cj-linea-total { text-align: right; font-variant-numeric: tabular-nums; }
+.cj-cantidad { display: inline-flex; align-items: center; border: 1px solid var(--pn-border-strong); border-radius: 9px; overflow: hidden; }
+.cj-cantidad button {
+  width: 30px; height: 34px; border: 0; background: var(--pn-surface-2); font: inherit; font-weight: 800; cursor: pointer; color: var(--pn-text);
+}
+.cj-cantidad button:hover { background: var(--pn-brand-soft); }
+.cj-cantidad input {
+  width: 64px; height: 34px; border: 0; border-left: 1px solid var(--pn-border); border-right: 1px solid var(--pn-border);
+  text-align: center; font: inherit; font-weight: 700; font-variant-numeric: tabular-nums; -moz-appearance: textfield;
+}
+.cj-cantidad input::-webkit-outer-spin-button, .cj-cantidad input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.cj-cantidad input:focus { outline: 2px solid var(--pn-brand); outline-offset: -2px; }
+.cj-quitar { width: 30px; height: 30px; }
+.cj-vacio { padding: 18px 8px; }
+
+.cj-totales { margin: 0; display: grid; gap: 6px; }
+.cj-totales > div { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.cj-totales dt { color: var(--pn-text-2); font-weight: 600; }
+.cj-totales dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cj-total { padding-top: 8px; border-top: 1px dashed var(--pn-border-strong); }
+.cj-total dt { color: var(--pn-text); font-size: 16px; font-weight: 800; }
+.cj-total dd { font-size: 26px; font-weight: 800; color: var(--pn-brand-strong); }
+.cj-input {
+  width: 130px; height: 36px; padding: 0 10px; text-align: right;
+  border: 1px solid var(--pn-border-strong); border-radius: 9px; background: var(--pn-surface);
+  font: inherit; font-weight: 700; color: var(--pn-text); font-variant-numeric: tabular-nums;
+}
+.cj-input:focus { outline: 2px solid var(--pn-brand); outline-offset: 1px; }
+
+.cj-medios { margin: 0; padding: 0; border: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.cj-medios legend { width: 100%; margin-bottom: 6px; font-weight: 700; font-size: 13px; color: var(--pn-text-2); }
+.cj-medios label { cursor: pointer; }
+.cj-medios input { position: absolute; opacity: 0; pointer-events: none; }
+.cj-medios span {
+  display: inline-flex; align-items: center; height: 34px; padding: 0 12px;
+  border: 1px solid var(--pn-border-strong); border-radius: 999px; background: var(--pn-surface);
+  font-weight: 650; font-size: 13px;
+}
+.cj-medios input:checked + span { border-color: var(--pn-brand); background: var(--pn-brand); color: #fff; }
+.cj-medios input:focus-visible + span { outline: 2px solid var(--pn-brand); outline-offset: 2px; }
+
+.cj-efectivo { display: grid; gap: 8px; padding: 12px; border-radius: var(--pn-radius-sm); background: var(--pn-surface-2); border: 1px solid var(--pn-border); }
+.cj-recibido { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-weight: 700; }
+.cj-recibido .cj-input { width: 160px; height: 42px; font-size: 18px; }
+.cj-billetes { display: flex; flex-wrap: wrap; gap: 6px; }
+.cj-billetes .pn-btn { height: 32px; padding: 0 10px; }
+.cj-cambio { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; }
+.cj-cambio strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+
+.cj-cobrar { width: 100%; height: 50px; justify-content: center; font-size: 17px; font-weight: 800; }
+.cj-cobrar:disabled { opacity: 0.55; cursor: not-allowed; }
+.cj-listo {
+  display: grid; gap: 8px; padding: 14px; border-radius: var(--pn-radius-sm);
+  border: 1px solid #bfe5cc; background: var(--pn-ok-soft); color: #11592c;
+}
+.cj-listo-titulo { font-size: 15.5px; font-weight: 800; }
+.cj-listo a[hidden] { display: none !important; }
+
+@media (max-width: 1100px) {
+  .cj-layout { grid-template-columns: minmax(0, 1fr); }
+  .cj-ticket { position: static; }
+  .cj-lineas { max-height: none; }
+}
+@media (max-width: 640px) {
+  .cj-linea { grid-template-columns: minmax(0, 1fr) auto 30px; }
+  .cj-linea-total { grid-column: 2; grid-row: 2; }
+  .cj-rapidos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

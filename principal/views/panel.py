@@ -5,12 +5,14 @@
 
 import csv
 from decimal import Decimal
+from django.conf import settings
 from django.contrib import messages
 from django.db import transaction
 from django.db.models import Case, Count, IntegerField, Q, Value, When
 from django.db.models.deletion import ProtectedError
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, render
+from django.urls import reverse
 from django.utils import timezone
 from ..forms import CategoriaForm, ProductoForm
 from ..models import Categoria, Cliente, PerfilUsuario, Producto, Proveedor
@@ -19,7 +21,9 @@ from ..servicios import inventario
 from ..servicios.metricas import _calcular_metricas_reales
 from ..servicios.navegacion import redirigir_dashboard
 from .api import datos_estado_tiempo_real
+from .operacion import MEDIOS_PAGO_CAJA, mas_vendidos_ids
 from .respaldos import contexto_respaldos
+from .ventas import ancho_ticket_por_defecto
 
 
 def _contexto_dashboard(request):
@@ -99,6 +103,15 @@ def dashboard_view(request):
         contexto['respaldo'] = contexto_respaldos(request)
         # Enlace de recuperación recién generado (se muestra una sola vez en la sección Usuarios).
         contexto['enlace_recuperacion'] = request.session.pop('enlace_recuperacion', None)
+    # Caja (static/js/panel/caja.js): medios de pago, botones rápidos y cómo leer la balanza.
+    contexto['caja_medios'] = MEDIOS_PAGO_CAJA
+    contexto['caja_config'] = {
+        'url_cobrar': reverse('op_caja_venta'),
+        'usuario': request.user.username,
+        'rapidos': mas_vendidos_ids(),
+        'balanza_modo': 'precio' if getattr(settings, 'CAJA_BALANZA_MODO', 'peso') == 'precio' else 'peso',
+        'ancho_ticket': ancho_ticket_por_defecto(),
+    }
     # Versión de los datos en vivo: la primera consulta del panel no repite lo que ya trae la página.
     contexto['version_datos'] = datos_estado_tiempo_real(contexto)['version']
     return render(request, 'principal/panel/dashboard.html', contexto)

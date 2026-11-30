@@ -59,14 +59,10 @@ from principal.views import (
     crear_venta_dashboard,
     editar_venta_dashboard,
     eliminar_venta_dashboard,
-    hoy_api,
     caja_registrar_venta,
-    venta_detalle_api,
-    venta_cambiar_estado,
-    producto_ajustar_stock,
-    producto_accion_rapida,
     habladores_view,
     cierre_dia_view,
+    cierre_excel,
     vencimientos_api,
     mermas_api,
     reabastecer_api,
@@ -150,7 +146,6 @@ urlpatterns = [
     path('dashboard/venta/<int:id_venta>/eliminar/', eliminar_venta_dashboard, name='dashboard_eliminar_venta'),
     path('dashboard/venta/<int:id_venta>/recibo/', recibo_venta_view, name='dashboard_recibo_venta'),
 
-    # Herramientas del rediseño de prueba (404 si no se está viendo ?tema=prueba)
     # --- Bodega: vencimientos, mermas, reabastecimiento y kardex (JSON para bodega.js) ---
     path('dashboard/bodega/vencimientos/', vencimientos_api, name='bodega_vencimientos'),
     path('dashboard/bodega/mermas/', mermas_api, name='bodega_mermas'),
@@ -163,14 +158,11 @@ urlpatterns = [
     path('dashboard/bodega/lote/<int:id_lote>/baja/', dar_baja_lote_api, name='bodega_lote_baja'),
     path('dashboard/bodega/lote/<int:id_lote>/vencimiento/', cambiar_vencimiento_api, name='bodega_lote_vencimiento'),
 
-    path('dashboard/op/hoy/', hoy_api, name='op_hoy'),
+    # --- Caja (static/js/panel/caja.js), habladores y cierre del día ---
     path('dashboard/op/venta/', caja_registrar_venta, name='op_caja_venta'),
-    path('dashboard/op/venta/<int:id_venta>/', venta_detalle_api, name='op_venta_detalle'),
-    path('dashboard/op/venta/<int:id_venta>/estado/', venta_cambiar_estado, name='op_venta_estado'),
-    path('dashboard/op/producto/<int:id_producto>/stock/', producto_ajustar_stock, name='op_producto_stock'),
-    path('dashboard/op/producto/<int:id_producto>/rapido/', producto_accion_rapida, name='op_producto_rapido'),
     path('dashboard/op/habladores/', habladores_view, name='op_habladores'),
     path('dashboard/op/cierre/', cierre_dia_view, name='op_cierre'),
+    path('dashboard/op/cierre/excel/', cierre_excel, name='op_cierre_excel'),
 
     # -------------------------------------------------------------------------
     # 4. GESTIÓN DE SESIONES Y AUTENTICACIÓN (Con redirección inteligente por rol)

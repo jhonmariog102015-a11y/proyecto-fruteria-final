@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="{% static 'css/panel/dashboard.css' %}?v=1.5">
   <link rel="stylesheet" href="{% static 'css/panel/respaldos.css' %}?v=1.1">
   <link rel="stylesheet" href="{% static 'css/panel/bodega.css' %}?v=1.0">
+  <link rel="stylesheet" href="{% static 'css/panel/caja.css' %}?v=1.0">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js" defer></script>
 </head>
 
@@ -30,6 +31,10 @@
       <nav class="pn-nav">
         <button type="button" class="pn-nav-item active" data-section="resumen" onclick="mostrarSeccion('resumen')">
           <img src="{% static 'assets/icons/sidebar/resumen.svg' %}" alt=""> Resumen
+        </button>
+        <button type="button" class="pn-nav-item" data-section="caja" onclick="mostrarSeccion('caja')">
+          <img src="{% static 'assets/icons/ui/carrito.svg' %}" alt=""> Caja
+          <span class="pn-nav-count pn-nav-count--warn" id="pnNavCajaCount" title="Ventas guardadas en este equipo que faltan por enviar" hidden>0</span>
         </button>
         <button type="button" class="pn-nav-item" data-section="inventario" onclick="mostrarSeccion('inventario')">
           <img src="{% static 'assets/icons/sidebar/inventario.svg' %}" alt=""> Inventario
@@ -252,6 +257,11 @@
       </section>
 
       <!-- ============================================================== -->
+      <!-- CAJA                                                           -->
+      <!-- ============================================================== -->
+      {% include 'principal/panel/partials/caja.html' %}
+
+      <!-- ============================================================== -->
       <!-- INVENTARIO                                                     -->
       <!-- ============================================================== -->
       <section id="seccion-inventario" class="dashboard-section pn-section" hidden>
@@ -290,6 +300,7 @@
               <button type="button" class="pn-btn pn-btn--primary" onclick="abrirModalNuevoProducto()">+ Nuevo producto</button>
               <button type="button" class="pn-btn" onclick="abrirModalNuevaCategoria()">+ Categoría</button>
               <a class="pn-btn" href="{% url 'dashboard_exportar_inventario_csv' %}">Descargar Excel (CSV)</a>
+              <a class="pn-btn" href="{% url 'op_habladores' %}?cambio=1" target="_blank" rel="noopener" title="Etiquetas de precio de los productos cuyo precio cambió">Imprimir habladores</a>
             </div>
           </header>
 
@@ -418,6 +429,7 @@
               <div class="pn-actions">
                 <button type="button" class="pn-btn pn-btn--primary" onclick="abrirModalNuevaVenta()">+ Nueva venta</button>
                 <a class="pn-btn" href="{% url 'dashboard_exportar_ventas_csv' %}">Descargar Excel (CSV)</a>
+                <a class="pn-btn" href="{% url 'op_cierre' %}">Cierre del día</a>
               </div>
             </header>
             <div class="pn-chips" role="group" aria-label="Filtrar por estado" id="pnFiltrosVentas">
@@ -784,9 +796,12 @@
   {{ datos_panel|json_script:"data-panel" }}
   {{ productos_resumen|json_script:"data-inventario" }}
   {{ ventas_json|json_script:"data-ventas-json" }}
+  {{ caja_config|json_script:"data-caja" }}
 
   <script src="{% static 'js/panel/modales.js' %}?v=1.1"></script>
-  <script src="{% static 'js/panel/dashboard.js' %}?v=1.9"></script>
+  <script src="{% static 'js/panel/dashboard.js' %}?v=2.0"></script>
   <script src="{% static 'js/panel/bodega.js' %}?v=1.0"></script>
+  <script src="{% static 'js/panel/caja_codigos.js' %}?v=1.0"></script>
+  <script src="{% static 'js/panel/caja.js' %}?v=1.0"></script>
 </body>
 </html>

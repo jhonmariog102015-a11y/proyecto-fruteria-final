@@ -24,6 +24,15 @@ LIMITES_INTENTOS_ACTIVOS = 'test' not in sys.argv
 INVENTARIO_DIAS_ALERTA_ROJA = 1
 INVENTARIO_DIAS_ALERTA_AMARILLA = 3
 
+# Caja del panel (principal/static/js/panel/caja.js):
+# - CAJA_BALANZA_MODO: qué traen los dígitos 8 a 12 de las etiquetas de la balanza (EAN-13 que
+#   empieza por 2): 'peso' = gramos (lo más común) o 'precio' = valor total en pesos.
+# - CAJA_ANCHO_TICKET: ancho del papel de la impresora térmica en mm (58 u 80), si la caja no elige otro.
+CAJA_BALANZA_MODO = os.environ.get('CAJA_BALANZA_MODO', 'peso').strip().lower()
+if CAJA_BALANZA_MODO not in ('peso', 'precio'):
+    CAJA_BALANZA_MODO = 'peso'
+CAJA_ANCHO_TICKET = 58 if os.environ.get('CAJA_ANCHO_TICKET', '80').strip() == '58' else 80
+
 # --- 1. VARIABLES DE ENTORNO (.env) ---
 # Compatible con django-environ o con os.environ para que cualquier persona pueda ejecutar el proyecto.
 try:
@@ -90,12 +99,8 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
-    # Diseño de prueba (?tema=prueba): solo actúa si TEMA_PRUEBA_DISPONIBLE (ver principal/tema.py)
-    'principal.tema.TemaPruebaMiddleware',
 ]
 
-# Rediseño pendiente de aprobación: disponible solo en desarrollo, salvo que se pida explícitamente.
-TEMA_PRUEBA_DISPONIBLE = _env_bool('TEMA_PRUEBA_DISPONIBLE', DEBUG)
 if not DEBUG:
     # En producción WhiteNoise sirve el CSS, JS e imágenes (runserver no se usa); debe ir
     # justo después de SecurityMiddleware. En desarrollo los sirve runserver.
@@ -109,21 +114,12 @@ TEMPLATES = [
         'DIRS': [
             BASE_DIR / 'principal' / 'templates',
         ],
+        'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
-                'principal.tema.contexto_tema',
-            ],
-            # Equivale a APP_DIRS=True, con el cargador del diseño de prueba delante
-            # (fuera de la caché, para que los dos diseños nunca se mezclen).
-            'loaders': [
-                'principal.tema.CargadorTema',
-                ('django.template.loaders.cached.Loader', [
-                    'django.template.loaders.filesystem.Loader',
-                    'django.template.loaders.app_directories.Loader',
-                ]),
             ],
         },
     },

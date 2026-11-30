@@ -789,6 +789,16 @@ class Venta(models.Model):
     medio_pago = models.CharField(max_length=30, default="Efectivo", verbose_name="Medio de Pago")
     estado_venta = models.CharField(max_length=30, default="Completada", blank=True, null=True, verbose_name="Estado")
     stock_descontado = models.BooleanField(default=False, verbose_name="¿Stock Descontado?")
+    # Referencia que genera la caja (caja.js) para cada cobro: si la misma venta llega dos
+    # veces (reintento sin conexión, doble clic), el servidor la reconoce y no la repite.
+    ref_caja = models.CharField(
+        max_length=40, null=True, blank=True, unique=True, editable=False,
+        verbose_name="Referencia de la caja",
+    )
+    # Dinero que entregó el cliente en efectivo (para imprimir «Recibido» y «Cambio» en el ticket).
+    efectivo_recibido = models.DecimalField(
+        max_digits=12, decimal_places=2, null=True, blank=True, verbose_name="Efectivo recibido",
+    )
 
     # Resumen de las líneas (DetalleVenta), guardado en la venta para que el panel sume
     # ingresos, costos y ganancias con una sola consulta en lugar de recorrer cada línea.

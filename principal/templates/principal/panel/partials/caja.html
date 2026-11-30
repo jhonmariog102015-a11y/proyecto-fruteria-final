@@ -1,0 +1,117 @@
+{% comment %}
+Sección «Caja» del panel: cobro en mostrador. La maneja static/js/panel/caja.js con los productos
+de data-inventario (y una copia guardada en el equipo) y la configuración de data-caja.
+Funciona con lector de código de barras USB y con las etiquetas de la balanza (EAN-13 que empieza por 2).
+{% endcomment %}
+<section id="seccion-caja" class="dashboard-section pn-section" hidden aria-labelledby="cjTitulo">
+  <h2 class="pn-sr" id="cjTitulo">Caja</h2>
+
+  <div class="cj-barra">
+    <div class="pn-actions">
+      <a class="pn-btn" href="{% url 'op_cierre' %}">Cierre del día</a>
+      <label class="bd-campo" for="cjAnchoTicket" title="Ancho del papel de la impresora de tickets">
+        Ticket
+        <select id="cjAnchoTicket">
+          <option value="58">58 mm</option>
+          <option value="80">80 mm</option>
+        </select>
+      </label>
+      <label class="pn-switch" title="Abre el recibo para imprimir apenas se cobra cada venta">
+        <input type="checkbox" id="cjImprimirAlCobrar"> Imprimir al cobrar
+      </label>
+    </div>
+    <button type="button" class="cj-pendientes" id="cjPendientesBtn" hidden aria-controls="cjCola" aria-expanded="false">
+      <span class="cj-pendientes-punto" aria-hidden="true"></span>
+      <span id="cjPendientesTexto">0 ventas por enviar</span>
+    </button>
+  </div>
+
+  <p class="cj-aviso" id="cjAviso" role="status" aria-live="polite" hidden></p>
+
+  <article class="pn-card cj-cola" id="cjCola" hidden>
+    <header class="pn-card-head">
+      <div>
+        <h3 class="pn-h2">Ventas guardadas en este equipo</h3>
+        <p class="pn-muted">Se cobraron sin conexión. Se envían solas cada 20 segundos y cuando vuelve internet, sin repetirse.</p>
+      </div>
+      <div class="pn-actions">
+        <button type="button" class="pn-btn" id="cjColaEnviar">Enviar ahora</button>
+      </div>
+    </header>
+    <ul class="cj-cola-lista" id="cjColaLista"></ul>
+  </article>
+
+  <div class="cj-layout">
+    <div class="cj-productos">
+      <article class="pn-card">
+        <div class="pn-finder cj-finder">
+          <label class="pn-search pn-search--wide">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="search" id="cjBuscar" placeholder="Nombre o código del producto, o pase el lector"
+              aria-label="Buscar producto para cobrar" autocomplete="off" spellcheck="false" enterkeyhint="enter"
+              role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cjSugerencias">
+            <kbd class="pn-kbd" aria-hidden="true">F2</kbd>
+          </label>
+          <div class="pn-suggest" id="cjSugerencias" role="listbox" aria-label="Productos encontrados" hidden></div>
+        </div>
+        <p class="cj-error" id="cjErrorBusqueda" role="alert" hidden></p>
+        <p class="pn-muted cj-ayuda">Enter agrega el producto. Con el lector de código de barras se agrega solo; las etiquetas de la balanza traen el {% if caja_config.balanza_modo == 'precio' %}precio{% else %}peso{% endif %}.</p>
+
+        <h3 class="bd-h3">Los más vendidos</h3>
+        <div class="cj-rapidos" id="cjRapidos"><p class="pn-muted">Cargando…</p></div>
+      </article>
+    </div>
+
+    <aside class="pn-card cj-ticket" aria-label="Venta en curso">
+      <header class="pn-card-head">
+        <h3 class="pn-h2">Venta en curso</h3>
+        <button type="button" class="pn-btn pn-btn--ghost" id="cjVaciar">Vaciar</button>
+      </header>
+
+      <ul class="cj-lineas" id="cjLineas"></ul>
+      <p class="pn-empty cj-vacio" id="cjVacio">Busca un producto, pasa el lector o toca uno de los más vendidos.</p>
+
+      <dl class="cj-totales">
+        <div><dt>Subtotal</dt><dd id="cjSubtotal">$0</dd></div>
+        <div>
+          <dt><label for="cjDescuento">Descuento</label></dt>
+          <dd><input type="number" id="cjDescuento" class="cj-input" min="0" step="100" value="0" inputmode="numeric"></dd>
+        </div>
+        <div class="cj-total"><dt>Total</dt><dd id="cjTotal">$0</dd></div>
+      </dl>
+
+      <fieldset class="cj-medios">
+        <legend>Medio de pago</legend>
+        {% for valor, etiqueta in caja_medios %}
+        <label><input type="radio" name="cjMedio" value="{{ valor }}"{% if forloop.first %} checked{% endif %}><span>{{ etiqueta }}</span></label>
+        {% endfor %}
+      </fieldset>
+
+      <div class="cj-efectivo" id="cjEfectivo">
+        <label class="cj-recibido" for="cjRecibido"><span>Recibido</span>
+          <input type="number" id="cjRecibido" class="cj-input" min="0" step="100" inputmode="numeric" placeholder="0">
+        </label>
+        <div class="cj-billetes" id="cjBilletes">
+          <button type="button" class="pn-btn" data-billete="exacto">Exacto</button>
+          <button type="button" class="pn-btn" data-billete="10000">$10.000</button>
+          <button type="button" class="pn-btn" data-billete="20000">$20.000</button>
+          <button type="button" class="pn-btn" data-billete="50000">$50.000</button>
+          <button type="button" class="pn-btn" data-billete="100000">$100.000</button>
+        </div>
+        <p class="cj-cambio"><span>Cambio</span><strong id="cjCambio">$0</strong></p>
+      </div>
+
+      <p class="cj-error" id="cjError" role="alert" hidden></p>
+      <button type="button" class="pn-btn pn-btn--primary cj-cobrar" id="cjCobrar" disabled>Cobrar</button>
+
+      <div class="cj-listo" id="cjListo" hidden>
+        <p class="cj-listo-titulo" id="cjListoTexto">Venta registrada</p>
+        <p id="cjListoCambio"></p>
+        <div class="pn-actions">
+          <a class="pn-btn" id="cjRecibo" href="#" target="_blank" rel="noopener">Imprimir recibo</a>
+          <button type="button" class="pn-btn pn-btn--primary" id="cjNueva">Nueva venta</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+</section>

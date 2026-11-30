@@ -171,7 +171,7 @@ class PanelDashboardTests(TestCase):
 
 
 class RedisenoAlertasTests(TestCase):
-    """Pruebas unitarias y de integración del rediseño sin emojis y lógica de alertas en diseño-de-prueba."""
+    """Pruebas del panel sin emojis y de la lógica de alertas."""
 
     def setUp(self):
         from django.contrib.auth import get_user_model
