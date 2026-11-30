@@ -134,3 +134,4 @@
   .cj-linea-total { grid-column: 2; grid-row: 2; }
   .cj-rapidos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+.cj-productos .bd-h3 { margin-top: 16px; }

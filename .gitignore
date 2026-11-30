@@ -110,3 +110,11 @@ pruebas/
 
 # Configuración local de Claude Code
 .claude/
+
+# ------------------------------------------------------------------------------
+# Resultados de pruebas y cobertura (scripts/pruebas.bat / pruebas.sh)
+# ------------------------------------------------------------------------------
+.coverage
+.coverage.*
+htmlcov/
+test-results/

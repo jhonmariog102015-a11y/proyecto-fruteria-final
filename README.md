@@ -11,6 +11,10 @@
 > **Ficha de Caracterización:** 3321349  
 > **Instructor Técnico:** Antony Reynel Botello Herrera  
 
+**Qué es:** el sistema de una frutería campesina de Sogamoso con dos partes: la **tienda virtual** (catálogo y canasta que envía el pedido por WhatsApp) y el **panel del personal** (caja para cobrar en el mostrador, inventario, bodega con lotes y vencimientos, ventas, proveedores, cierre del día, usuarios y copias de seguridad).
+
+📘 **Documentación:** [Manual de usuario](docs/manual_usuario.md) (para el personal de la tienda) · [Diagrama entidad-relación](docs/diagrama_er.md) (tablas y relaciones de la base de datos).
+
 ---
 
 ## 👥 Equipo de Desarrollo (GAES)
@@ -35,6 +39,9 @@
 5. **Panel Administrativo Especializado (`/dashboard/`):**
    * Resumen con alertas accionables (agotados, stock bajo, pedidos por recibir), indicadores por período (hoy, mes, año) comparados con el período anterior y gráficas de ventas y productos más rentables.
    * Inventario, ventas, proveedores y usuarios con tablas filtrables, ordenables y paginadas; datos actualizados automáticamente cada 10 segundos.
+   * **Caja** con lector de código de barras, etiquetas de balanza, cambio, ticket de 58/80 mm y ventas sin conexión que se envían solas sin duplicarse.
+   * **Bodega** con lotes y fechas de vencimiento, mermas, conteo físico, sugerencia de qué pedir y kardex por producto.
+   * **Cierre del día** en pantalla, PDF y Excel.
 6. **Panel Administrativo Django Nativo (`/admin/`):**
    * Registro completo de modelos con `list_display`, filtros por categoría y edición rápida en línea (`list_editable`).
 
@@ -87,9 +94,15 @@ fruteria/
 │       ├── js/   tienda/ cuentas/ panel/ gestion/
 │       └── assets/ e img/          # Logo, íconos e imágenes de productos
 │
-├── docs/evidencia/                 # Entregables de la Guía G-03
+├── docs/
+│   ├── manual_usuario.md           # Manual para el personal (con capturas en docs/img/)
+│   ├── diagrama_er.md              # Diagrama entidad-relación (Mermaid), se regenera con manage.py diagrama_er
+│   └── evidencia/                  # Entregables de la Guía G-03
+├── scripts/pruebas.bat / .sh       # Pruebas con cobertura (mínimo 85 %)
 ├── manage.py
 ├── requirements.txt
+├── requirements-dev.txt            # + coverage y playwright (solo para pruebas)
+├── .coveragerc                     # Configuración de la cobertura (fail_under = 85)
 └── .env.example                    # Variables de entorno (copiar a .env)
 ```
 
@@ -133,6 +146,26 @@ python manage.py runserver
 El aplicativo estará disponible en: **`http://127.0.0.1:8000/`**
 
 > `runserver` es solo para desarrollo. Para publicar el sitio siga la sección siguiente.
+
+### 6. Pruebas automáticas y cobertura
+
+Instale las herramientas de desarrollo (una sola vez):
+```bash
+venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+```
+
+* **Todas las pruebas con cobertura** (falla si alguna prueba falla o si la cobertura baja del **85 %**; el detalle queda en `htmlcov/index.html`):
+  ```bash
+  scripts\pruebas.bat        # Windows
+  sh scripts/pruebas.sh      # Linux, macOS o Git Bash
+  ```
+* **Solo las pruebas, sin cobertura:** `python manage.py test principal --exclude-tag navegador`
+* **Pruebas en un navegador real** (Playwright): usan el **Microsoft Edge** de Windows o, si no está, Google Chrome; no hace falta `playwright install`. Si no hay ninguno, se omiten con un aviso.
+  ```bash
+  python manage.py test principal --tag navegador
+  ```
+  Con la variable `CAPTURAS_MANUAL=1` también actualizan las imágenes del manual (`docs/img/`).
+* **Diagrama entidad-relación:** después de cambiar un modelo, `python manage.py diagrama_er --archivo docs/diagrama_er.md` (una prueba avisa si quedó desactualizado).
 
 ---
 
@@ -212,7 +245,7 @@ Caracteristicas tecnicas implementadas:
 * **Formularios Django ModelForm:** Integracion con validacion en servidor para consistencia de datos, campos estilizados con Bootstrap 5 y mensajes de validacion.
 * **Componentes Frontend Interactivos:** Tablas paginadas con DataTables en espanol, campos selectores con Select2 y confirmacion reactiva con SweetAlert2 para borrado seguro con token CSRF.
 * **Seguridad y Control de Acceso:** Proteccion de rutas mediante `@login_required` y `LoginRequiredMixin`. Manejo de cierre de sesion restringido exclusivamente a peticiones POST.
-* **Pruebas Automatizadas:** más de 130 pruebas en `principal/tests/` que validan navegación, formularios, permisos, ventas, stock y seguridad. Se ejecutan con `python manage.py test principal`.
+* **Pruebas Automatizadas:** más de 220 pruebas en `principal/tests/` que validan navegación, formularios, permisos, ventas, caja, bodega, stock y seguridad, más pruebas en navegador real con Playwright. Ver la sección *Pruebas automáticas y cobertura*.
 
 
 ---
