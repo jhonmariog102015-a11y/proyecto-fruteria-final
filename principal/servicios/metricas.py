@@ -4,12 +4,13 @@
 # por período (Día, Mes, Año, General) priorizando DetalleVenta real por ítem.
 # ==============================================================================
 
+import hashlib
 import time
 from datetime import datetime, timedelta
 from decimal import Decimal
 from urllib.parse import quote
 from django.db.models import (
-    Count, DecimalField, F, FloatField, Q, Sum, Value,
+    Count, DecimalField, F, FloatField, Max, Q, Sum, Value,
 )
 from django.db.models.functions import Cast, Coalesce, NullIf, Round, TruncDate
 from django.db.models.signals import post_save, post_delete
@@ -23,7 +24,10 @@ from ..models import (
     Venta,
     DetalleVenta,
     limpiar_telefono_whatsapp,
+    LoteProducto,
+    MovimientoInventario,
 )
+from .inventario import conteo_alertas_vencimiento
 
 _CACHE_METRICAS = {
     "timestamp": 0.0,
@@ -48,6 +52,7 @@ for _modelo_auditado in (
     HistorialMercadoProveedor,
     Venta,
     DetalleVenta,
+    LoteProducto,
 ):
     post_save.connect(invalidar_cache_metricas, sender=_modelo_auditado)
     post_delete.connect(invalidar_cache_metricas, sender=_modelo_auditado)
@@ -140,6 +145,7 @@ def _calcular_metricas_reales(usar_cache=False):
             'margen_unitario': float(p.margen_ganancia),
             'porcentaje_margen': float(round(p.porcentaje_margen, 1)),
             'stock_actual': float(p.stock_actual),
+            'vida_util_dias': p.vida_util_dias,
             'stock_minimo': float(p.stock_minimo),
             'unidad_medida': p.unidad_medida,
             'origen': p.origen,
@@ -552,6 +558,16 @@ def _cerrar_acumulador(acc):
     }
 
 
+def _firma_pedidos(pedidos_proveedores):
+    campos = ('pk', 'producto_id', 'proveedor_id', 'fecha_mercado', 'cantidad_pedida', 'cantidad_recibida',
+              'recibido_confirmado', 'costo_bulto', 'pago_mercado_anterior', 'monto_abonado', 'estado_pago')
+    filas = sorted(tuple(str(getattr(p, c)) for c in campos) for p in pedidos_proveedores)
+    proveedores = list(Proveedor.objects.order_by('pk').values_list())
+    historial = HistorialMercadoProveedor.objects.aggregate(n=Count('pk'), ultimo=Max('pk'))
+    crudo = repr((filas, proveedores, historial)).encode('utf-8')
+    return hashlib.sha256(crudo).hexdigest()[:12]
+
+
 def _calcular_datos_panel(resumen, hoy, productos, pedidos_proveedores):
     """
     - serie_30_dias: ingresos, costo y ganancia por día (fecha local) de los últimos 30 días.
@@ -600,11 +616,17 @@ def _calcular_datos_panel(resumen, hoy, productos, pedidos_proveedores):
         'ventas': acc['ventas'],
     } for f, acc in sorted(resumen['serie'].items())]
 
+    alertas_lotes = conteo_alertas_vencimiento(hoy)
     pendientes = {
         'pedidos_por_recibir': sum(
             1 for ped in pedidos_proveedores if ped.cantidad_pedida > 0 and not ped.recibido_confirmado
         ),
         'ventas_pendientes': resumen['pendientes'],
+        'lotes_rojo': alertas_lotes['rojo'],
+        'lotes_amarillo': alertas_lotes['amarillo'],
+        # Huella de las tablas de proveedores (se dibujan en el servidor): si cambia cualquier
+        # pedido, cantidad, pago o proveedor, el panel ofrece recargar.
+        'firma_pedidos': _firma_pedidos(pedidos_proveedores),
     }
 
     return {

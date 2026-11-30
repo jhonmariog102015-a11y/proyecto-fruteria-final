@@ -67,6 +67,16 @@ from principal.views import (
     producto_accion_rapida,
     habladores_view,
     cierre_dia_view,
+    vencimientos_api,
+    mermas_api,
+    reabastecer_api,
+    kardex_api,
+    exportar_kardex_csv,
+    registrar_merma_api,
+    registrar_entrada_api,
+    registrar_conteo_api,
+    dar_baja_lote_api,
+    cambiar_vencimiento_api,
 )
 
 # Sin un servidor de correo real (sin internet o sin contraseña SMTP en .env) la página de
@@ -141,6 +151,18 @@ urlpatterns = [
     path('dashboard/venta/<int:id_venta>/recibo/', recibo_venta_view, name='dashboard_recibo_venta'),
 
     # Herramientas del rediseño de prueba (404 si no se está viendo ?tema=prueba)
+    # --- Bodega: vencimientos, mermas, reabastecimiento y kardex (JSON para bodega.js) ---
+    path('dashboard/bodega/vencimientos/', vencimientos_api, name='bodega_vencimientos'),
+    path('dashboard/bodega/mermas/', mermas_api, name='bodega_mermas'),
+    path('dashboard/bodega/reabastecer/', reabastecer_api, name='bodega_reabastecer'),
+    path('dashboard/bodega/kardex/<int:id_producto>/', kardex_api, name='bodega_kardex'),
+    path('dashboard/bodega/kardex/exportar/', exportar_kardex_csv, name='bodega_kardex_csv'),
+    path('dashboard/bodega/merma/', registrar_merma_api, name='bodega_merma'),
+    path('dashboard/bodega/entrada/', registrar_entrada_api, name='bodega_entrada'),
+    path('dashboard/bodega/conteo/', registrar_conteo_api, name='bodega_conteo'),
+    path('dashboard/bodega/lote/<int:id_lote>/baja/', dar_baja_lote_api, name='bodega_lote_baja'),
+    path('dashboard/bodega/lote/<int:id_lote>/vencimiento/', cambiar_vencimiento_api, name='bodega_lote_vencimiento'),
+
     path('dashboard/op/hoy/', hoy_api, name='op_hoy'),
     path('dashboard/op/venta/', caja_registrar_venta, name='op_caja_venta'),
     path('dashboard/op/venta/<int:id_venta>/', venta_detalle_api, name='op_venta_detalle'),

@@ -39,6 +39,7 @@ class ProductoForm(forms.ModelForm):
             'precio_oferta',
             'stock_actual',
             'stock_minimo',
+            'vida_util_dias',
             'unidad_medida',
             'brix_minimo',
             'origen',
@@ -66,6 +67,7 @@ class ProductoForm(forms.ModelForm):
             'precio_oferta': 'Precio de oferta',
             'stock_actual': 'Stock actual',
             'stock_minimo': 'Stock mínimo',
+            'vida_util_dias': 'Días en buen estado (0 = no vence)',
             'unidad_medida': 'Unidad de medida',
             'brix_minimo': 'Grados Brix mínimos',
             'origen': 'Origen y cosecha',
@@ -93,6 +95,7 @@ class ProductoForm(forms.ModelForm):
             'precio_oferta': forms.NumberInput(attrs={'class': 'form-control', 'min': '0', 'step': '0.01'}),
             'stock_actual': forms.NumberInput(attrs={'class': 'form-control', 'min': '0', 'step': '0.001'}),
             'stock_minimo': forms.NumberInput(attrs={'class': 'form-control', 'min': '0', 'step': '0.001'}),
+            'vida_util_dias': forms.NumberInput(attrs={'class': 'form-control', 'min': '0', 'max': '365', 'step': '1'}),
             'unidad_medida': forms.TextInput(attrs={'class': 'form-control'}),
             'brix_minimo': forms.NumberInput(attrs={'class': 'form-control', 'min': '0', 'step': '0.01'}),
             'origen': forms.TextInput(attrs={'class': 'form-control'}),
@@ -162,6 +165,8 @@ class ProductoForm(forms.ModelForm):
                 data['precio_venta_anterior'] = str(getattr(inst, 'precio_venta_anterior', '0.00') if getattr(inst, 'precio_venta_anterior', None) is not None else '0.00')
             if 'brix_minimo' not in data or data.get('brix_minimo') in [None, '']:
                 data['brix_minimo'] = str(getattr(inst, 'brix_minimo', '0.00') if getattr(inst, 'brix_minimo', None) is not None else '0.00')
+            if 'vida_util_dias' not in data or data.get('vida_util_dias') in [None, '']:
+                data['vida_util_dias'] = str(getattr(inst, 'vida_util_dias', 0) or 0)
             if 'stock_minimo' not in data or data.get('stock_minimo') in [None, '']:
                 data['stock_minimo'] = str(getattr(inst, 'stock_minimo', '0.000') if getattr(inst, 'stock_minimo', None) is not None else '0.000')
 
@@ -177,7 +182,7 @@ class ProductoForm(forms.ModelForm):
             'medida_bulto', 'merma_kg', 'factor_utilidad', 'precio_venta_anterior',
             'redondeo_comercial', 'modo_redondeo', 'costo_compra', 'brix_minimo', 'origen',
             'icono_emoji', 'imagen_url', 'en_oferta', 'precio_oferta',
-            'stock_minimo', 'unidad_medida', 'estado'
+            'stock_minimo', 'vida_util_dias', 'unidad_medida', 'estado'
         ]
         for campo_opcional in opcionales:
             if campo_opcional in self.fields:

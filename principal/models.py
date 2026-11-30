@@ -4,6 +4,7 @@
 # Basado en la guía de diseño de datos SENA ADSO (Ficha 3321349).
 # ==============================================================================
 
+from datetime import timedelta
 from decimal import Decimal, ROUND_HALF_UP, ROUND_CEILING
 from django.conf import settings
 from django.db import models
@@ -168,6 +169,10 @@ class Producto(models.Model):
     )
     stock_minimo = models.DecimalField(
         max_digits=10, decimal_places=3, default=Decimal("0.000"), verbose_name="Stock Mínimo"
+    )
+    vida_util_dias = models.PositiveSmallIntegerField(
+        default=0, verbose_name="Días en buen estado",
+        help_text="Días que dura el producto desde que llega. Con 0 sus lotes no vencen.",
     )
 
     # Parámetros de Liquidación por Bulto/Paca, Merma y Redondeo (Hojas 1, 2, 5 y 8)
@@ -431,6 +436,13 @@ class Producto(models.Model):
     def precio(self):
         """Retorna el precio efectivo para compatibilidad con plantillas del frontend"""
         return self.precio_efectivo
+
+    @property
+    def fecha_vencimiento_sugerida(self):
+        """Fecha en que vencería un lote que llega hoy (None si el producto no vence)."""
+        if not self.vida_util_dias:
+            return None
+        return timezone.localdate() + timedelta(days=int(self.vida_util_dias))
 
     @property
     def en_bajo_stock(self):
@@ -885,6 +897,128 @@ class DetalleVenta(models.Model):
 
     def __str__(self):
         return f"Detalle Venta #{self.venta_id}: {self.nombre_producto} x {self.cantidad}"
+
+
+# ==============================================================================
+# 6. BODEGA: LOTES Y KARDEX
+# Cada entrada de mercancía crea un lote con su fecha de vencimiento; cada cambio
+# de stock (venta, devolución, compra, merma o conteo) deja un movimiento en el
+# kardex con el saldo que quedó. Se escriben solo desde servicios/inventario.py.
+# ==============================================================================
+class LoteProducto(models.Model):
+    id_lote = models.BigAutoField(primary_key=True)
+    producto = models.ForeignKey(
+        Producto, on_delete=models.CASCADE, related_name="lotes", verbose_name="Producto"
+    )
+    proveedor = models.ForeignKey(
+        Proveedor, on_delete=models.SET_NULL, null=True, blank=True, related_name="lotes", verbose_name="Proveedor"
+    )
+    pedido = models.ForeignKey(
+        "PedidoProveedor", on_delete=models.SET_NULL, null=True, blank=True, related_name="lotes",
+        verbose_name="Pedido de origen",
+    )
+    fecha_ingreso = models.DateTimeField(default=timezone.now, verbose_name="Fecha de ingreso")
+    fecha_vencimiento = models.DateField(null=True, blank=True, verbose_name="Vence")
+    cantidad_inicial = models.DecimalField(max_digits=12, decimal_places=3, verbose_name="Cantidad que ingresó")
+    cantidad_disponible = models.DecimalField(max_digits=12, decimal_places=3, verbose_name="Cantidad disponible")
+    costo_unitario = models.DecimalField(
+        max_digits=12, decimal_places=2, default=Decimal("0.00"), verbose_name="Costo unitario"
+    )
+    nota = models.CharField(max_length=200, blank=True, default="", verbose_name="Nota")
+
+    class Meta:
+        verbose_name = "Lote de producto"
+        verbose_name_plural = "Lotes de productos"
+        db_table = "lotes_productos"
+        ordering = ["fecha_vencimiento", "fecha_ingreso", "id_lote"]
+        indexes = [
+            models.Index(fields=["producto", "cantidad_disponible"], name="lotes_prod_disp_idx"),
+            models.Index(fields=["fecha_vencimiento"], name="lotes_vence_idx"),
+        ]
+
+    @property
+    def codigo(self):
+        return f"L-{self.id_lote}"
+
+    def __str__(self):
+        vence = self.fecha_vencimiento.strftime("%d/%m/%Y") if self.fecha_vencimiento else "sin fecha"
+        return f"{self.codigo} {self.producto.nombre}: {self.cantidad_disponible} (vence {vence})"
+
+
+class MovimientoInventario(models.Model):
+    ENTRADA = "entrada"
+    INICIAL = "inicial"
+    VENTA = "venta"
+    DEVOLUCION = "devolucion"
+    MERMA = "merma"
+    AJUSTE = "ajuste"
+    TIPO_CHOICES = [
+        (ENTRADA, "Entrada de mercancía"),
+        (INICIAL, "Stock inicial"),
+        (VENTA, "Venta"),
+        (DEVOLUCION, "Venta anulada (regresa al stock)"),
+        (MERMA, "Merma"),
+        (AJUSTE, "Ajuste por conteo"),
+    ]
+    MOTIVO_MERMA_CHOICES = [
+        ("vencido", "Se venció"),
+        ("danado", "Golpeado o dañado"),
+        ("maduro", "Se pasó de maduro"),
+        ("perdida", "Pérdida o robo"),
+        ("consumo", "Consumo interno o muestra"),
+        ("otro", "Otro motivo"),
+    ]
+
+    id_movimiento = models.BigAutoField(primary_key=True)
+    producto = models.ForeignKey(
+        Producto, on_delete=models.CASCADE, related_name="movimientos", verbose_name="Producto"
+    )
+    lote = models.ForeignKey(
+        LoteProducto, on_delete=models.SET_NULL, null=True, blank=True, related_name="movimientos",
+        verbose_name="Lote",
+    )
+    fecha = models.DateTimeField(default=timezone.now, verbose_name="Fecha")
+    tipo = models.CharField(max_length=12, choices=TIPO_CHOICES, verbose_name="Tipo")
+    motivo = models.CharField(
+        max_length=12, choices=MOTIVO_MERMA_CHOICES, blank=True, default="", verbose_name="Motivo de la merma"
+    )
+    cantidad = models.DecimalField(
+        max_digits=12, decimal_places=3, verbose_name="Cantidad", help_text="Positiva si entra, negativa si sale."
+    )
+    saldo = models.DecimalField(max_digits=12, decimal_places=3, verbose_name="Stock después del movimiento")
+    costo_unitario = models.DecimalField(
+        max_digits=12, decimal_places=2, default=Decimal("0.00"), verbose_name="Costo unitario"
+    )
+    venta = models.ForeignKey(
+        Venta, on_delete=models.SET_NULL, null=True, blank=True, related_name="movimientos", verbose_name="Venta"
+    )
+    pedido = models.ForeignKey(
+        "PedidoProveedor", on_delete=models.SET_NULL, null=True, blank=True, related_name="movimientos",
+        verbose_name="Pedido a proveedor",
+    )
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="movimientos_inventario", verbose_name="Registrado por",
+    )
+    nota = models.CharField(max_length=200, blank=True, default="", verbose_name="Nota")
+
+    class Meta:
+        verbose_name = "Movimiento de inventario (kardex)"
+        verbose_name_plural = "Kardex de inventario"
+        db_table = "movimientos_inventario"
+        ordering = ["-fecha", "-id_movimiento"]
+        indexes = [
+            models.Index(fields=["producto", "fecha"], name="mov_prod_fecha_idx"),
+            models.Index(fields=["tipo", "fecha"], name="mov_tipo_fecha_idx"),
+        ]
+
+    @property
+    def valor(self):
+        """Valor a costo del movimiento (positivo), p. ej. lo que se perdió en una merma."""
+        return round(abs(self.cantidad) * self.costo_unitario, 2)
+
+    def __str__(self):
+        return f"{self.get_tipo_display()} {self.producto.nombre}: {self.cantidad:+} → {self.saldo}"
 
 
 # ==============================================================================

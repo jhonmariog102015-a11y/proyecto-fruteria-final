@@ -5,7 +5,7 @@ Vistas de la app principal, agrupadas por área:
   panel     dashboard, productos, CSV        usuarios  personal y roles
   pedidos   proveedores y mercado            ventas    ventas del panel
   api       endpoints JSON                   gestion   CRUD de /gestion/
-  respaldos copias de seguridad cifradas
+  respaldos copias de seguridad cifradas    bodega    lotes, mermas, reabastecer, kardex
 
 Se reexportan aquí para que config/urls.py y principal/urls.py importen desde
 "principal.views" sin conocer el módulo concreto.
@@ -75,6 +75,18 @@ from .api import (  # noqa: F401
     registrar_pedido_whatsapp,
     catalogo_tiempo_real_api,
     estado_tiempo_real_api,
+)
+from .bodega import (  # noqa: F401
+    vencimientos_api,
+    mermas_api,
+    reabastecer_api,
+    kardex_api,
+    exportar_kardex_csv,
+    registrar_merma_api,
+    registrar_entrada_api,
+    registrar_conteo_api,
+    dar_baja_lote_api,
+    cambiar_vencimiento_api,
 )
 # Herramientas del rediseño de prueba (responden 404 fuera de ?tema=prueba)
 from .operacion import (  # noqa: F401

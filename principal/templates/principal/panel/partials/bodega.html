@@ -1,0 +1,255 @@
+{% comment %}
+Sección «Bodega» del panel. Los datos de cada pestaña los pide static/js/panel/bodega.js
+a /dashboard/bodega/… solo cuando se abre la pestaña.
+{% endcomment %}
+<section id="seccion-bodega" class="dashboard-section pn-section" hidden aria-labelledby="bdTitulo">
+  <h2 class="pn-sr" id="bdTitulo">Bodega</h2>
+
+  <div class="pn-kpis">
+    <article class="pn-kpi" id="bdKpiRojo">
+      <span class="pn-kpi-label">Vencidos o vencen hoy / mañana</span>
+      <strong class="pn-kpi-value" data-bd="rojo">{{ pendientes.lotes_rojo }}</strong>
+      <span class="pn-kpi-foot">lotes con existencias</span>
+    </article>
+    <article class="pn-kpi" id="bdKpiAmarillo">
+      <span class="pn-kpi-label">Vencen en los próximos días</span>
+      <strong class="pn-kpi-value" data-bd="amarillo">{{ pendientes.lotes_amarillo }}</strong>
+      <span class="pn-kpi-foot">conviene ponerlos en oferta</span>
+    </article>
+    <article class="pn-kpi">
+      <span class="pn-kpi-label">Valor en riesgo</span>
+      <strong class="pn-kpi-value" data-bd="riesgo">—</strong>
+      <span class="pn-kpi-foot">a costo, de los lotes en rojo y amarillo</span>
+    </article>
+    <article class="pn-kpi">
+      <span class="pn-kpi-label">Mermas · 30 días</span>
+      <strong class="pn-kpi-value" data-bd="merma">—</strong>
+      <span class="pn-kpi-foot" data-bd="merma-pct">a costo</span>
+    </article>
+  </div>
+
+  <div class="pn-actions bd-acciones">
+    <button type="button" class="pn-btn pn-btn--primary" data-bd-accion="entrada">+ Entrada de mercancía</button>
+    <button type="button" class="pn-btn" data-bd-accion="merma">Registrar merma</button>
+    <button type="button" class="pn-btn" data-bd-accion="conteo">Conteo físico</button>
+    <a class="pn-btn" href="{% url 'bodega_kardex_csv' %}" data-bd-csv>Descargar kardex (CSV, 30 días)</a>
+  </div>
+  <p class="bd-aviso" id="bdAviso" role="status" aria-live="polite" hidden></p>
+
+  <div class="pn-tabs" role="tablist" aria-label="Bodega">
+    <button type="button" role="tab" class="pn-tab active" aria-selected="true" data-tab="vencimientos">Vencimientos</button>
+    <button type="button" role="tab" class="pn-tab" aria-selected="false" data-tab="reabastecer">Qué pedir</button>
+    <button type="button" role="tab" class="pn-tab" aria-selected="false" data-tab="mermas">Mermas</button>
+    <button type="button" role="tab" class="pn-tab" aria-selected="false" data-tab="kardex">Kardex</button>
+  </div>
+
+  <!-- Vencimientos -->
+  <article class="pn-card pn-tabpanel" data-tabpanel="vencimientos" role="tabpanel">
+    <header class="pn-card-head">
+      <div>
+        <h3 class="pn-h2">Lotes por vencer</h3>
+        <p class="pn-muted" id="bdUmbral">Rojo: vence hoy o mañana (o ya venció). Amarillo: vence en los próximos días.</p>
+      </div>
+    </header>
+    <div class="pn-chips" role="group" aria-label="Filtrar lotes" id="bdFiltrosLotes">
+      <button type="button" class="pn-chip active" data-filtro="todos">Todos <span>0</span></button>
+      <button type="button" class="pn-chip pn-chip--danger" data-filtro="rojo">Rojo <span>0</span></button>
+      <button type="button" class="pn-chip pn-chip--warn" data-filtro="amarillo">Amarillo <span>0</span></button>
+      <button type="button" class="pn-chip" data-filtro="ok">Al día <span>0</span></button>
+    </div>
+    <div class="pn-table-wrap">
+      <table class="pn-table bd-tabla" id="bdTablaLotes">
+        <thead>
+          <tr>
+            <th>Producto</th>
+            <th>Vence</th>
+            <th class="num">Queda</th>
+            <th class="num">Valor</th>
+            <th>Llegó</th>
+            <th class="acciones">Acciones</th>
+          </tr>
+        </thead>
+        <tbody><tr><td colspan="6" class="pn-empty">Cargando lotes…</td></tr></tbody>
+      </table>
+    </div>
+  </article>
+
+  <!-- Qué pedir -->
+  <article class="pn-card pn-tabpanel" data-tabpanel="reabastecer" role="tabpanel" hidden>
+    <header class="pn-card-head">
+      <div>
+        <h3 class="pn-h2">Qué pedir al proveedor</h3>
+        <p class="pn-muted">Según lo que se vende cada día de la semana, la merma, lo que ya viene en camino y el stock mínimo. Lo vencido no cuenta como stock.</p>
+      </div>
+      <div class="pn-actions">
+        <label class="bd-campo">Ventas de los últimos
+          <select id="bdDias" class="form-select">
+            <option value="7">7 días</option>
+            <option value="14" selected>14 días</option>
+            <option value="30">30 días</option>
+          </select>
+        </label>
+        <label class="bd-campo">Cubrir
+          <select id="bdCobertura" class="form-select">
+            <option value="1">1 día</option>
+            <option value="2">2 días</option>
+            <option value="3" selected>3 días</option>
+            <option value="5">5 días</option>
+            <option value="7">7 días</option>
+          </select>
+        </label>
+        <button type="button" class="pn-btn" id="bdCopiarPedido" title="Copia la lista agrupada por proveedor para pegarla en WhatsApp">Copiar lista</button>
+      </div>
+    </header>
+    <p class="pn-muted bd-nota" id="bdNotaReab" hidden></p>
+    <div class="pn-table-wrap">
+      <table class="pn-table bd-tabla" id="bdTablaReab">
+        <thead>
+          <tr>
+            <th>Producto</th>
+            <th class="num">Stock útil</th>
+            <th class="num">Sale al día</th>
+            <th>Alcanza para</th>
+            <th class="num">En camino</th>
+            <th class="num">Pedir</th>
+            <th class="num">Costo aprox.</th>
+          </tr>
+        </thead>
+        <tbody><tr><td colspan="7" class="pn-empty">Cargando…</td></tr></tbody>
+        <tfoot><tr><td colspan="6" class="num"><strong>Total aproximado</strong></td><td class="num"><strong id="bdTotalReab">—</strong></td></tr></tfoot>
+      </table>
+    </div>
+  </article>
+
+  <!-- Mermas -->
+  <article class="pn-card pn-tabpanel" data-tabpanel="mermas" role="tabpanel" hidden>
+    <header class="pn-card-head">
+      <div>
+        <h3 class="pn-h2">Mermas</h3>
+        <p class="pn-muted" id="bdResumenMermas">Lo que se perdió, valorado a costo.</p>
+      </div>
+      <div class="pn-segmented" role="group" aria-label="Período de las mermas" id="bdPeriodoMermas">
+        <button type="button" data-dias="7">7 días</button>
+        <button type="button" data-dias="14">14 días</button>
+        <button type="button" data-dias="30" class="active">30 días</button>
+      </div>
+    </header>
+    <div class="bd-grid">
+      <div>
+        <h4 class="bd-h3">Por motivo</h4>
+        <ul class="bd-barras" id="bdMermasMotivo"><li class="pn-muted">Cargando…</li></ul>
+      </div>
+      <div>
+        <h4 class="bd-h3">Productos que más se pierden</h4>
+        <ul class="bd-barras" id="bdMermasProducto"><li class="pn-muted">Cargando…</li></ul>
+      </div>
+    </div>
+    <h4 class="bd-h3">Últimos registros</h4>
+    <div class="pn-table-wrap">
+      <table class="pn-table bd-tabla" id="bdTablaMermas">
+        <thead>
+          <tr><th>Fecha</th><th>Producto</th><th>Motivo</th><th class="num">Cantidad</th><th class="num">Valor</th><th>Registró</th></tr>
+        </thead>
+        <tbody><tr><td colspan="6" class="pn-empty">Cargando…</td></tr></tbody>
+      </table>
+    </div>
+  </article>
+
+  <!-- Kardex -->
+  <article class="pn-card pn-tabpanel" data-tabpanel="kardex" role="tabpanel" hidden>
+    <header class="pn-card-head">
+      <div>
+        <h3 class="pn-h2">Kardex por producto</h3>
+        <p class="pn-muted">Cada entrada y salida con el stock que quedó. Se llena solo con las ventas, recepciones, mermas y conteos.</p>
+      </div>
+      <div class="pn-actions">
+        <label class="bd-campo">Producto
+          <select id="bdKardexProducto" class="form-select"><option value="">Elige un producto…</option></select>
+        </label>
+        <label class="bd-campo">Movimiento
+          <select id="bdKardexTipo" class="form-select">
+            <option value="">Todos</option>
+            <option value="venta">Ventas</option>
+            <option value="devolucion">Ventas anuladas</option>
+            <option value="entrada">Entradas</option>
+            <option value="merma">Mermas</option>
+            <option value="ajuste">Ajustes por conteo</option>
+            <option value="inicial">Stock inicial</option>
+          </select>
+        </label>
+      </div>
+    </header>
+    <p class="pn-muted bd-nota" id="bdKardexResumen" hidden></p>
+    <div class="pn-table-wrap">
+      <table class="pn-table bd-tabla" id="bdTablaKardex">
+        <thead>
+          <tr>
+            <th>Fecha</th><th>Movimiento</th><th class="num">Entra</th><th class="num">Sale</th><th class="num">Saldo</th>
+            <th>Lote</th><th>Registró</th><th>Nota</th>
+          </tr>
+        </thead>
+        <tbody><tr><td colspan="8" class="pn-empty">Elige un producto para ver su kardex.</td></tr></tbody>
+      </table>
+    </div>
+    <div class="pn-pager" id="bdKardexPager"></div>
+  </article>
+</section>
+
+<!-- Formulario de bodega: entrada, merma o conteo (bodega.js arma los campos) -->
+<div class="dash-modal-overlay" id="modalBodega">
+  <div class="dash-modal" role="dialog" aria-modal="true" aria-labelledby="bdModalTitulo">
+    <div class="dash-modal-header">
+      <h3 id="bdModalTitulo">Bodega</h3>
+      <button type="button" class="dash-modal-close" data-bd-cerrar aria-label="Cerrar">✕</button>
+    </div>
+    <form id="bdForm" novalidate>
+      <div class="dash-modal-body">
+        <div class="form-group">
+          <label for="bdCampoProducto">Producto *</label>
+          <select id="bdCampoProducto" class="form-select" required></select>
+          <small class="form-hint" id="bdCampoStock"></small>
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="bdCampoCantidad" id="bdEtiquetaCantidad">Cantidad *</label>
+            <input type="text" inputmode="decimal" id="bdCampoCantidad" class="form-input" autocomplete="off" required>
+          </div>
+          <div class="form-group" data-solo="merma">
+            <label for="bdCampoMotivo">Motivo *</label>
+            <select id="bdCampoMotivo" class="form-select">
+              <option value="vencido">Se venció</option>
+              <option value="danado">Golpeado o dañado</option>
+              <option value="maduro">Se pasó de maduro</option>
+              <option value="perdida">Pérdida o robo</option>
+              <option value="consumo">Consumo interno o muestra</option>
+              <option value="otro">Otro motivo</option>
+            </select>
+          </div>
+          <div class="form-group" data-solo="entrada">
+            <label for="bdCampoVence">Vence</label>
+            <input type="date" id="bdCampoVence" class="form-input">
+          </div>
+        </div>
+        <div class="form-row-2">
+          <div class="form-group" data-solo="merma">
+            <label for="bdCampoLote">Lote</label>
+            <select id="bdCampoLote" class="form-select"><option value="">El que vence primero</option></select>
+          </div>
+          <div class="form-group" data-solo="entrada">
+            <label for="bdCampoCosto">Costo por unidad</label>
+            <input type="text" inputmode="decimal" id="bdCampoCosto" class="form-input" placeholder="El costo actual del producto">
+          </div>
+          <div class="form-group">
+            <label for="bdCampoNota">Nota</label>
+            <input type="text" id="bdCampoNota" class="form-input" maxlength="200" autocomplete="off">
+          </div>
+        </div>
+        <p class="bd-error" id="bdFormError" role="alert" hidden></p>
+      </div>
+      <div class="dash-modal-footer">
+        <button type="button" class="btn-secondary-dash" data-bd-cerrar>Cancelar</button>
+        <button type="submit" class="btn-primary-dash" id="bdFormGuardar">Guardar</button>
+      </div>
+    </form>
+  </div>
+</div>

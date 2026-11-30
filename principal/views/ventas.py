@@ -14,6 +14,7 @@ from django.utils import timezone
 from ..models import Cliente, DetalleVenta, Producto, Venta
 from ..permisos import admin_requerido, personal_requerido
 from ..servicios.navegacion import redirigir_dashboard
+from ..servicios import inventario
 from ..servicios.numeros import decimal_finito as _decimal_finito
 
 
@@ -76,12 +77,13 @@ def _extraer_items_post_venta(post_data):
     return []
 
 
-def _sincronizar_stock_venta(venta, revertir=False):
+def _sincronizar_stock_venta(venta, revertir=False, usuario=None):
     """
     Aplica o revierte de forma atómica el descuento de stock de los productos asociados
-    a una Venta a través de sus registros DetalleVenta.
+    a una Venta a través de sus registros DetalleVenta. Cada cambio queda en el kardex y
+    sale de los lotes que vencen primero; al revertir, regresa a esos mismos lotes.
     """
-    detalles = list(venta.detalles.select_related('producto').all())
+    detalles = list(venta.detalles.all())
     if not detalles:
         return
 
@@ -94,11 +96,7 @@ def _sincronizar_stock_venta(venta, revertir=False):
                 if prod:
                     # Descuento exacto (sin recortar en 0) para que la reversión sea simétrica
                     # y anular/eliminar la venta devuelva exactamente lo descontado.
-                    nuevo_stock = round(Decimal(str(prod.stock_actual or 0)) - d.cantidad, 3)
-                    prod.stock_actual = nuevo_stock
-                    if nuevo_stock <= Decimal('0.000'):
-                        prod.estado = 'Agotado'
-                    prod.save()
+                    inventario.descontar_venta(venta, prod, d.cantidad, usuario)
         venta.stock_descontado = True
         venta.save(update_fields=['stock_descontado'])
 
@@ -107,17 +105,13 @@ def _sincronizar_stock_venta(venta, revertir=False):
             if d.producto_id:
                 prod = Producto.objects.select_for_update().filter(pk=d.producto_id).first()
                 if prod:
-                    nuevo_stock = round(Decimal(str(prod.stock_actual or 0)) + d.cantidad, 3)
-                    prod.stock_actual = nuevo_stock
-                    if nuevo_stock > Decimal('0.000') and prod.estado == 'Agotado':
-                        prod.estado = 'Disponible'
-                    prod.save()
+                    inventario.reintegrar_venta(venta, prod, d.cantidad, usuario)
         venta.stock_descontado = False
         if not revertir:
             venta.save(update_fields=['stock_descontado'])
 
 
-def _guardar_detalles_venta(venta, items_list):
+def _guardar_detalles_venta(venta, items_list, usuario=None):
     """
     Reconstruye las líneas DetalleVenta de una venta a partir de una lista de diccionarios
     [{'id': ..., 'nombre': ..., 'precio': ..., 'cantidad': ...}], tomando el costo real
@@ -127,7 +121,7 @@ def _guardar_detalles_venta(venta, items_list):
         return
 
     if venta.stock_descontado:
-        _sincronizar_stock_venta(venta, revertir=True)
+        _sincronizar_stock_venta(venta, revertir=True, usuario=usuario)
 
     venta.detalles.all().delete()
 
@@ -201,9 +195,9 @@ def crear_venta_dashboard(request):
                 **datos
             )
             if items_post:
-                _guardar_detalles_venta(nueva_venta, items_post)
+                _guardar_detalles_venta(nueva_venta, items_post, request.user)
             _cuadrar_totales_con_lineas(nueva_venta, _decimal_finito(request.POST.get('descuento')))
-            _sincronizar_stock_venta(nueva_venta)
+            _sincronizar_stock_venta(nueva_venta, usuario=request.user)
 
         messages.success(
             request,
@@ -231,9 +225,9 @@ def editar_venta_dashboard(request, id_venta):
             venta.save()
             items_post = _extraer_items_post_venta(request.POST)
             if items_post:
-                _guardar_detalles_venta(venta, items_post)
+                _guardar_detalles_venta(venta, items_post, request.user)
             _cuadrar_totales_con_lineas(venta, _decimal_finito(request.POST.get('descuento')))
-            _sincronizar_stock_venta(venta)
+            _sincronizar_stock_venta(venta, usuario=request.user)
 
         messages.success(request, f"¡Venta #VTA-{venta.id_venta} actualizada exitosamente!")
 
@@ -250,7 +244,7 @@ def eliminar_venta_dashboard(request, id_venta):
             venta = get_object_or_404(Venta.objects.select_for_update(), pk=id_venta)
             num_venta = venta.id_venta
             if venta.stock_descontado:
-                _sincronizar_stock_venta(venta, revertir=True)
+                _sincronizar_stock_venta(venta, revertir=True, usuario=request.user)
             venta.delete()
         messages.success(request, f"La venta #VTA-{num_venta} fue eliminada del sistema.")
     else:

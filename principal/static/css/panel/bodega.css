@@ -1,0 +1,65 @@
+/* ============================================================================
+ * BODEGA (principal/static/css/panel/bodega.css)
+ * Solo lo propio de la sección Bodega; el resto reutiliza las clases .pn-* y
+ * las variables --pn-* de dashboard.css (tarjetas, tablas, insignias, pestañas).
+ * ========================================================================== */
+.pn-nav-svg { width: 18px; height: 18px; flex-shrink: 0; opacity: 0.85; }
+.pn-nav-count--danger { background: var(--pn-danger); color: #fff; }
+
+.bd-acciones { margin-top: -4px; }
+.bd-aviso {
+  padding: 10px 14px; border-radius: var(--pn-radius-sm);
+  border: 1px solid #bfe5cc; background: var(--pn-ok-soft); color: #11592c; font-weight: 600;
+}
+.bd-aviso[data-tipo="error"] { border-color: #f4c4c0; background: var(--pn-danger-soft); color: #8c231d; }
+.bd-error {
+  margin-top: 10px; padding: 8px 12px; border-radius: var(--pn-radius-sm);
+  background: var(--pn-danger-soft); color: #8c231d; font-weight: 600;
+}
+.form-hint { display: block; margin-top: 4px; font-size: 12px; color: var(--pn-text-3); line-height: 1.35; }
+#modalBodega .form-group[hidden] { display: none !important; }
+
+.bd-campo { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--pn-text-2); white-space: nowrap; }
+.bd-campo select {
+  height: 36px; padding: 0 10px; width: auto; min-width: 110px;
+  border: 1px solid var(--pn-border-strong); border-radius: 9px; background: var(--pn-surface);
+  font: inherit; font-weight: 600; color: var(--pn-text);
+}
+#bdKardexProducto { min-width: 220px; max-width: 340px; }
+.bd-nota { margin: -4px 0 12px; font-size: 13px; }
+.bd-h3 { margin: 18px 0 10px; font-size: 13px; font-weight: 750; color: var(--pn-text-2); text-transform: uppercase; letter-spacing: 0.03em; }
+
+/* Franja de color a la izquierda según el vencimiento del lote */
+.bd-tabla tr.bd-nivel-vencido > td:first-child,
+.bd-tabla tr.bd-nivel-rojo > td:first-child { box-shadow: inset 3px 0 0 var(--pn-danger); }
+.bd-tabla tr.bd-nivel-amarillo > td:first-child { box-shadow: inset 3px 0 0 #e0a01c; }
+.bd-tabla tr.bd-nivel-ok > td:first-child { box-shadow: inset 3px 0 0 var(--pn-ok); }
+.bd-tabla tr.bd-nivel-vencido > td { background: #fff8f7; }
+
+.bd-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--pn-gap); }
+.bd-barras { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.bd-barras li {
+  display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(60px, 1fr) 92px; align-items: center; gap: 10px;
+  font-size: 13px; font-variant-numeric: tabular-nums;
+}
+.bd-barras li > strong { text-align: right; }
+.bd-barra-texto { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bd-barra { height: 8px; border-radius: 999px; background: #e7ece9; overflow: hidden; }
+.bd-barra > span { display: block; height: 100%; border-radius: inherit; background: var(--pn-danger); opacity: 0.75; }
+
+#seccion-bodega .pn-tabs { overflow-x: auto; scrollbar-width: none; }
+#seccion-bodega .pn-tab { white-space: nowrap; flex-shrink: 0; }
+
+@media (max-width: 640px) {
+  #seccion-bodega .pn-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  #seccion-bodega .pn-kpi { padding: 12px; }
+  #seccion-bodega .pn-kpi-value { font-size: 20px; }
+  #seccion-bodega .pn-kpi-label { font-size: 12px; }
+}
+
+@media (max-width: 760px) {
+  .bd-grid { grid-template-columns: minmax(0, 1fr); }
+  .bd-campo { white-space: normal; }
+  #bdKardexProducto { min-width: 0; max-width: 100%; }
+  .bd-acciones .pn-btn { flex: 1 1 calc(50% - 8px); justify-content: center; }
+}

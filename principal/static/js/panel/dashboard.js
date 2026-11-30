@@ -41,6 +41,7 @@
   const SECCIONES = {
     resumen: ['Resumen', 'Cómo va el negocio y qué necesita atención'],
     inventario: ['Inventario', 'Productos, existencias, costos y precios'],
+    bodega: ['Bodega', 'Vencimientos por lote, mermas, qué pedir y kardex de cada producto'],
     ventas: ['Ventas', 'Historial de ventas y cómo pagan los clientes'],
     proveedores: ['Proveedores', 'Pedido del día, recepción de mercancía y pagos'],
     usuarios: ['Usuarios', 'Personal con acceso al panel y sus roles'],
@@ -139,8 +140,10 @@
       estado.ventasTabla.filtro = filtro;
       estado.ventasTabla.pagina = 1;
       renderPeriodo();
+    } else if (seccion === 'bodega') {
+      if (typeof window.bodegaIr === 'function') window.bodegaIr(filtro);
     } else if (seccion === 'proveedores' && filtro === 'pedido') {
-      activarTab('pedido');
+      activarTab('pedido', document.getElementById('seccion-proveedores'));
       const sw = document.getElementById('pnSoloPedidos');
       if (sw) { sw.checked = true; estado.soloPedidos = true; }
       filtrarPedidos();
@@ -206,6 +209,8 @@
       cambio_precio: Number(document.querySelector('[data-valor="cambio_precio"]')?.textContent || 0),
       pedidos_por_recibir: pend.pedidos_por_recibir || 0,
       ventas_pendientes: pend.ventas_pendientes || 0,
+      lotes_rojo: pend.lotes_rojo || 0,
+      lotes_amarillo: pend.lotes_amarillo || 0,
     };
     let visibles = 0;
     document.querySelectorAll('.pn-alert[data-cuenta]').forEach(btn => {
@@ -217,6 +222,11 @@
     });
     const ok = document.getElementById('pnTodoEnOrden');
     if (ok) ok.hidden = visibles > 0;
+    const nav = document.getElementById('pnNavBodegaCount');
+    if (nav) {
+      nav.textContent = valores.lotes_rojo;
+      nav.hidden = valores.lotes_rojo <= 0;
+    }
   }
 
   function renderInventarioValor() {
@@ -627,6 +637,7 @@
         <td>${cambio}</td>
         <td class="acciones">
           <button type="button" class="pn-icon-btn" data-detalle aria-expanded="${abierto}" title="Ver bulto y merma">Detalle</button>
+          <button type="button" class="pn-icon-btn" data-id="${Number(p.id)}" onclick="abrirKardexProducto(${Number(p.id)})" title="Entradas, salidas, lotes y mermas de este producto">Kardex</button>
           <button type="button" class="pn-icon-btn"
             data-id="${Number(p.id)}" data-codigo="${esc(p.codigo_original)}" data-tipo="${esc(p.tipo_item || 'P')}"
             data-proveedor="${p.proveedor_id ?? ''}" data-nombre="${esc(p.nombre)}" data-categoria="${p.categoria_id ?? ''}"
@@ -635,7 +646,7 @@
             data-redondeo="${p.redondeo_comercial ? 'true' : 'false'}" data-modo-redondeo="${esc(p.modo_redondeo || 'cercano')}"
             data-costo="${Number(p.costo_compra) || 0}" data-precio="${Number(p.precio_venta_unitario) || 0}"
             data-oferta="${p.en_oferta ? 'true' : 'false'}" data-precio-oferta="${p.precio_oferta ?? ''}"
-            data-stock="${Number(p.stock_actual) || 0}" data-stock-min="${Number(p.stock_minimo) || 0}"
+            data-stock="${Number(p.stock_actual) || 0}" data-stock-min="${Number(p.stock_minimo) || 0}" data-vida-util="${Number(p.vida_util_dias) || 0}"
             data-unidad="${unidad}" data-origen="${esc(p.origen)}" data-imagen="${esc(p.imagen_url)}" data-estado="${esc(p.estado)}"
             onclick="abrirModalEditar(this)">Editar</button>
           ${eliminar}
@@ -777,13 +788,15 @@
   // --------------------------------------------------------------------------
   // Proveedores y usuarios
   // --------------------------------------------------------------------------
-  function activarTab(nombre) {
-    document.querySelectorAll('.pn-tab').forEach(t => {
+  function activarTab(nombre, contenedor) {
+    // Cada sección tiene sus propias pestañas: solo se tocan las de esa sección.
+    const raiz = contenedor || document;
+    raiz.querySelectorAll('.pn-tab').forEach(t => {
       const activa = t.dataset.tab === nombre;
       t.classList.toggle('active', activa);
       t.setAttribute('aria-selected', activa ? 'true' : 'false');
     });
-    document.querySelectorAll('.pn-tabpanel').forEach(p => { p.hidden = p.dataset.tabpanel !== nombre; });
+    raiz.querySelectorAll('.pn-tabpanel').forEach(p => { p.hidden = p.dataset.tabpanel !== nombre; });
   }
 
   function filtrarPedidos() {
@@ -1034,7 +1047,8 @@
   // --------------------------------------------------------------------------
   function firmaOperacion(data) {
     // Cambios que exigen recargar tablas renderizadas en el servidor (inventario / pedidos)
-    return JSON.stringify([(data.pendientes || {}).pedidos_por_recibir]);
+    const pend = data.pendientes || {};
+    return JSON.stringify([pend.pedidos_por_recibir, pend.firma_pedidos]);
   }
 
   function indicador(estadoSync) {
@@ -1117,6 +1131,9 @@
       renderConteosInventario();
       llenarListasProductos();
 
+      // La sección Bodega vuelve a pedir su pestaña abierta (vencimientos, kardex…).
+      document.dispatchEvent(new CustomEvent('panel:datos-actualizados', { detail: { productos: data.productos_resumen, pendientes: data.pendientes } }));
+
       if (firma !== estado.firmaOperacion) {
         estado.firmaOperacion = firma;
         const aviso = document.getElementById('pnAvisoRecarga');
@@ -1174,7 +1191,7 @@
       });
     });
 
-    document.querySelectorAll('.pn-tab').forEach(tab => tab.addEventListener('click', () => activarTab(tab.dataset.tab)));
+    document.querySelectorAll('.pn-tab').forEach(tab => tab.addEventListener('click', () => activarTab(tab.dataset.tab, tab.closest('.pn-section'))));
     document.getElementById('pnSoloPedidos')?.addEventListener('change', (e) => {
       estado.soloPedidos = e.target.checked;
       filtrarPedidos();

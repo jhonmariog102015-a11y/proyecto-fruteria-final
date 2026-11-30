@@ -19,8 +19,9 @@ from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 from .models import (
     Categoria, Proveedor, Producto, PedidoProveedor, HistorialMercadoProveedor,
-    Cliente, RegistroLogin, PerfilUsuario, Venta, DetalleVenta
+    Cliente, RegistroLogin, PerfilUsuario, Venta, DetalleVenta, LoteProducto, MovimientoInventario
 )
+from .servicios import inventario
 
 
 class FruteriaAdminMediaMixin:
@@ -112,6 +113,43 @@ class ProductoAdmin(FruteriaAdminMediaMixin, admin.ModelAdmin):
             badge_bg, color, margen_str, pct_str
         )
 
+
+    def save_model(self, request, obj, form, change):
+        # El stock editado aquí también queda en el kardex (y mueve los lotes si baja).
+        anterior = (Producto.objects.filter(pk=obj.pk).values_list('stock_actual', flat=True).first()
+                    if change else None)
+        super().save_model(request, obj, form, change)
+        inventario.registrar_cambio_directo(
+            obj, anterior if anterior is not None else 0, request.user, creado=not change,
+            nota='Editado en la administración técnica' if change else '',
+        )
+
+
+@admin.register(LoteProducto)
+class LoteProductoAdmin(FruteriaAdminMediaMixin, admin.ModelAdmin):
+    list_display = ('id_lote', 'producto', 'proveedor', 'fecha_ingreso', 'fecha_vencimiento',
+                    'cantidad_inicial', 'cantidad_disponible', 'costo_unitario')
+    list_filter = ('fecha_vencimiento',)
+    search_fields = ('producto__nombre', 'producto__codigo')
+    raw_id_fields = ('producto', 'proveedor', 'pedido')
+
+
+@admin.register(MovimientoInventario)
+class MovimientoInventarioAdmin(FruteriaAdminMediaMixin, admin.ModelAdmin):
+    """El kardex es un registro histórico: se consulta, no se edita."""
+    list_display = ('fecha', 'producto', 'tipo', 'motivo', 'cantidad', 'saldo', 'lote', 'venta', 'usuario', 'nota')
+    list_filter = ('tipo', 'motivo')
+    search_fields = ('producto__nombre', 'producto__codigo', 'nota')
+    date_hierarchy = 'fecha'
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 @admin.register(PedidoProveedor)
 class PedidoProveedorAdmin(FruteriaAdminMediaMixin, admin.ModelAdmin):

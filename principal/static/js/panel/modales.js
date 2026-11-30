@@ -216,6 +216,8 @@ function abrirModalEditar(btn) {
   document.getElementById('edit_precio').value = parseFloat(precio) || '';
   document.getElementById('edit_stock').value = parseFloat(stock) || 0;
   document.getElementById('edit_stock_min').value = parseFloat(stockMin) || 0;
+  const vidaUtil = document.getElementById('edit_vida_util');
+  if (vidaUtil) vidaUtil.value = parseInt(btn.getAttribute('data-vida-util'), 10) || 0;
   document.getElementById('edit_unidad').value = unidad || 'kg';
   document.getElementById('edit_origen').value = origen || '';
   document.getElementById('edit_imagen').value = imagen || '';

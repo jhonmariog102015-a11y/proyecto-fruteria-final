@@ -3,6 +3,7 @@
 # Proveedores y pedidos de mercado por sede: recepción, nuevo día de mercado y orden de pedido.
 # ==============================================================================
 
+from datetime import date
 from decimal import Decimal
 from urllib.parse import quote
 from django.contrib import messages
@@ -13,9 +14,29 @@ from django.utils import timezone
 from ..forms import ProveedorForm
 from ..models import HistorialMercadoProveedor, PedidoProveedor, Producto, Proveedor, limpiar_telefono_whatsapp
 from ..permisos import admin_requerido, personal_requerido
+from ..servicios import inventario
 from ..servicios.navegacion import redirigir_dashboard
 from ..servicios.numeros import decimal_finito
 
+
+
+def _costo_unitario_pedido(producto, costo_bulto):
+    """Costo por kg/unidad útil del bulto recibido (descontando la merma del bulto)."""
+    utiles = producto.unidades_utiles_bulto
+    if costo_bulto and costo_bulto > 0 and utiles and utiles > 0:
+        return round(Decimal(str(costo_bulto)) / utiles, 2)
+    return producto.costo_compra
+
+
+def _fecha_vencimiento_post(request, producto):
+    """Vencimiento escrito en el formulario de recepción; si no viene, el sugerido por el producto."""
+    texto = (request.POST.get('fecha_vencimiento') or '').strip()
+    if texto:
+        try:
+            return date.fromisoformat(texto)
+        except ValueError:
+            pass
+    return inventario.vencimiento_sugerido(producto)
 
 @personal_requerido
 def guardar_pedido_proveedor_dashboard(request):
@@ -96,17 +117,23 @@ def guardar_pedido_proveedor_dashboard(request):
             if 'pago_mercado_anterior' in request.POST or not pedido.pk:
                 pedido.pago_mercado_anterior = pago_ant
 
+            unidades_ingreso = Decimal('0')
             if confirmar_stock and not pedido.recibido_confirmado:
                 bultos_efectivos = cant_recb if cant_recb > 0 else pedido.cantidad_pedida
                 if bultos_efectivos > 0:
                     pedido.cantidad_recibida = bultos_efectivos
                     unidades_ingreso = round(bultos_efectivos * producto.unidades_utiles_bulto, 2)
-                    producto.stock_actual = round(Decimal(str(producto.stock_actual or 0)) + unidades_ingreso, 3)
-                    if producto.stock_actual > 0 and producto.estado == 'Agotado':
-                        producto.estado = 'Disponible'
                     pedido.recibido_confirmado = True
 
             pedido.save()
+            if unidades_ingreso > 0:
+                # Entra como un lote nuevo (con su vencimiento) y queda en el kardex.
+                inventario.registrar_entrada(
+                    producto, unidades_ingreso, request.user, pedido=pedido, proveedor=proveedor,
+                    costo_unitario=_costo_unitario_pedido(producto, costo_bulto_nuevo),
+                    fecha_vencimiento=_fecha_vencimiento_post(request, producto),
+                    nota=f'Pedido #{pedido.pk}: {pedido.cantidad_recibida:g} bultos',
+                )
 
             # Sincronizar vínculo Producto -> Proveedor y costo real unitario.
             # El precio de venta público solo se sobrescribe si el usuario lo confirma explícitamente
@@ -166,9 +193,12 @@ def confirmar_recepcion_pedido_dashboard(request, id_pedido):
             unidades_ingreso = round(recb_val * producto.unidades_utiles_bulto, 2)
 
             if not ya_estaba_recibido and unidades_ingreso > 0:
-                producto.stock_actual = round(Decimal(str(producto.stock_actual or 0)) + unidades_ingreso, 3)
-                if producto.stock_actual > 0 and producto.estado == 'Agotado':
-                    producto.estado = 'Disponible'
+                inventario.registrar_entrada(
+                    producto, unidades_ingreso, request.user, pedido=pedido, proveedor=pedido.proveedor,
+                    costo_unitario=_costo_unitario_pedido(producto, pedido.costo_bulto),
+                    fecha_vencimiento=_fecha_vencimiento_post(request, producto),
+                    nota=f'Pedido #{pedido.pk}: {recb_val:g} bultos',
+                )
 
             # Actualizar costo unitario real con Merma; precio público solo bajo confirmación o si no tenía precio
             if pedido.costo_bulto > 0:

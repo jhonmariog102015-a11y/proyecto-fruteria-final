@@ -143,6 +143,14 @@
 
           <div class="form-row-2">
             <div class="form-group">
+              <label for="nuevo_vida_util">Días en buen estado</label>
+              <input type="number" step="1" min="0" max="365" id="nuevo_vida_util" name="vida_util_dias" class="form-input" value="5">
+              <small class="form-hint">Desde que llega a la bodega. Con 0 el producto no vence (granos, empaques).</small>
+            </div>
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
               <label for="nuevo_unidad">Unidad de Medida</label>
               <select id="nuevo_unidad" name="unidad_medida" class="form-select">
                 <option value="kg" selected>Kilogramo (kg)</option>
@@ -315,6 +323,17 @@
             <div class="form-group">
               <label for="edit_stock_min">Stock Mínimo (Alerta) *</label>
               <input type="number" step="0.01" id="edit_stock_min" name="stock_minimo" class="form-input" required>
+            </div>
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="edit_vida_util">Días en buen estado</label>
+              <input type="number" step="1" min="0" max="365" id="edit_vida_util" name="vida_util_dias" class="form-input">
+              <small class="form-hint">Con esto se calcula cuándo vence cada lote que llega. 0 = no vence.</small>
+            </div>
+            <div class="form-group">
+              <p class="form-hint">Si cambias el stock aquí, la diferencia queda en el kardex como ajuste. Para contar la bodega usa «Conteo» en la sección Bodega.</p>
             </div>
           </div>
 

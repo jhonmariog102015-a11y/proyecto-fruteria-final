@@ -28,8 +28,8 @@ from django.db import connection, transaction
 from django.utils import timezone
 
 from ..models import (
-    Categoria, Cliente, DetalleVenta, HistorialMercadoProveedor, PedidoProveedor,
-    PerfilUsuario, Producto, Proveedor, RegistroLogin, Venta, recalcular_resumen_ventas,
+    Categoria, Cliente, DetalleVenta, HistorialMercadoProveedor, LoteProducto, MovimientoInventario,
+    PedidoProveedor, PerfilUsuario, Producto, Proveedor, RegistroLogin, Venta, recalcular_resumen_ventas,
 )
 from .metricas import invalidar_cache_metricas
 
@@ -43,7 +43,7 @@ TAMANO_MAXIMO_ARCHIVO = 50 * 1024 * 1024  # 50 MB
 # Orden en que se guardan y se cargan los datos (primero lo que otros referencian).
 MODELOS_RESPALDO = [
     Group, User, PerfilUsuario, RegistroLogin, Cliente, Categoria, Proveedor, Producto,
-    PedidoProveedor, HistorialMercadoProveedor, Venta, DetalleVenta,
+    PedidoProveedor, HistorialMercadoProveedor, Venta, DetalleVenta, LoteProducto, MovimientoInventario,
 ]
 
 # Nombres legibles para el resumen que ve el administrador antes de restaurar.
@@ -58,6 +58,8 @@ NOMBRES_RESUMEN = {
     'principal.historialmercadoproveedor': 'Historial de mercados',
     'principal.cliente': 'Clientes',
     'principal.registrologin': 'Registros de acceso',
+    'principal.loteproducto': 'Lotes de bodega',
+    'principal.movimientoinventario': 'Movimientos del kardex',
 }
 
 

@@ -19,6 +19,11 @@ if 'test' in sys.argv:
 # En las pruebas se apaga para que la suite no se bloquee sola; sus propias pruebas lo encienden.
 LIMITES_INTENTOS_ACTIVOS = 'test' not in sys.argv
 
+# Alertas de vencimiento de los lotes de bodega (principal/servicios/inventario.py):
+# rojo si vence en 1 día o menos (o ya venció), amarillo si vence en 3 días o menos.
+INVENTARIO_DIAS_ALERTA_ROJA = 1
+INVENTARIO_DIAS_ALERTA_AMARILLA = 3
+
 # --- 1. VARIABLES DE ENTORNO (.env) ---
 # Compatible con django-environ o con os.environ para que cualquier persona pueda ejecutar el proyecto.
 try:

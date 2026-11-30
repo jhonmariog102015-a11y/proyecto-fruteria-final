@@ -23,9 +23,9 @@ from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
-from ..models import DetalleVenta, Producto, Venta
+from ..models import DetalleVenta, MovimientoInventario as Mov, Producto, Venta
 from ..permisos import es_administrador, personal_requerido
-from ..servicios import respaldos
+from ..servicios import inventario, respaldos
 from ..servicios.numeros import decimal_finito
 from ..tema import solo_tema_prueba
 from .ventas import ESTADOS_VENTA_VALIDOS, _guardar_detalles_venta, _sincronizar_stock_venta
@@ -218,8 +218,8 @@ def caja_registrar_venta(request):
             medio_pago=medio,
             estado_venta='Completada',
         )
-        _guardar_detalles_venta(venta, lineas)
-        _sincronizar_stock_venta(venta)
+        _guardar_detalles_venta(venta, lineas, request.user)
+        _sincronizar_stock_venta(venta, usuario=request.user)
 
     cambio = (recibido - total) if (medio == 'Efectivo' and recibido) else Decimal('0')
     logger.info('Caja: venta %s por %s registrada por %s', venta.id_venta, total, request.user.username)
@@ -264,7 +264,7 @@ def venta_cambiar_estado(request, id_venta):
             if estado == 'Completada' and venta.origen_venta == ORIGEN_TIENDA_WEB:
                 venta.id_usuario_cajero = request.user
             venta.save()
-            _sincronizar_stock_venta(venta)
+            _sincronizar_stock_venta(venta, usuario=request.user)
     logger.info('Venta %s pasó a %s por %s', venta.id_venta, estado, request.user.username)
     venta = Venta.objects.select_related('id_usuario_cajero').prefetch_related('detalles__producto').get(pk=id_venta)
     return JsonResponse({'ok': True, 'venta': _venta_json(venta)})
@@ -296,14 +296,12 @@ def producto_ajustar_stock(request, id_producto):
         prod = get_object_or_404(Producto.objects.select_for_update(), pk=id_producto)
         anterior = prod.stock_actual
         if modo == 'sumar':
-            prod.stock_actual = anterior + cantidad
+            inventario.registrar_entrada(prod, cantidad, request.user, nota='Ajuste rápido: sumar')
         elif modo == 'restar':
-            prod.stock_actual = max(Decimal('0'), anterior - cantidad)
+            inventario.mover(prod, -min(cantidad, max(anterior, Decimal('0'))), Mov.AJUSTE,
+                             usuario=request.user, nota='Ajuste rápido: restar')
         else:
-            prod.stock_actual = cantidad
-        prod.stock_actual = round(prod.stock_actual, 3)
-        _estado_por_stock(prod)
-        prod.save()
+            inventario.ajustar_por_conteo(prod, cantidad, request.user)
     logger.info('Stock de %s: %s → %s (%s) por %s', prod.nombre, anterior, prod.stock_actual, modo, request.user.username)
     return JsonResponse({'ok': True, 'producto': _producto_json(prod)})
 

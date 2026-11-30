@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="{% static 'css/panel/modales.css' %}?v=1.1">
   <link rel="stylesheet" href="{% static 'css/panel/dashboard.css' %}?v=1.5">
   <link rel="stylesheet" href="{% static 'css/panel/respaldos.css' %}?v=1.1">
+  <link rel="stylesheet" href="{% static 'css/panel/bodega.css' %}?v=1.0">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js" defer></script>
 </head>
 
@@ -33,6 +34,10 @@
         <button type="button" class="pn-nav-item" data-section="inventario" onclick="mostrarSeccion('inventario')">
           <img src="{% static 'assets/icons/sidebar/inventario.svg' %}" alt=""> Inventario
           {% if total_bajo_stock or total_agotados %}<span class="pn-nav-count pn-nav-count--warn" title="Productos con stock bajo o agotados">{{ total_bajo_stock|add:total_agotados }}</span>{% endif %}
+        </button>
+        <button type="button" class="pn-nav-item" data-section="bodega" onclick="mostrarSeccion('bodega')">
+          <svg class="pn-nav-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-5 9 5v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M8 20v-7h8v7"/><path d="M8 16h8"/></svg> Bodega
+          <span class="pn-nav-count pn-nav-count--danger" id="pnNavBodegaCount" title="Lotes vencidos o que vencen hoy o mañana" {% if not pendientes.lotes_rojo %}hidden{% endif %}>{{ pendientes.lotes_rojo }}</span>
         </button>
         <button type="button" class="pn-nav-item" data-section="ventas" onclick="mostrarSeccion('ventas')">
           <img src="{% static 'assets/icons/sidebar/ventas.svg' %}" alt=""> Ventas
@@ -145,6 +150,14 @@
             <button type="button" class="pn-alert pn-alert--neutral" data-ir="inventario" data-filtro="cambio" data-cuenta="cambio_precio" {% if not total_cambio_precio %}hidden{% endif %}>
               <span class="pn-alert-num" data-valor="cambio_precio">{{ total_cambio_precio }}</span>
               <span class="pn-alert-text"><strong>Precios que cambiaron</strong><small>Revisa los habladores de la tienda</small></span>
+            </button>
+            <button type="button" class="pn-alert pn-alert--danger" data-ir="bodega" data-filtro="rojo" data-cuenta="lotes_rojo" {% if not pendientes.lotes_rojo %}hidden{% endif %}>
+              <span class="pn-alert-num" data-valor="lotes_rojo">{{ pendientes.lotes_rojo }}</span>
+              <span class="pn-alert-text"><strong>Lotes vencidos o por vencer</strong><small>Vencen hoy o mañana: véndelos o dalos de baja</small></span>
+            </button>
+            <button type="button" class="pn-alert pn-alert--warn" data-ir="bodega" data-filtro="amarillo" data-cuenta="lotes_amarillo" {% if not pendientes.lotes_amarillo %}hidden{% endif %}>
+              <span class="pn-alert-num" data-valor="lotes_amarillo">{{ pendientes.lotes_amarillo }}</span>
+              <span class="pn-alert-text"><strong>Lotes que vencen pronto</strong><small>En los próximos días: ponlos en oferta</small></span>
             </button>
             <p class="pn-all-good" id="pnTodoEnOrden" hidden>✓ Todo en orden: no hay alertas pendientes.</p>
           </div>
@@ -353,6 +366,11 @@
       </section>
 
       <!-- ============================================================== -->
+      <!-- BODEGA                                                         -->
+      <!-- ============================================================== -->
+      {% include 'principal/panel/partials/bodega.html' %}
+
+      <!-- ============================================================== -->
       <!-- VENTAS                                                         -->
       <!-- ============================================================== -->
       <section id="seccion-ventas" class="dashboard-section pn-section" hidden>
@@ -524,6 +542,10 @@
                       {% csrf_token %}
                       <label class="pn-sr" for="recb-{{ ped.id_pedido }}">Bultos recibidos</label>
                       <input id="recb-{{ ped.id_pedido }}" type="number" name="cantidad_recibida" value="{{ ped.cantidad_pedida|unlocalize }}" step="0.5" min="0" title="Bultos que llegaron">
+                      {% if ped.producto.vida_util_dias %}
+                      <label class="pn-sr" for="vence-{{ ped.id_pedido }}">Vence</label>
+                      <input id="vence-{{ ped.id_pedido }}" type="date" name="fecha_vencimiento" value="{{ ped.producto.fecha_vencimiento_sugerida|date:'Y-m-d' }}" title="Fecha en que vence este lote ({{ ped.producto.vida_util_dias }} días en buen estado)">
+                      {% endif %}
                       <button type="submit" class="pn-icon-btn pn-icon-btn--ok" title="Sumará {{ ped.unidades_utiles_recibidas|floatformat:'-1' }} {{ ped.producto.unidad_medida }} útiles al inventario">Recibir</button>
                     </form>
                     {% elif ped.recibido_confirmado %}
@@ -763,7 +785,8 @@
   {{ productos_resumen|json_script:"data-inventario" }}
   {{ ventas_json|json_script:"data-ventas-json" }}
 
-  <script src="{% static 'js/panel/modales.js' %}?v=1.0"></script>
-  <script src="{% static 'js/panel/dashboard.js' %}?v=1.8"></script>
+  <script src="{% static 'js/panel/modales.js' %}?v=1.1"></script>
+  <script src="{% static 'js/panel/dashboard.js' %}?v=1.9"></script>
+  <script src="{% static 'js/panel/bodega.js' %}?v=1.0"></script>
 </body>
 </html>

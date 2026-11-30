@@ -4,6 +4,7 @@
 # ==============================================================================
 
 import csv
+from decimal import Decimal
 from django.contrib import messages
 from django.db import transaction
 from django.db.models import Case, Count, IntegerField, Q, Value, When
@@ -14,6 +15,7 @@ from django.utils import timezone
 from ..forms import CategoriaForm, ProductoForm
 from ..models import Categoria, Cliente, PerfilUsuario, Producto, Proveedor
 from ..permisos import admin_requerido, es_administrador, personal_requerido
+from ..servicios import inventario
 from ..servicios.metricas import _calcular_metricas_reales
 from ..servicios.navegacion import redirigir_dashboard
 from .api import datos_estado_tiempo_real
@@ -115,7 +117,9 @@ def crear_producto_dashboard(request):
                 prod.costo_bulto_anterior = prod.costo_bulto
             if prod.precio_venta_anterior <= 0:
                 prod.precio_venta_anterior = prod.precio_venta_unitario
-            prod.save()
+            with transaction.atomic():
+                prod.save()
+                inventario.registrar_cambio_directo(prod, Decimal('0'), request.user, creado=True)
             messages.success(request, f"¡Producto '{prod.nombre}' ({prod.codigo_mostrar}) creado exitosamente en el catálogo!")
         else:
             errores = [f"{err}" for lista in form.errors.values() for err in lista]
@@ -138,6 +142,7 @@ def editar_producto_dashboard(request, id_producto):
         producto = get_object_or_404(Producto, pk=id_producto)
         precio_previo = producto.precio_venta_unitario
         bulto_previo = producto.costo_bulto
+        stock_previo = producto.stock_actual
 
         form = ProductoForm(request.POST, instance=producto)
         if form.is_valid():
@@ -151,7 +156,9 @@ def editar_producto_dashboard(request, id_producto):
             if prod.precio_venta_unitario != precio_previo and precio_previo > 0:
                 prod.precio_venta_anterior = precio_previo
 
-            prod.save()
+            with transaction.atomic():
+                prod.save()
+                inventario.registrar_cambio_directo(prod, stock_previo, request.user)
             messages.success(request, f"¡Producto '{prod.nombre}' ({prod.codigo_mostrar}) actualizado con éxito!")
         else:
             errores = [f"{err}" for lista in form.errors.values() for err in lista]

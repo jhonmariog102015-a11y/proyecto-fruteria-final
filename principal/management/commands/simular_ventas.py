@@ -2,7 +2,8 @@
 # principal/management/commands/simular_ventas.py
 # Llena la base con datos realistas para que el panel, las gráficas y los reportes
 # se vean vivos: catálogo de frutas (kilo, libra, unidad, bandeja), proveedores,
-# clientes frecuentes y N días de ventas con picos los fines de semana.
+# clientes frecuentes y N días de ventas con picos los fines de semana. También deja
+# la bodega con lotes (algunos por vencer o vencidos) y mermas del último mes.
 #
 #   python manage.py simular_ventas                 # 90 días, sobre los datos actuales
 #   python manage.py simular_ventas --dias 30 --semilla 7
@@ -22,7 +23,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from principal.models import (
-    Categoria, Cliente, DetalleVenta, PerfilUsuario, Producto, Proveedor, Venta,
+    Categoria, Cliente, DetalleVenta, LoteProducto, MovimientoInventario, PerfilUsuario, Producto, Proveedor, Venta,
     recalcular_resumen_ventas,
 )
 from principal.servicios.metricas import invalidar_cache_metricas
@@ -56,6 +57,13 @@ CATALOGO = [
     ('Zanahoria', 'Verduras y Hortalizas', 'kg', 1300, '1.50', 5),
     ('Cilantro', 'Verduras y Hortalizas', 'und', 600, '1.60', 4),
 ]
+
+# Días en buen estado por categoría, con excepciones por producto.
+VIDA_UTIL_CATEGORIA = {'Frutas Tropicales': 6, 'Cítricos': 10, 'Frutas Finas': 4, 'Verduras y Hortalizas': 7}
+VIDA_UTIL_PRODUCTO = {'Fresa': 3, 'Mora de Castilla': 3, 'Cilantro': 3, 'Banano Criollo': 5,
+                      'Papa Pastusa': 20, 'Cebolla Cabezona': 15, 'Zanahoria': 12, 'Sandía': 8}
+# (motivo de merma, peso)
+MOTIVOS_MERMA = [('maduro', 40), ('danado', 30), ('vencido', 20), ('consumo', 7), ('perdida', 3)]
 
 PROVEEDORES = [
     ('Finca La Esperanza (Tibasosa)', '900111222-1', 'Rosa Pérez', '3101234567'),
@@ -101,6 +109,7 @@ class Command(BaseCommand):
         # Generadores separados: los datos de las ventas no cambian si ya existían los clientes.
         azar = random.Random(semilla)
         azar_clientes = random.Random(None if semilla is None else semilla + 1)
+        azar_bodega = random.Random(None if semilla is None else semilla + 2)
 
         with transaction.atomic():
             if opciones['reemplazar']:
@@ -116,11 +125,13 @@ class Command(BaseCommand):
             if not productos:
                 raise CommandError('No hay productos con precio. Ejecute primero: python manage.py poblar_bd')
             ventas = self._simular(azar, dias, productos, clientes, cajeros)
+            lotes, mermas = self._simular_bodega(azar_bodega, productos)
         invalidar_cache_metricas()
         completadas = sum(1 for v in ventas if v.estado_venta == 'Completada')
         self.stdout.write(self.style.SUCCESS(
             f'Listo: {len(ventas)} ventas en {dias} días ({completadas} completadas), '
-            f'{len(clientes)} clientes frecuentes, {len(productos)} productos en venta.'
+            f'{len(clientes)} clientes frecuentes, {len(productos)} productos en venta, '
+            f'{lotes} lotes en bodega y {mermas} mermas.'
         ))
 
     # ------------------------------------------------------------------
@@ -143,9 +154,55 @@ class Command(BaseCommand):
                 unidad_medida=unidad, costo_compra=costo, factor_utilidad=Decimal(factor),
                 precio_venta_unitario=precio, stock_actual=Decimal('60'), stock_minimo=Decimal('10'),
                 codigo=f'SIM{i + 1:02d}', estado='Disponible',
+                vida_util_dias=VIDA_UTIL_PRODUCTO.get(nombre, VIDA_UTIL_CATEGORIA.get(cat_nombre, 5)),
             )
             creados += 1
         return creados
+
+    def _simular_bodega(self, azar, productos):
+        """
+        Reparte el stock de cada producto en dos lotes (uno que llegó hace días y otro reciente)
+        y registra algunas mermas del último mes. No cambia el stock: solo lo organiza en lotes.
+        Los productos que ya tienen lotes no se tocan.
+        """
+        hoy = timezone.localdate()
+        ahora = timezone.now()
+        con_lotes = set(LoteProducto.objects.values_list('producto_id', flat=True).distinct())
+        motivos, pesos = zip(*MOTIVOS_MERMA)
+        lotes, movimientos = [], []
+        for p in productos:
+            if p.pk in con_lotes or p.stock_actual <= 0:
+                continue
+            vida = int(p.vida_util_dias or 0) or VIDA_UTIL_PRODUCTO.get(p.nombre, 5)
+            if not p.vida_util_dias:
+                Producto.objects.filter(pk=p.pk).update(vida_util_dias=vida)
+            stock = Decimal(p.stock_actual)
+            entero = p.unidad_medida in ('und', 'bandeja')
+            paso = Decimal('1') if entero else Decimal('0.001')
+            viejo = (stock * Decimal(azar.choice(('0.15', '0.25', '0.35')))).quantize(paso)
+            edad_vieja = azar.randint(max(1, vida - 3), vida + 1)  # algunos ya vencieron o vencen hoy
+            edad_nueva = azar.randint(0, 1)
+            for edad, disponible in ((edad_vieja, viejo), (edad_nueva, stock - viejo)):
+                if disponible <= 0:
+                    continue
+                lotes.append(LoteProducto(
+                    producto=p, proveedor=p.proveedor, fecha_ingreso=ahora - timedelta(days=edad),
+                    fecha_vencimiento=hoy - timedelta(days=edad) + timedelta(days=vida),
+                    cantidad_inicial=(disponible * Decimal('1.6')).quantize(paso, rounding=ROUND_HALF_UP),
+                    cantidad_disponible=disponible, costo_unitario=p.costo_compra, nota='Datos simulados',
+                ))
+            cantidades = CANTIDADES.get(p.unidad_medida, CANTIDADES['kg'])
+            for _ in range(azar.randint(0, 4)):
+                cantidad = azar.choice(cantidades)
+                movimientos.append(MovimientoInventario(
+                    producto=p, tipo=MovimientoInventario.MERMA, motivo=azar.choices(motivos, weights=pesos)[0],
+                    cantidad=-cantidad, saldo=stock, costo_unitario=p.costo_compra,
+                    fecha=ahora - timedelta(days=azar.randint(1, 29), hours=azar.randint(0, 9)),
+                    nota='Datos simulados',
+                ))
+        LoteProducto.objects.bulk_create(lotes, batch_size=500)
+        MovimientoInventario.objects.bulk_create(movimientos, batch_size=500)
+        return len(lotes), len(movimientos)
 
     def _asegurar_clientes(self, azar, cantidad=30):
         faltan = cantidad - Cliente.objects.count()

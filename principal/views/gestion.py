@@ -3,6 +3,7 @@
 # CRUD de productos y categorías en /gestion/ (vistas basadas en funciones y en clases).
 # ==============================================================================
 
+from decimal import Decimal
 from django.contrib import messages
 from django.contrib.messages.views import SuccessMessageMixin
 from django.db import transaction
@@ -14,6 +15,7 @@ from django.views.generic import CreateView, DeleteView, ListView, UpdateView
 from ..forms import CategoriaForm, ProductoForm
 from ..models import Categoria, Producto
 from ..permisos import PersonalRequeridoMixin, personal_requerido
+from ..servicios import inventario
 from .panel import _eliminar_categoria_vacia
 
 
@@ -33,7 +35,9 @@ def producto_crear(request):
     formulario = ProductoForm(datos)
     if request.method == "POST":
         if formulario.is_valid():
-            formulario.save()
+            with transaction.atomic():
+                producto = formulario.save()
+                inventario.registrar_cambio_directo(producto, Decimal("0"), request.user, creado=True)
             messages.success(request, "El producto se creo correctamente.")
             return redirect("principal:producto_listar")
         messages.error(request, "Revisa los errores del formulario.")
@@ -47,11 +51,14 @@ def producto_crear(request):
 @personal_requerido
 def producto_editar(request, pk):
     producto = get_object_or_404(Producto, pk=pk)
+    stock_previo = producto.stock_actual
     datos = request.POST if request.method == "POST" else None
     formulario = ProductoForm(datos, instance=producto)
     if request.method == "POST":
         if formulario.is_valid():
-            formulario.save()
+            with transaction.atomic():
+                formulario.save()
+                inventario.registrar_cambio_directo(producto, stock_previo, request.user)
             messages.success(request, "El producto se actualizo correctamente.")
             return redirect("principal:producto_listar")
         messages.error(request, "Revisa los errores del formulario.")
