@@ -1,0 +1,73 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Iniciar Sesión | Al Paso Frutería</title>
+    
+    <!-- Tipografías oficiales del proyecto -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <!-- Estilos exclusivos del login centralizados en static/css/ -->
+    <link rel="stylesheet" href="{% static 'css/cuentas/login.css' %}?v=1.4">
+</head>
+<body class="login-body">
+    <div class="login-wrapper">
+        <main class="login-card">
+            <!-- Logotipo de la frutería con enlace a la tienda -->
+            <a href="{% url 'index' %}" class="login-brand" aria-label="Volver a la tienda">
+                <img src="{% static 'assets/logo_Transparente.png' %}" alt="Al Paso Frutería">
+            </a>
+
+            <!-- Encabezado de la tarjeta -->
+            <h1 class="login-title">Iniciar Sesión</h1>
+            <p class="login-subtitle">Acceso para el personal de la tienda (administración, bodega y caja)</p>
+
+            <!-- Alerta de credenciales incorrectas -->
+            {% if form.errors %}
+            <div class="login-error" role="alert">
+                {% if form.non_field_errors %}{{ form.non_field_errors|first }}{% else %}Usuario, correo o contraseña incorrectos. Por favor, verifica tus datos.{% endif %}
+            </div>
+            {% endif %}
+
+            <!-- Formulario de autenticación -->
+            <form method="post" action="">
+                {% csrf_token %}
+                <!-- NOTA PARA EL EQUIPO: Soporte dual para iniciar sesión con nombre de usuario o correo vía EmailOrUsernameModelBackend -->
+                <div class="form-group">
+                    <label for="id_username">Usuario o Correo Electrónico</label>
+                    <input type="text" name="username" id="id_username" placeholder="Ingresa tu usuario o correo" required autofocus autocomplete="username">
+                </div>
+
+                <div class="form-group">
+                    <label for="id_password">Contraseña</label>
+                    <div class="password-wrapper">
+                        <input type="password" name="password" id="id_password" placeholder="••••••••" required autocomplete="current-password">
+                        <button class="btn-toggle-password" type="button" onclick="togglePass('id_password', 'eyeLogin')" aria-label="Mostrar u ocultar contraseña" tabindex="-1">
+                            <i class="bi bi-eye" id="eyeLogin"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn-submit">Iniciar Sesión</button>
+            </form>
+
+            <!-- Recuperación de contraseña -->
+            <div class="login-olvido">
+                <a href="{% url 'password_reset' %}" class="login-olvido-link">¿Olvidaste tu contraseña?</a>
+            </div>
+
+            <!-- Enlace para regresar a la página principal -->
+            <div class="login-footer-links">
+                <a class="login-back-link" href="{% url 'index' %}">← Volver a la Tienda</a>
+            </div>
+        </main>
+    </div>
+
+    <!-- Script para alternar visibilidad de la contraseña -->
+    <script src="{% static 'js/cuentas/clave.js' %}"></script>
+</body>
+</html>

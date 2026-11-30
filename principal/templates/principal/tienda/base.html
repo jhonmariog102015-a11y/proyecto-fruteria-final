@@ -1,0 +1,397 @@
+{% load static roles %}
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <!-- Metadatos estándar y responsividad -->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}{{ titulo|default:"Al Paso Frutería — Mercado Campesino" }}{% endblock %}</title>
+    <meta name="description" content="{% block meta_description %}Al Paso Frutería — Frutas y verduras frescas directas del campo a tu mesa.{% endblock %}">
+
+    <!-- Preconexión e importación de Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=DM+Sans:wght@300;400;500;700&display=swap" rel="stylesheet">
+
+    <!-- Estilos específicos de cada página y carrito universal -->
+    <link rel="stylesheet" href="{% static 'css/tienda/canasta.css' %}?v=1.8">
+    {% block extra_css %}{% endblock %}
+</head>
+
+<body>
+
+
+    <!-- ====================================================================== -->
+    <!-- 1. BARRA SUPERIOR DE ANUNCIOS (Announcement Bar)                      -->
+    <!-- ====================================================================== -->
+    <div class="announcement-bar">
+        <p>Frescura que marca la diferencia &nbsp;|&nbsp; Cosecha diaria campesina de Boyacá &nbsp;|&nbsp; Envíos a domicilio en Sogamoso: 300 123 4567</p>
+    </div>
+
+    <!-- ====================================================================== -->
+    <!-- 2. BARRA DE NAVEGACIÓN PRINCIPAL (Header & Navbar)                    -->
+    <!-- Reorganizada según propuesta de diseño de tienda orientada al cliente  -->
+    <!-- ====================================================================== -->
+    <header class="navbar">
+        <!-- Logotipo oficial transparente -->
+        <a class="nav-brand" href="{% url 'index' %}" aria-label="Al Paso Frutería, inicio">
+            <img class="navbar-logo" src="{% static 'assets/logo_Transparente.png' %}" alt="Al Paso Frutería">
+        </a>
+
+        <!-- Enlaces de navegación con menú Inicio desplegable y categorías ilustradas -->
+        <nav class="nav-links" id="mainNavLinks">
+            <!-- 1. Menú Desplegable de Inicio (Portada, Cómo Pedir, Nosotros, Contacto) -->
+            <div class="nav-item-dropdown">
+                <a href="{% url 'index' %}" class="nav-link nav-link-cat nav-link-dropdown {% if request.resolver_match.url_name == 'index' or request.resolver_match.url_name == 'inicio' %}active{% endif %}" title="Inicio">
+                    <span class="cat-icon-badge cat-badge-home" aria-hidden="true">
+                        <img src="{% static 'assets/icons/categorias/inicio.svg' %}" alt="" class="cat-nav-icon">
+                    </span>
+                    <span class="nav-cat-label">Inicio<span class="dropdown-arrow" aria-hidden="true">▾</span></span>
+                </a>
+                <div class="dropdown-menu">
+                    <a href="{% url 'index' %}" class="dropdown-item featured">
+                        <span class="item-icon"><img src="{% static 'assets/icons/ui/casa.svg' %}" alt="" class="ui-icon-img ui-icon-green"></span>
+                        <span>Portada Principal</span>
+                    </a>
+                    <div class="dropdown-divider"></div>
+                    <a href="{% url 'catalogo_frutas' %}" class="dropdown-item">
+                        <span class="item-icon"><img src="{% static 'assets/icons/ui/canasta.svg' %}" alt="" class="ui-icon-img ui-icon-green"></span>
+                        <span>Catálogo Completo</span>
+                    </a>
+                    <a href="{% url 'catalogo_frutas' %}?filtro=ofertas" class="dropdown-item">
+                        <span class="item-icon"><img src="{% static 'assets/icons/ui/oferta.svg' %}" alt="" class="ui-icon-img ui-icon-green"></span>
+                        <span>Ofertas de la Semana</span>
+                    </a>
+                    <div class="dropdown-divider"></div>
+                    <a href="{% url 'index' %}#como-pedir" class="dropdown-item">
+                        <span class="item-icon"><img src="{% static 'assets/icons/ui/lista.svg' %}" alt="" class="ui-icon-img ui-icon-green"></span>
+                        <span>Cómo Pedir</span>
+                    </a>
+                    <a href="{% url 'index' %}#nosotros" class="dropdown-item">
+                        <span class="item-icon"><img src="{% static 'assets/icons/ui/campo.svg' %}" alt="" class="ui-icon-img ui-icon-green"></span>
+                        <span>Nosotros</span>
+                    </a>
+                    <a href="{% url 'index' %}#contacto" class="dropdown-item">
+                        <span class="item-icon"><img src="{% static 'assets/icons/ui/telefono.svg' %}" alt="" class="ui-icon-img ui-icon-green"></span>
+                        <span>Contacto</span>
+                    </a>
+                </div>
+            </div>
+
+            <!-- 2. Categoría: Frutas y Verduras -->
+            <a href="{% url 'catalogo_frutas' %}?categoria=frutas" class="nav-link nav-link-cat {% if request.resolver_match.url_name == 'catalogo_frutas' and request.GET.categoria == 'frutas' %}active{% endif %}" title="Frutas y Verduras">
+                <span class="cat-icon-badge cat-badge-fruits" aria-hidden="true">
+                    <img src="{% static 'assets/icons/categorias/frutas_verduras.svg' %}" alt="" class="cat-nav-icon">
+                </span>
+                <span class="nav-cat-label">Frutas y Verduras</span>
+            </a>
+
+            <!-- 3. Categoría: Granos y Despensa -->
+            <a href="{% url 'catalogo_frutas' %}?categoria=granos-y-abarrotes" class="nav-link nav-link-cat {% if request.resolver_match.url_name == 'catalogo_frutas' and request.GET.categoria == 'granos-y-abarrotes' %}active{% endif %}" title="Granos y Despensa">
+                <span class="cat-icon-badge cat-badge-grains" aria-hidden="true">
+                    <img src="{% static 'assets/icons/categorias/granos_despensa.svg' %}" alt="" class="cat-nav-icon">
+                </span>
+                <span class="nav-cat-label">Granos y Despensa</span>
+            </a>
+
+            <!-- 4. Categoría: Ofertas del Día -->
+            <a href="{% url 'catalogo_frutas' %}?filtro=ofertas" class="nav-link nav-link-cat {% if request.resolver_match.url_name == 'catalogo_frutas' and request.GET.filtro == 'ofertas' %}active{% endif %}" title="Ofertas del Día">
+                <span class="cat-icon-badge cat-badge-offers" aria-hidden="true">
+                    <img src="{% static 'assets/icons/categorias/ofertas_dia.svg' %}" alt="" class="cat-nav-icon">
+                </span>
+                <span class="nav-cat-label">Ofertas del Día</span>
+            </a>
+        </nav>
+
+        <!-- Acciones del Navbar (Usuario, Favoritos y Carrito) -->
+        <div class="nav-actions">
+            <!-- 1. Hombre (Usuario / Iniciar Sesión / Panel Admin) -->
+            {% if user.is_authenticated and user|es_personal %}
+            <div class="nav-user-wrap" id="navUserWrap">
+                <a href="{% url 'dashboard' %}" class="nav-icon-action-btn btn-nav-admin" id="navUserTrigger" aria-label="Panel Admin" title="Panel Admin ({{ user.username|capfirst }})">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path>
+                        <circle cx="12" cy="7" r="4"></circle>
+                    </svg>
+                    <span class="user-auth-indicator" title="Sesión activa"></span>
+                    <span class="sr-only">Panel Admin</span>
+                </a>
+
+                <!-- Menú flotante de administración para usuario autenticado -->
+                <div class="nav-user-popover" id="navUserPopover">
+                    <div class="user-popover-header">
+                        <div class="user-popover-avatar">{{ user.username|slice:":2"|upper }}</div>
+                        <div class="user-popover-meta">
+                            <strong>{{ user.username|capfirst }}</strong>
+                            <small>{% if user.is_superuser %}Super Administrador{% else %}{{ user.perfil.get_rol_display|default:user.perfil.rol|capfirst|default:"Personal" }}{% endif %}</small>
+                        </div>
+                    </div>
+                    <div class="user-popover-divider"></div>
+                    <a href="{% url 'dashboard' %}" class="user-popover-link">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                            <circle cx="12" cy="12" r="3"></circle>
+                            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1Z"></path>
+                        </svg>
+                        <span>Ir al Panel de Control</span>
+                    </a>
+                    {% if user.is_superuser %}
+                    <a href="/admin/" class="user-popover-link django-admin-link" target="_blank" rel="noopener">
+                        <img src="{% static 'assets/icons/sidebar/admin.svg' %}" alt="" class="ui-icon-img ui-icon-muted">
+                        <span>Django Admin ↗</span>
+                    </a>
+                    {% endif %}
+                    <div class="user-popover-divider"></div>
+                    <form action="{% url 'logout' %}" method="post" class="user-popover-logout-form">
+                        {% csrf_token %}
+                        <button type="submit" class="user-popover-logout-btn">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+                            <span>Cerrar Sesión</span>
+                        </button>
+                    </form>
+                </div>
+            </div>
+            {% else %}
+            <!-- Visitante: acceso del personal (la tienda no tiene cuentas de clientes) -->
+            <div class="nav-user-wrap" id="navUserWrap">
+                <button type="button" class="nav-icon-action-btn btn-nav-login" id="navUserTrigger" aria-label="Acceso del personal" title="Acceso del personal">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path>
+                        <circle cx="12" cy="7" r="4"></circle>
+                    </svg>
+                    <span class="sr-only">Acceso del personal</span>
+                </button>
+                <div class="nav-user-popover" id="navUserPopover">
+                    <div class="user-popover-header unauth">
+                        <strong>Acceso del personal</strong>
+                        <small>Administración, bodega y caja. Para pedir no necesitas cuenta.</small>
+                    </div>
+                    <a href="{% url 'login' %}" class="btn-nav-login user-popover-action-btn">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
+                            <polyline points="10 17 15 12 10 7"></polyline>
+                            <line x1="15" y1="12" x2="3" y2="12"></line>
+                        </svg>
+                        <span>Iniciar Sesión</span>
+                    </a>
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- 3. Corazón (Frutas Favoritas con Badge circular negro) -->
+            <button type="button" class="nav-icon-action-btn" id="favToggleBtn" aria-label="Ver frutas favoritas" title="Mis Frutas Favoritas">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+                </svg>
+                <span class="nav-action-badge" id="favBadge">0</span>
+            </button>
+
+            <!-- 4. Carrito (Pedido de la persona con Badge circular negro) -->
+            {% block nav_cart %}
+            <button type="button" class="nav-icon-action-btn btn-nav-cart" id="cartToggleBtn" aria-label="Ver canasta de compra" title="Mi Canasta de Pedido">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="9" cy="21" r="1.2"></circle>
+                    <circle cx="20" cy="21" r="1.2"></circle>
+                    <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+                </svg>
+                <span class="nav-action-badge cart-count-badge" id="cartBadge">0</span>
+            </button>
+            {% endblock %}
+
+            <!-- Botón Hamburguesa móvil -->
+            <button class="hamburger-btn" id="hamburgerBtn" aria-label="Abrir menú" aria-expanded="false">
+                <span></span>
+                <span></span>
+                <span></span>
+            </button>
+        </div>
+    </header>
+
+    <!-- ====================================================================== -->
+    <!-- 3. CONTENIDO PRINCIPAL ESPECÍFICO DE CADA VISTA                       -->
+    <!-- ====================================================================== -->
+    {% block content %}{% endblock %}
+
+    <!-- ====================================================================== -->
+    <!-- 4. BOTÓN FLOTANTE PERSISTENTE DE WHATSAPP                             -->
+    <!-- ====================================================================== -->
+    <a href="https://wa.me/573001234567?text=Hola%20Al%20Paso%20Fruter%C3%ADa,%20quisiera%20hacer%20un%20pedido"
+       target="_blank"
+       rel="noopener noreferrer"
+       class="whatsapp-floating-btn"
+       aria-label="Pedir por WhatsApp">
+        <svg width="32" height="32" viewBox="0 0 24 24">
+            <path fill="#FFFFFF" d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z"/>
+        </svg>
+        <span class="floating-tooltip">¿Deseas pedir? Escríbenos</span>
+    </a>
+
+    <!-- ====================================================================== -->
+    <!-- 5. BARRA INFERIOR FIJA DE CANASTA EN MÓVIL (Mobile Floating Cart Bar)  -->
+    <!-- Se activa automáticamente cuando el cliente agrega productos          -->
+    <!-- ====================================================================== -->
+    <div class="mobile-floating-cart-bar" id="mobileCartBar" role="button" tabindex="0" aria-label="Ver mi canasta">
+        <div class="cart-bar-info">
+            <span class="cart-bar-count"><span id="mobileCartCount">0</span> productos</span>
+            <span class="cart-bar-total" id="mobileCartTotal">$0</span>
+        </div>
+        <span class="cart-bar-action">
+            <span>Ver mi Canasta</span>
+            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+        </span>
+    </div>
+
+    <!-- ====================================================================== -->
+    <!-- 6. PIE DE PÁGINA PROFESIONAL (Footer con Acceso Empleados)             -->
+    <!-- ====================================================================== -->
+    <footer class="footer-main">
+        <div class="footer-container">
+            <!-- Columna 1: Marca y Filosofía -->
+            <div class="footer-col">
+                <a class="footer-brand" href="{% url 'index' %}" aria-label="Al Paso Frutería, inicio">
+                    <img class="footer-logo navbar-logo" src="{% static 'assets/logo_Transparente.png' %}" alt="Al Paso Frutería">
+                </a>
+                <p class="footer-brand-desc">
+                    Frutas y productos de cosecha campesina directa. Del campo boyacense a tu mesa, garantizando frescura, dulzor natural y precios justos sin intermediarios.
+                </p>
+                <div class="footer-badge-campesino">
+                    <img src="{% static 'assets/icons/ui/campo.svg' %}" alt="" class="ui-icon-img ui-icon-white"> 100% Cosecha Directa de Finca
+                </div>
+            </div>
+
+            <!-- Columna 2: Navegación Rápida -->
+            <div class="footer-col">
+                <h4>Navegación</h4>
+                <ul class="footer-links-list">
+                    <li><a href="{% url 'index' %}">Inicio</a></li>
+                    <li><a href="{% url 'catalogo_frutas' %}">Catálogo Completo</a></li>
+                    <li><a href="{% url 'catalogo_frutas' %}?filtro=ofertas">Ofertas de Temporada</a></li>
+                    <li><a href="{% url 'index' %}#como-pedir">¿Cómo Pedir?</a></li>
+                    <li><a href="{% url 'index' %}#nosotros">Nuestra Historia</a></li>
+                    <li><a href="{% url 'index' %}#contacto">Horarios y Contacto</a></li>
+                </ul>
+            </div>
+
+            <!-- Columna 3: Información de Contacto -->
+            <div class="footer-col">
+                <h4>Atención y Pedidos</h4>
+                <div class="footer-contact-info">
+                    <p><strong>Ubicación:</strong><br>Sogamoso, Boyacá — Sector Mercado Campesino</p>
+                    <p><strong>Horario de Atención:</strong><br>Lunes a Sábado: 6:30 AM – 6:00 PM<br>Domingos: 7:00 AM – 1:00 PM</p>
+                    <p><strong>Teléfono / WhatsApp:</strong><br><a href="tel:+573001234567">300 123 4567</a></p>
+                </div>
+            </div>
+
+            <!-- Columna 4: Portal Interno para Empleados (Propuesta Claude) -->
+            <div class="footer-col">
+                <h4>Portal Interno</h4>
+                <div class="footer-employee-card">
+                    <p>Acceso restringido para personal de bodega, caja y administración.</p>
+                    {% if user|es_personal %}
+                        <a href="{% url 'dashboard' %}" class="btn-footer-employee">
+                            <img src="{% static 'assets/icons/sidebar/resumen.svg' %}" alt="" class="ui-icon-img ui-icon-white"> Panel de Control
+                        </a>
+                    {% else %}
+                        <a href="{% url 'login' %}" class="btn-footer-employee">
+                            <img src="{% static 'assets/icons/ui/candado.svg' %}" alt="" class="ui-icon-img ui-icon-white"> Acceso Empleados
+                        </a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Barra de Copyright Inferior -->
+        <div class="footer-bottom-bar">
+            <span>© 2026 Al Paso Frutería. Calidad, frescura y sabor directo de los mejores campos.</span>
+            <span>Comercio Justo y Tradición Campesina</span>
+        </div>
+    </footer>
+
+    <!-- ====================================================================== -->
+    <!-- 6.5. DRAWER LATERAL DE FRUTAS FAVORITAS                                -->
+    <!-- ====================================================================== -->
+    <div class="fav-drawer-overlay" id="favOverlay"></div>
+    <aside class="fav-drawer" id="favDrawer" aria-label="Frutas favoritas">
+        <div class="fav-drawer-header">
+            <div class="fav-drawer-title-wrap">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="#e11d48" stroke="#e11d48" stroke-width="1.8">
+                    <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+                </svg>
+                <h3>Mis Frutas Favoritas</h3>
+            </div>
+            <button type="button" class="close-fav-btn" id="closeFavBtn" aria-label="Cerrar favoritos">&times;</button>
+        </div>
+        <div class="fav-drawer-body">
+            <div id="favEmptyState" class="fav-empty-state">
+                <img src="{% static 'assets/icons/ui/corazon.svg' %}" alt="" class="fav-empty-icon-img">
+                <p class="fav-empty-title">Aún no tienes favoritas guardadas</p>
+                <small class="fav-empty-subtitle">Toca el corazón en cualquier fruta para guardarla aquí y pedirla rápido.</small>
+                <a href="{% url 'catalogo_frutas' %}" class="btn-fav-go-catalog">Ver Catálogo de Frutas</a>
+            </div>
+            <div id="favItemsList" class="fav-items-list"></div>
+        </div>
+    </aside>
+
+    <!-- ====================================================================== -->
+    <!-- 7. DRAWER LATERAL DE CANASTA Y CONTENEDOR DE TOASTS                    -->
+    <!-- ====================================================================== -->
+    <div class="cart-overlay" id="cartOverlay"></div>
+    <aside class="cart-drawer" id="cartDrawer" aria-label="Canasta de compra">
+        <div class="cart-drawer-header">
+            <h3>Mi Canasta de Frutas</h3>
+            <button type="button" class="close-cart-btn" id="closeCartBtn" aria-label="Cerrar canasta">&times;</button>
+        </div>
+        <div class="cart-drawer-body">
+            <div id="cartEmptyMessage" class="cart-empty-msg">
+                <div class="cart-empty-icon">
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="9" cy="21" r="1"></circle>
+                        <circle cx="20" cy="21" r="1"></circle>
+                        <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+                    </svg>
+                </div>
+                <p class="cart-empty-title">Tu canasta está vacía</p>
+                <small class="cart-empty-subtitle">Agrega tus frutas favoritas con el botón (+)</small>
+            </div>
+            <div id="cartItemsList"></div>
+        </div>
+        <div class="cart-drawer-footer">
+            <div class="cart-total-row">
+                <span>Total Estimado:</span>
+                <strong id="cartTotalAmount">$0</strong>
+            </div>
+            <button type="button" class="btn-whatsapp-order disabled" id="btnSendWhatsapp" disabled>
+                <svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20">
+                    <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/>
+                    <path d="M12 0C5.373 0 0 5.373 0 12c0 2.124.555 4.118 1.528 5.847L0 24l6.335-1.512A11.95 11.95 0 0012 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 22c-1.868 0-3.618-.482-5.144-1.327l-.369-.214-3.76.897.944-3.659-.24-.383A9.96 9.96 0 012 12C2 6.477 6.477 2 12 2s10 4.477 10 10-4.477 10-10 10z"/>
+                </svg>
+                <span>Pedir por WhatsApp</span>
+            </button>
+            <button type="button" class="btn-clear-cart oculto" id="btnClearCart">
+                Vaciar canasta / Iniciar nuevo pedido
+            </button>
+        </div>
+    </aside>
+
+    <!-- Contenedor dinámico de notificaciones Toast -->
+    <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+    <!-- Mensajes del servidor (bienvenida, acceso restringido...): navegacion.js los muestra como toasts -->
+    {% if messages %}
+    <ul id="mensajesServidor" class="oculto">
+        {% for mensaje in messages %}
+        <li data-nivel="{{ mensaje.level_tag }}">{{ mensaje }}</li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+
+    <!-- ====================================================================== -->
+    <!-- 8. SCRIPTS GLOBALES Y ESPECÍFICOS                                     -->
+    <!-- ====================================================================== -->
+    <script src="{% static 'js/tienda/canasta.js' %}?v=3.1"></script>
+    <script src="{% static 'js/tienda/favoritos.js' %}?v=1.2"></script>
+    <script src="{% static 'js/tienda/navegacion.js' %}?v=1.1"></script>
+    {% block extra_js %}{% endblock %}
+
+</body>
+</html>

@@ -1,4 +1,4 @@
-﻿# ==============================================================================
+# ==============================================================================
 # SERVICIO DE MÉTRICAS Y SINCRONIZACIÓN - principal/servicios/metricas.py
 # Calcula métricas reales de inventario, liquidación de proveedores y ganancias
 # por período (Día, Mes, Año, General) priorizando DetalleVenta real por ítem.
@@ -9,7 +9,6 @@ from decimal import Decimal
 from urllib.parse import quote
 from django.db.models import Count
 from django.db.models.signals import post_save, post_delete
-from django.dispatch import receiver
 from django.utils import timezone
 from ..models import (
     Producto,
@@ -26,7 +25,7 @@ _CACHE_METRICAS = {
     "timestamp": 0.0,
     "data": None,
 }
-_CACHE_TTL_SECONDS = 2.0
+_CACHE_TTL_SECONDS = 5.0
 
 
 def invalidar_cache_metricas(*args, **kwargs):
@@ -48,14 +47,6 @@ for _modelo_auditado in (
     post_delete.connect(invalidar_cache_metricas, sender=_modelo_auditado)
 
 
-def _sincronizar_datos_excel_iniciales():
-    """
-    Auxiliar legado (SOLO para uso explícito en comandos de demostración/semilla).
-    Ya NO se ejecuta durante el ciclo GET de /dashboard/ para no inventar ni sobrescribir datos.
-    """
-    return
-
-
 def _calcular_metricas_reales(usar_cache=False):
     """
     MOTOR CENTRAL DE MÉTRICAS REALES (PRODUCTOS, INVENTARIO, LIQUIDACIÓN PROVEEDORES Y GANANCIAS)
@@ -73,14 +64,14 @@ def _calcular_metricas_reales(usar_cache=False):
     productos = list(Producto.objects.select_related('categoria', 'proveedor').all().order_by('id_producto'))
     categorias = list(Categoria.objects.annotate(num_productos=Count('productos')).order_by('nombre'))
     total_productos = len(productos)
-    total_ofertas = sum(1 for p in productos if p.en_oferta)
+    total_ofertas = sum(1 for p in productos if p.oferta_vigente)
 
     total_perecederos_p = sum(1 for p in productos if p.tipo_item in ('P', 'H'))
     total_granos_g = sum(1 for p in productos if p.tipo_item == 'G')
     total_empaques_e = sum(1 for p in productos if p.tipo_item == 'E')
     total_cambio_precio = sum(1 for p in productos if p.cambio_precio_venta)
 
-    productos_bajo_stock = [p for p in productos if p.stock_actual <= p.stock_minimo]
+    productos_bajo_stock = [p for p in productos if p.en_bajo_stock]
     total_bajo_stock = len(productos_bajo_stock)
     total_agotados = sum(1 for p in productos if p.stock_actual <= 0 or p.estado == 'Agotado')
 
@@ -109,10 +100,12 @@ def _calcular_metricas_reales(usar_cache=False):
             'id': p.id_producto,
             'id_producto': p.id_producto,
             'codigo': p.codigo_mostrar,
+            'codigo_original': p.codigo or '',
             'tipo_item': p.tipo_item,
             'etiqueta_tipo_item': p.etiqueta_tipo_item,
             'nombre': p.nombre,
             'categoria': p.categoria.nombre if p.categoria else 'General',
+            'categoria_id': p.categoria_id,
             'proveedor_id': p.proveedor.id_proveedor if p.proveedor else None,
             'proveedor_nombre': p.proveedor.razon_social if p.proveedor else 'Sin asignar',
             'proveedor_telefono': tel_prov,
@@ -144,15 +137,14 @@ def _calcular_metricas_reales(usar_cache=False):
             'stock_minimo': float(p.stock_minimo),
             'unidad_medida': p.unidad_medida,
             'origen': p.origen,
+            'imagen_url': p.imagen_url or '',
             'estado': p.estado,
+            'en_bajo_stock': bool(p.en_bajo_stock),
             'visible_en_tienda': bool(p.visible_en_tienda),
             'agotado': bool(p.stock_actual <= 0 or p.estado == 'Agotado'),
             'inversion_stock': float(inv_p),
             'venta_stock': float(val_p),
             'ganancia_stock': float(gan_p),
-            'inversion_total_prod': float(inv_p),
-            'valor_venta_prod': float(val_p),
-            'ganancia_total_prod': float(gan_p),
         })
 
     # Liquidación de Pedidos a Proveedores (Hojas 2, 3, 4, 6 y 7: RESUMEN PAGOS + Hoja4)
@@ -229,14 +221,10 @@ def _calcular_metricas_reales(usar_cache=False):
         })
 
     diferencia_mercados_total = total_liquidacion_mercado_actual - total_liquidacion_mercado_anterior
+    total_liquidacion_acumulada = total_liquidacion_mercado_actual + total_liquidacion_mercado_anterior
 
     chart_cat_labels = [cat.nombre for cat in categorias if cat.num_productos > 0]
     chart_cat_data = [cat.num_productos for cat in categorias if cat.num_productos > 0]
-
-    chart_prod_labels = [p.nombre for p in productos]
-    chart_prod_costos = [float(p.costo_compra) for p in productos]
-    chart_prod_precios = [float(p.precio_efectivo) for p in productos]
-    chart_prod_margenes = [float(p.margen_ganancia) for p in productos]
 
     # Ventas y cálculo de ganancias por Día, Mes, Año y General (priorizando DetalleVenta real)
     ahora_local = timezone.localtime(timezone.now())
@@ -300,7 +288,10 @@ def _calcular_metricas_reales(usar_cache=False):
         v.es_mes = es_mes
         v.es_anio = es_anio
 
-        if v.estado_venta != 'Anulada':
+        # Solo las ventas completadas (pagadas) cuentan como ingreso: un pedido 'Pendiente'
+        # puede ser una canasta que el cliente aún arma o que nunca confirmó, y el stock
+        # tampoco se descuenta hasta completarla.
+        if v.estado_venta == 'Completada':
             count_general_activas += 1
             total_ventas_ingresos += neto
             total_ventas_ganancia += ganancia_v
@@ -327,7 +318,7 @@ def _calcular_metricas_reales(usar_cache=False):
             'cajero': v.id_usuario_cajero.username.capitalize() if v.id_usuario_cajero else 'Sistema',
             'id_cliente': v.id_cliente,
             'fecha_str': f_local.strftime('%d/%m/%Y'),
-            'hora_str': f_local.strftime('%H:%M %p'),
+            'hora_str': f_local.strftime('%I:%M %p'),
             'origen_venta': v.origen_venta or 'Tienda Física',
             'medio_pago': v.medio_pago or 'Efectivo',
             'subtotal': float(v.subtotal or 0),
@@ -343,7 +334,9 @@ def _calcular_metricas_reales(usar_cache=False):
             'es_anio': es_anio,
         })
 
-    total_ventas_count = len(ventas)
+    # Las ventas anuladas y pendientes no cuentan como transacciones realizadas; se reportan aparte.
+    total_ventas_count = count_general_activas
+    total_ventas_anuladas = sum(1 for v in ventas if v.estado_venta == 'Anulada')
     ticket_promedio = round(total_ventas_ingresos / count_general_activas, 2) if count_general_activas > 0 else Decimal('0.00')
 
     def _pct(gan, ing):
@@ -351,12 +344,9 @@ def _calcular_metricas_reales(usar_cache=False):
             return float(round((gan / ing) * 100, 1))
         return 0.0
 
-    margen_venta_pct = _pct(total_ventas_ganancia, total_ventas_ingresos) or float(round(ratio_ganancia_venta * 100, 1))
-
     ganancias_periodos = {
         'dia': {
             'label': 'Ventas de Hoy (Día)',
-            'count': count_dia,
             'ventas_count': count_dia,
             'ingresos': float(round(ingresos_dia, 2)),
             'costo': float(round(costo_dia, 2)),
@@ -365,7 +355,6 @@ def _calcular_metricas_reales(usar_cache=False):
         },
         'mes': {
             'label': 'Ventas del Mes Actual',
-            'count': count_mes,
             'ventas_count': count_mes,
             'ingresos': float(round(ingresos_mes, 2)),
             'costo': float(round(costo_mes, 2)),
@@ -374,7 +363,6 @@ def _calcular_metricas_reales(usar_cache=False):
         },
         'anio': {
             'label': 'Ventas del Año Actual',
-            'count': count_anio,
             'ventas_count': count_anio,
             'ingresos': float(round(ingresos_anio, 2)),
             'costo': float(round(costo_anio, 2)),
@@ -383,7 +371,6 @@ def _calcular_metricas_reales(usar_cache=False):
         },
         'general': {
             'label': 'Todas las Ventas Registradas',
-            'count': count_general_activas,
             'ventas_count': count_general_activas,
             'ingresos': float(round(total_ventas_ingresos, 2)),
             'costo': float(round(total_ventas_costo, 2)),
@@ -392,7 +379,6 @@ def _calcular_metricas_reales(usar_cache=False):
         },
         'catalogo': {
             'label': 'Proyección Total en Bodega',
-            'count': total_productos,
             'ventas_count': total_productos,
             'ingresos': float(round(valor_venta_potencial, 2)),
             'costo': float(round(inversion_total, 2)),
@@ -401,11 +387,10 @@ def _calcular_metricas_reales(usar_cache=False):
         }
     }
 
-    historial_mercados = list(
-        HistorialMercadoProveedor.objects.select_related('producto', 'proveedor').order_by('-fecha_mercado', '-id_historial')[:50]
-    )
+    datos_panel_extra = _calcular_datos_panel(ventas, hoy, productos, pedidos_proveedores)
 
     resultado = {
+        **datos_panel_extra,
         'productos': productos,
         'productos_resumen': productos_resumen,
         'categorias': categorias,
@@ -421,37 +406,24 @@ def _calcular_metricas_reales(usar_cache=False):
         'productos_bajo_stock': productos_bajo_stock,
         'total_agotados': total_agotados,
         'inversion_total': inversion_total,
-        'inversion_total_cop': f"{int(inversion_total):,}".replace(",", "."),
         'valor_venta_potencial': valor_venta_potencial,
         'ganancia_potencial': ganancia_potencial,
         'margen_promedio': margen_promedio,
-        'ratio_ganancia_pct': round(Decimal(str(margen_venta_pct)), 1),
         'chart_cat_labels': chart_cat_labels,
         'chart_cat_data': chart_cat_data,
-        'chart_prod_labels': chart_prod_labels,
-        'chart_prod_costos': chart_prod_costos,
-        'chart_prod_precios': chart_prod_precios,
-        'chart_prod_margenes': chart_prod_margenes,
         'total_ventas_count': total_ventas_count,
+        'total_ventas_anuladas': total_ventas_anuladas,
         'total_ventas_ingresos': total_ventas_ingresos,
-        'total_ventas_ganancia': total_ventas_ganancia,
         'ventas_hoy_count': count_dia,
         'ventas_hoy_ingresos': ingresos_dia,
-        'ganancia_dia': ganancia_dia,
-        'ingresos_mes': ingresos_mes,
-        'ganancia_mes': ganancia_mes,
-        'count_mes': count_mes,
-        'ingresos_anio': ingresos_anio,
-        'ganancia_anio': ganancia_anio,
-        'count_anio': count_anio,
         'ticket_promedio': ticket_promedio,
         'ganancias_periodos': ganancias_periodos,
         'pedidos_proveedores': pedidos_proveedores,
-        'historial_mercados': historial_mercados,
         'resumen_pagos_proveedores': resumen_pagos_proveedores,
         'total_liquidacion_mercado_actual': total_liquidacion_mercado_actual,
         'total_liquidacion_mercado_anterior': total_liquidacion_mercado_anterior,
         'diferencia_mercados_total': diferencia_mercados_total,
+        'total_liquidacion_acumulada': total_liquidacion_acumulada,
         'total_bultos_pedidos': total_bultos_pedidos,
         'total_bultos_recibidos': total_bultos_recibidos,
         'total_items_requeridos_si': total_items_requeridos_si,
@@ -459,3 +431,161 @@ def _calcular_metricas_reales(usar_cache=False):
     _CACHE_METRICAS["timestamp"] = ahora_ts
     _CACHE_METRICAS["data"] = resultado
     return resultado
+
+
+# ------------------------------------------------------------------------------
+# DATOS DEL PANEL (gráficas por día, comparativos entre períodos y top de productos)
+# Se calculan sobre la lista de ventas ya cargada (con detalles prefetch), sin
+# consultas extra.
+# ------------------------------------------------------------------------------
+PERIODOS_PANEL = ('dia', 'mes', 'anio', 'general')
+
+
+def _mes_anterior(fecha):
+    return (fecha.year - 1, 12) if fecha.month == 1 else (fecha.year, fecha.month - 1)
+
+
+def _acumulador():
+    return {'ingresos': Decimal('0.00'), 'costo': Decimal('0.00'), 'ganancia': Decimal('0.00'), 'ventas': 0}
+
+
+def _cerrar_acumulador(acc):
+    ingresos = acc['ingresos']
+    return {
+        'ingresos': float(round(ingresos, 2)),
+        'costo': float(round(acc['costo'], 2)),
+        'ganancia': float(round(acc['ganancia'], 2)),
+        'ventas': acc['ventas'],
+        'ticket': float(round(ingresos / acc['ventas'], 2)) if acc['ventas'] else 0.0,
+        'margen_pct': float(round(acc['ganancia'] / ingresos * 100, 1)) if ingresos > 0 else 0.0,
+    }
+
+
+def _calcular_datos_panel(ventas, hoy, productos, pedidos_proveedores):
+    """
+    - serie_30_dias: ingresos, costo y ganancia por día (fecha local) de los últimos 30 días.
+    - periodos_comparados: totales de Hoy / Mes / Año / Todo con el período anterior para comparar.
+    - top_productos: 10 productos con más ganancia real (DetalleVenta) por período.
+    - medios_pago: ingresos y nº de ventas por medio de pago por período.
+    - pendientes: cosas que requieren acción hoy.
+    """
+    from datetime import timedelta
+
+    inicio_serie = hoy - timedelta(days=29)
+    serie = {inicio_serie + timedelta(days=i): _acumulador() for i in range(30)}
+    actual = {k: _acumulador() for k in PERIODOS_PANEL}
+    anterior = {k: _acumulador() for k in ('dia', 'mes', 'anio')}
+    top = {k: {} for k in PERIODOS_PANEL}
+    medios = {k: {} for k in PERIODOS_PANEL}
+    ayer = hoy - timedelta(days=1)
+    anio_mes_ant = _mes_anterior(hoy)
+    hay_detalle = False
+
+    for v in ventas:
+        if v.estado_venta != 'Completada':
+            continue
+        fecha = timezone.localtime(v.fecha_venta).date() if v.fecha_venta else hoy
+        neto = v.total_neto or Decimal('0.00')
+        pertenece = {
+            'dia': fecha == hoy,
+            'mes': (fecha.year, fecha.month) == (hoy.year, hoy.month),
+            'anio': fecha.year == hoy.year,
+            'general': True,
+        }
+        previo = {
+            'dia': fecha == ayer,
+            'mes': (fecha.year, fecha.month) == anio_mes_ant,
+            'anio': fecha.year == hoy.year - 1,
+        }
+        for destino, marcas in ((actual, pertenece), (anterior, previo)):
+            for k, ok in marcas.items():
+                if ok:
+                    destino[k]['ingresos'] += neto
+                    destino[k]['costo'] += v.costo_estimado
+                    destino[k]['ganancia'] += v.ganancia_estimada
+                    destino[k]['ventas'] += 1
+        if fecha in serie:
+            serie[fecha]['ingresos'] += neto
+            serie[fecha]['costo'] += v.costo_estimado
+            serie[fecha]['ganancia'] += v.ganancia_estimada
+            serie[fecha]['ventas'] += 1
+
+        medio = (v.medio_pago or 'Efectivo').strip() or 'Efectivo'
+        detalles = list(v.detalles.all())
+        # El descuento de la venta se reparte entre sus productos en proporción a lo vendido:
+        # así la suma del top de productos cuadra con la ganancia neta del período.
+        bruto = sum((Decimal(str(d.subtotal or 0)) for d in detalles), Decimal('0.00'))
+        factor_neto = (neto / bruto) if bruto > 0 else Decimal('1')
+        for k, ok in pertenece.items():
+            if not ok:
+                continue
+            m = medios[k].setdefault(medio, {'medio': medio, 'ingresos': Decimal('0.00'), 'ventas': 0})
+            m['ingresos'] += neto
+            m['ventas'] += 1
+            for d in detalles:
+                hay_detalle = True
+                clave = d.producto_id or d.nombre_producto
+                t = top[k].setdefault(clave, {
+                    'nombre': d.nombre_producto or 'Producto',
+                    'ganancia': Decimal('0.00'), 'ingresos': Decimal('0.00'), 'cantidad': Decimal('0'),
+                })
+                ingreso_item = Decimal(str(d.subtotal or 0)) * factor_neto
+                t['ganancia'] += ingreso_item - d.costo_total
+                t['ingresos'] += ingreso_item
+                t['cantidad'] += Decimal(str(d.cantidad or 0))
+
+    periodos_comparados = {}
+    for k in PERIODOS_PANEL:
+        periodos_comparados[k] = _cerrar_acumulador(actual[k])
+        periodos_comparados[k]['anterior'] = _cerrar_acumulador(anterior[k]) if k in anterior else None
+
+    def _top_lista(dic):
+        filas = sorted(dic.values(), key=lambda x: x['ganancia'], reverse=True)[:10]
+        return [{
+            'nombre': f['nombre'], 'ganancia': float(round(f['ganancia'], 2)),
+            'ingresos': float(round(f['ingresos'], 2)), 'cantidad': float(f['cantidad']),
+        } for f in filas]
+
+    top_productos = {k: _top_lista(top[k]) for k in PERIODOS_PANEL}
+    # Sin ventas con detalle: se muestra el margen unitario del catálogo, marcado como estimado.
+    top_catalogo = [{
+        'nombre': p.nombre, 'ganancia': float(round(p.margen_ganancia, 2)),
+        'ingresos': float(round(p.precio_efectivo, 2)), 'cantidad': 1.0,
+    } for p in sorted(
+        (p for p in productos if p.visible_en_tienda and p.precio_efectivo > 0),
+        key=lambda p: p.margen_ganancia, reverse=True,
+    )[:10]]
+
+    medios_pago = {
+        k: sorted(
+            ({'medio': m['medio'], 'ingresos': float(round(m['ingresos'], 2)), 'ventas': m['ventas']}
+             for m in medios[k].values()),
+            key=lambda x: x['ingresos'], reverse=True,
+        )
+        for k in PERIODOS_PANEL
+    }
+
+    serie_30_dias = [{
+        'fecha': f.isoformat(),
+        'etiqueta': f.strftime('%d/%m'),
+        'ingresos': float(round(acc['ingresos'], 2)),
+        'ganancia': float(round(acc['ganancia'], 2)),
+        'ventas': acc['ventas'],
+    } for f, acc in sorted(serie.items())]
+
+    pendientes = {
+        'pedidos_por_recibir': sum(
+            1 for ped in pedidos_proveedores if ped.cantidad_pedida > 0 and not ped.recibido_confirmado
+        ),
+        'ventas_pendientes': sum(1 for v in ventas if v.estado_venta == 'Pendiente'),
+    }
+
+    return {
+        'serie_30_dias': serie_30_dias,
+        'periodos_comparados': periodos_comparados,
+        'top_productos': top_productos,
+        'top_productos_catalogo': top_catalogo,
+        'top_productos_es_estimado': not hay_detalle,
+        'medios_pago': medios_pago,
+        'pendientes': pendientes,
+    }

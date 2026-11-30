@@ -1,0 +1,18 @@
+{% extends 'principal/tienda/base.html' %}
+
+{% block title %}Algo salió mal — Al Paso Frutería{% endblock %}
+
+{% block content %}
+<main class="pt-error pt-error--500">
+  <p class="pt-error-num pb-serif" aria-hidden="true">500</p>
+  <div class="pt-error-texto">
+    <p class="pb-eyebrow">Error 500</p>
+    <h1 class="pb-serif">Interrupción en la cosecha</h1>
+    <p>Algo falló de nuestro lado. Ya quedó registrado; intenta de nuevo en un momento o haz tu pedido directo por WhatsApp.</p>
+    <div class="pt-error-acciones">
+      <a href="{% url 'index' %}" class="pb-btn pb-btn--verde">Volver al inicio</a>
+      <a href="https://wa.me/573001234567?text=Hola%20Al%20Paso%20Fruter%C3%ADa,%20quisiera%20hacer%20un%20pedido" class="pb-btn pb-btn--suave" target="_blank" rel="noopener noreferrer">Pedir por WhatsApp</a>
+    </div>
+  </div>
+</main>
+{% endblock %}

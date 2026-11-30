@@ -1,0 +1,110 @@
+{% extends 'principal/tienda/base.html' %}
+{% load static l10n formato %}
+
+{% block title %}Catálogo — Al Paso Frutería{% endblock %}
+{% block meta_description %}Catálogo de frutas, verduras y despensa de Al Paso Frutería, con precios del día y disponibilidad en vivo.{% endblock %}
+
+{% block content %}
+<main class="pt-catalogo">
+  <!-- Riel de filtros (columna izquierda; en el celular, cinta desplazable) -->
+  <aside class="pt-riel" aria-label="Filtros del catálogo">
+    <div class="pt-riel-fijo">
+      <p class="pb-eyebrow">Buscar</p>
+      <div class="pt-riel-buscar">
+        <label class="pb-oculto-visual" for="fruitSearch">Buscar en el catálogo</label>
+        <input type="search" id="fruitSearch" placeholder="Nombre, finca o categoría" autocomplete="off">
+        <button type="button" id="clearSearch" class="clear-search-btn" aria-label="Limpiar búsqueda">✕</button>
+      </div>
+
+      <p class="pb-eyebrow">Categorías</p>
+      <div class="pt-riel-lista" role="group" aria-label="Filtrar por categoría">
+        <button type="button" class="filter-chip active" data-filter="all">Todo</button>
+        <button type="button" class="filter-chip pt-chip-oferta" data-filter="ofertas">Ofertas</button>
+        {% for cat in categorias %}
+        <button type="button" class="filter-chip" data-filter="{{ cat.slug }}">{{ cat.nombre }}</button>
+        {% endfor %}
+      </div>
+
+      <p class="pb-eyebrow">Ver</p>
+      <label class="pt-interruptor-campo"><input type="checkbox" id="ptSoloDisponibles"> Solo disponibles</label>
+      <label class="pt-orden">
+        <span>Ordenar</span>
+        <select id="ptOrden">
+          <option value="">Recomendado</option>
+          <option value="nombre">Nombre (A–Z)</option>
+          <option value="precio-asc">Precio: menor a mayor</option>
+          <option value="precio-desc">Precio: mayor a menor</option>
+        </select>
+      </label>
+    </div>
+  </aside>
+
+  <section class="pt-catalogo-contenido" aria-labelledby="ptCatalogoTitulo">
+    <header class="pt-catalogo-cabeza">
+      <p class="pb-eyebrow">Precios de hoy · disponibilidad en vivo</p>
+      <h1 class="pb-serif" id="ptCatalogoTitulo">El mercado de hoy</h1>
+      <p class="pt-contador-ref" id="contadorReferencias">MOSTRANDO {{ total_productos }} DE {{ total_productos }} REFERENCIAS</p>
+    </header>
+
+    <div class="pt-grilla" id="fruitsGrid">
+      {% for producto in productos %}
+      <article class="fruit-card pt-producto{% if producto.estado == 'Agotado' or producto.stock_actual <= 0 %} card-agotada{% endif %}"
+               data-id="{{ producto.id_producto }}"
+               data-nombre="{{ producto.nombre }}"
+               data-precio="{{ producto.precio_efectivo|unlocalize }}"
+               data-unidad="{{ producto.unidad_medida }}"
+               data-orden="{{ forloop.counter }}"
+               data-nombre-categoria="{{ producto.categoria.nombre }}"
+               data-categoria="{{ producto.slug_categoria }}{% if producto.oferta_vigente %} ofertas{% endif %}">
+        <div class="pt-producto-foto">
+          <img src="{{ producto.imagen_resuelta }}" alt="{{ producto.nombre }}" loading="lazy" onerror="this.onerror=null;this.src='{% static 'img/productos/default_fruta.jpg' %}';">
+          {% if producto.estado == 'Agotado' or producto.stock_actual <= 0 %}
+          <span class="pt-sello badge-agotado pt-sello--agotado" data-estado-producto>Agotado</span>
+          {% elif producto.oferta_vigente %}
+          <span class="pt-sello pt-sello--oferta" data-estado-producto>−{{ producto.porcentaje_descuento }}%</span>
+          {% else %}
+          <span class="pt-sello" data-estado-producto>Fresco</span>
+          {% endif %}
+          <button type="button" class="btn-card-fav" aria-label="Agregar a favoritos" title="Agregar a favoritos"
+                  data-id="{{ producto.id_producto }}" data-nombre="{{ producto.nombre }}" data-precio="{{ producto.precio_efectivo|unlocalize }}"
+                  data-imagen="{{ producto.imagen_resuelta }}" data-unidad="{{ producto.unidad_medida }}" data-origen="{{ producto.origen }}">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+          </button>
+        </div>
+        <div class="pt-producto-info">
+          <span class="fruit-category">{{ producto.categoria.nombre }}</span>
+          <h3 class="pb-serif">{{ producto.nombre }}</h3>
+          <p class="fruit-origin">{{ producto.origen }}</p>
+          <div class="pt-producto-pie">
+            <p class="pt-etiqueta">
+              {% if producto.oferta_vigente %}
+              <span class="price-val price-val-oferta">{{ producto.precio_oferta|cop }}</span>
+              <del class="price-old">{{ producto.precio_venta_unitario|cop }}</del>
+              {% else %}
+              <span class="price-val">{{ producto.precio_venta_unitario|cop }}</span>
+              <del class="price-old oculto"></del>
+              {% endif %}
+              <span class="price-unit">por {{ producto.unidad_medida }}</span>
+            </p>
+            {% if producto.estado == 'Agotado' or producto.stock_actual <= 0 %}
+            <button type="button" class="add-btn add-btn-disabled" disabled aria-label="{{ producto.nombre }} agotado" title="Producto agotado temporalmente">Agotado</button>
+            {% else %}
+            <button type="button" class="add-btn" aria-label="Agregar {{ producto.nombre }}">＋ Agregar</button>
+            {% endif %}
+          </div>
+        </div>
+      </article>
+      {% endfor %}
+
+      <div id="noResultsMsg" class="no-results pt-sin-resultados">
+        <p class="pb-serif">No encontramos ese producto.</p>
+        <small>Prueba con otra palabra, otra categoría o quita «Solo disponibles».</small>
+      </div>
+    </div>
+  </section>
+</main>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'prueba/js/tienda/catalogo.js' %}?v=1"></script>
+{% endblock %}

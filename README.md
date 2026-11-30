@@ -33,7 +33,8 @@
 4. **Catálogo Interactivo con Filtrado Reactivo (`/catalogo-frutas/`):**
    * Explorador visual de productos frutícolas por categorías (Cítricas, Tropicales, Berries, Exóticas, Importadas) con búsqueda y actualización dinámica.
 5. **Panel Administrativo Especializado (`/dashboard/`):**
-   * Métricas en tiempo real (conteo de productos, usuarios activos, categorías) y tabla interactiva de inventario con precios y stock.
+   * Resumen con alertas accionables (agotados, stock bajo, pedidos por recibir), indicadores por período (hoy, mes, año) comparados con el período anterior y gráficas de ventas y productos más rentables.
+   * Inventario, ventas, proveedores y usuarios con tablas filtrables, ordenables y paginadas; datos actualizados automáticamente cada 10 segundos.
 6. **Panel Administrativo Django Nativo (`/admin/`):**
    * Registro completo de modelos con `list_display`, filtros por categoría y edición rápida en línea (`list_editable`).
 
@@ -42,29 +43,53 @@
 ## 📂 Estructura del Proyecto
 
 ```text
-ProyectoFinalSenaFruteria/
+fruteria/
+├── config/                         # Configuración del proyecto Django
+│   ├── settings.py                 # Apps, base de datos, idioma (es-co), seguridad
+│   └── urls.py                     # Rutas de la tienda, panel, API y cuentas
 │
-├── config/                     # Configuración central del proyecto Django
-│   ├── settings.py             # Configuración regional (es-co), apps y BD
-│   ├── urls.py                 # Enrutamiento maestro y namespaces
-│   ├── wsgi.py / asgi.py       # Interfaces para servidores de producción
+├── principal/                      # App de la frutería
+│   ├── models.py                   # Categoria, Producto, Proveedor, PedidoProveedor, Venta, DetalleVenta…
+│   ├── forms.py                    # ModelForms con validaciones de negocio
+│   ├── admin.py                    # Configuración del Django Admin
+│   ├── backends.py                 # Login con usuario o correo
+│   ├── permisos.py                 # Roles: personal_requerido, admin_requerido
+│   ├── views/                      # Vistas agrupadas por área
+│   │   ├── tienda.py               #   Inicio, catálogo y páginas de error
+│   │   ├── cuentas.py              #   Login y logout del personal (sin registro de clientes)
+│   │   ├── panel.py                #   Dashboard, productos, categorías, CSV de inventario
+│   │   ├── usuarios.py             #   Personal y roles
+│   │   ├── pedidos.py              #   Proveedores y pedidos de mercado por sede
+│   │   ├── ventas.py               #   Ventas del panel, recibo y CSV
+│   │   ├── api.py                  #   Endpoints JSON (pedido WhatsApp, tiempo real)
+│   │   └── gestion.py              #   CRUD de /gestion/ (FBV y CBV)
+│   ├── servicios/                  # Lógica reutilizable sin vistas
+│   │   ├── metricas.py             #   Cálculo de métricas del panel
+│   │   ├── navegacion.py           #   Redirecciones seguras al panel
+│   │   ├── numeros.py              #   Conversión numérica segura
+│   │   └── respaldos.py            #   Copias de seguridad cifradas (AES-256)
+│   ├── templatetags/
+│   │   ├── formato.py              #   Filtros |cop, |cop_signo, |porcentaje
+│   │   └── roles.py                #   Filtro |es_personal (menú de la tienda)
+│   ├── management/commands/        # poblar_bd, importar_excel, copia_seguridad, restaurar_copia
+│   ├── fixtures/datos_iniciales.json
+│   ├── migrations/
+│   ├── tests/                      # Pruebas por área (test_panel.py, test_ventas.py…)
+│   ├── templates/principal/
+│   │   ├── tienda/                 #   base.html, inicio.html, catalogo.html
+│   │   ├── cuentas/                #   login del personal y recuperación de contraseña
+│   │   ├── panel/                  #   dashboard.html, partials/modales.html, recibo y orden de pedido
+│   │   ├── gestion/                #   base.html, productos/, categorias/
+│   │   └── errores/                #   404.html, 500.html
+│   └── static/
+│       ├── css/  tienda/ cuentas/ panel/ admin/   (sin estilos dentro del HTML)
+│       ├── js/   tienda/ cuentas/ panel/ gestion/
+│       └── assets/ e img/          # Logo, íconos e imágenes de productos
 │
-├── principal/                  # Módulo funcional de la frutería
-│   ├── models.py               # Modelos relacionales: Categoria, Producto, etc.
-│   ├── views.py                # Controladores: inicio, dashboard, catálogo
-│   ├── admin.py                # Parametrización del panel de control
-│   ├── templates/              # Plantillas HTML con motor DTL (Herencia MVT)
-│   │   └── principal/          # base.html (Maestra), index.html, catalogo_frutas.html, dashboard.html, login.html
-│   └── static/                 # Activos estáticos modulares (css/, js/, assets/, img/)
-│
-├── evidencia/                  # Entregables oficiales de la Guía G-03
-│   ├── Informe_Tecnico_Modelo_Datos_Fruteria_APA7.pdf  # Informe oficial APA 7
-│   ├── capturas/               # Evidencias gráficas de ejecución
-│   └── tallerViernes.docx      # Documento técnico base
-│
-├── manage.py                   # Gestor de comandos de Django
-├── requirements.txt            # Dependencias del proyecto
-└── README.md                   # Documentación oficial del repositorio
+├── docs/evidencia/                 # Entregables de la Guía G-03
+├── manage.py
+├── requirements.txt
+└── .env.example                    # Variables de entorno (copiar a .env)
 ```
 
 ---
@@ -91,12 +116,12 @@ python -m venv venv
 pip install -r requirements.txt
 ```
 
-### 4. Base de Datos Incluida (Lista para Usar)
-La base de datos SQLite (`db.sqlite3`) ya viene incluida en el repositorio con las **17 frutas, categorías, proveedores y el usuario administrador** listos para operar sin necesidad de pasos adicionales.
-
-*(Opcional para verificar migraciones):*
+### 4. Base de Datos
+La base de datos local (`db_prueba.sqlite3`) no se sube al repositorio. Créela y cargue los datos de ejemplo:
 ```bash
 python manage.py migrate
+python manage.py loaddata datos_iniciales
+python manage.py createsuperuser
 ```
 
 ### 5. Iniciar el Servidor de Desarrollo
@@ -106,6 +131,65 @@ python manage.py runserver
 
 El aplicativo estará disponible en: **`http://127.0.0.1:8000/`**
 
+> `runserver` es solo para desarrollo. Para publicar el sitio siga la sección siguiente.
+
+---
+
+## 🌐 Publicar en Producción (Windows)
+
+Sigue la [lista de despliegue de Django](https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/).
+
+1. **Configurar `.env`** (copiar desde `.env.example`):
+   * `DJANGO_DEBUG=False`
+   * `SECRET_KEY=` una clave nueva y larga (el servidor no arranca sin ella en producción).
+   * `DJANGO_ALLOWED_HOSTS=` el dominio del sitio.
+   * `EMAIL_HOST_PASSWORD=` la contraseña de aplicación del correo (si falta, los correos se imprimen en la terminal).
+   * `DJANGO_ADMINS=` los correos que recibirán el detalle de cada error.
+2. **Preparar la base de datos y los archivos estáticos:**
+   ```bash
+   python manage.py migrate
+   python manage.py collectstatic --noinput
+   ```
+3. **Revisar la configuración** (no debe mostrar errores):
+   ```bash
+   python manage.py check --deploy
+   ```
+   Solo pueden quedar los avisos `security.W005` y `security.W021` (HSTS para subdominios y precarga). Se activan con `DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS=True` y `DJANGO_SECURE_HSTS_PRELOAD=True` cuando todo el dominio funcione por HTTPS.
+4. **Iniciar el servidor de producción** (WhiteNoise sirve el CSS, JS e imágenes):
+   ```bash
+   waitress-serve --listen=*:8000 config.wsgi:application
+   ```
+   El HTTPS lo pone el hosting o un proxy (IIS, Nginx). Si el proxy atiende el HTTPS, defina `DJANGO_DETRAS_DE_PROXY=True`.
+
+---
+
+## 💾 Copias de Seguridad Cifradas
+
+Todas las copias van cifradas con **AES-256** (la clave se deriva con scrypt y no se guarda en ningún lado). **Si se pierde la clave, la copia no se puede abrir.**
+
+* **Desde el panel** (solo administradores, menú *Copias de seguridad*): descargar una copia con una clave propia, restaurar subiendo el archivo (primero muestra qué contiene y guarda una copia de lo actual) y ver las copias guardadas en el servidor.
+* **Automática:** defina `RESPALDO_CLAVE` y, para la nube, `RESPALDO_CARPETA_NUBE` (una carpeta de OneDrive o Google Drive) en `.env`, y programe en el Programador de tareas de Windows:
+  ```bash
+  venv\Scripts\python.exe -X utf8 manage.py copia_seguridad
+  ```
+* **Verificar o restaurar por consola:**
+  ```bash
+  python manage.py copia_seguridad --verificar respaldos\alpaso_AAAA-MM-DD_HHMMSS.respaldo
+  python manage.py restaurar_copia respaldos\alpaso_AAAA-MM-DD_HHMMSS.respaldo
+  ```
+
+## 🔑 Recuperación de Contraseñas
+
+* **Con internet y correo configurado** (`EMAIL_HOST_PASSWORD` en `.env`): «¿Olvidaste tu contraseña?» envía el enlace por correo.
+* **Sin internet:** el administrador genera en el panel (*Usuarios → Enlace de clave*) un enlace de un solo uso que vence en 1 hora y se lo entrega a la persona. Para el personal también sirve `python manage.py changepassword usuario`.
+
+## 🧪 Diseño de prueba (pendiente de aprobación)
+
+Rediseño completo de la tienda, el acceso y el panel, con herramientas nuevas de trabajo diario (Hoy, Caja rápida, Pedidos de la tienda, ajustes rápidos de inventario, habladores y cierre del día). No reemplaza al diseño oficial:
+
+* Se ve abriendo cualquier página con `?tema=prueba` (por ejemplo `http://127.0.0.1:8000/?tema=prueba`) y se vuelve con `?tema=oficial` o con el botón flotante «Ver el oficial».
+* Solo existe en desarrollo (`TEMA_PRUEBA_DISPONIBLE`, por defecto igual a `DJANGO_DEBUG`).
+* Archivos: `principal/tema.py`, `principal/templates_prueba/`, `principal/static/prueba/` y `principal/views/operacion.py` (rutas `/dashboard/op/…`, que responden 404 fuera del diseño de prueba).
 
 ---
 
@@ -114,7 +198,7 @@ El aplicativo estará disponible en: **`http://127.0.0.1:8000/`**
 * **Página de Inicio:** `http://127.0.0.1:8000/`
 * **Catálogo de Frutas:** `http://127.0.0.1:8000/catalogo-frutas/`
 * **Dashboard Administrativo:** `http://127.0.0.1:8000/dashboard/`
-* **Inicio de Sesión:** `http://127.0.0.1:8000/accounts/login/` *(Credenciales: `admin` / `admin123`)*
+* **Inicio de Sesión:** `http://127.0.0.1:8000/accounts/login/` *(con el usuario creado con `createsuperuser`)*
 * **Django Admin:** `http://127.0.0.1:8000/admin/`
 
 ### Modulo de Gestion CRUD (Guia de Aprendizaje 4)
@@ -128,11 +212,11 @@ Caracteristicas tecnicas implementadas:
 * **Formularios Django ModelForm:** Integracion con validacion en servidor para consistencia de datos, campos estilizados con Bootstrap 5 y mensajes de validacion.
 * **Componentes Frontend Interactivos:** Tablas paginadas con DataTables en espanol, campos selectores con Select2 y confirmacion reactiva con SweetAlert2 para borrado seguro con token CSRF.
 * **Seguridad y Control de Acceso:** Proteccion de rutas mediante `@login_required` y `LoginRequiredMixin`. Manejo de cierre de sesion restringido exclusivamente a peticiones POST.
-* **Pruebas Automatizadas:** 39 pruebas unitarias que validan la navegabilidad, formularios, permisos y consistencia de datos ejecutables con `python manage.py test principal.tests`.
+* **Pruebas Automatizadas:** más de 130 pruebas en `principal/tests/` que validan navegación, formularios, permisos, ventas, stock y seguridad. Se ejecutan con `python manage.py test principal`.
 
 
 ---
 
 ## 📄 Documentación Académica Oficial (Normas APA 7ma Edición)
 El informe técnico completo de 19 páginas que soporta el cumplimiento de las actividades 3.1, 3.2, 3.3 y 3.4 de la Guía G-03 se encuentra en el repositorio:
-* [`evidencia/Informe_Tecnico_Modelo_Datos_Fruteria_APA7.pdf`](evidencia/Informe_Tecnico_Modelo_Datos_Fruteria_APA7.pdf)
+* [`docs/evidencia/Informe_Tecnico_Modelo_Datos_Fruteria_APA7.pdf`](docs/evidencia/Informe_Tecnico_Modelo_Datos_Fruteria_APA7.pdf)

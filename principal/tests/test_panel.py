@@ -1,0 +1,271 @@
+"""Panel administrativo: acceso, CRUD rápido, exportación CSV y alertas."""
+
+from decimal import Decimal
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from django.urls import reverse
+from principal.models import Categoria, Producto, Venta
+
+
+class DashboardCrudTestCase(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.user = User.objects.create_user(username='admin_test', password='password123', is_staff=True)
+        self.client.login(username='admin_test', password='password123')
+        self.categoria = Categoria.objects.create(nombre="Cítricos", descripcion="Frutas ácidas")
+
+    def test_dashboard_view_acceso(self):
+        response = self.client.get(reverse('dashboard'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'id="seccion-inventario"')
+        self.assertContains(response, 'id="pnTablaInventario"')
+
+    def test_crear_producto_dashboard(self):
+        response = self.client.post(reverse('dashboard_crear_producto'), {
+            'nombre': 'Limón Tahití',
+            'categoria_id': self.categoria.id_categoria,
+            'costo_compra': '1200',
+            'precio_venta_unitario': '2400',
+            'en_oferta': 'on',
+            'precio_oferta': '2000',
+            'stock_actual': '45',
+            'stock_minimo': '10',
+            'unidad_medida': 'kg',
+            'estado': 'Disponible',
+            'icono_emoji': '',
+        })
+        self.assertRedirects(response, '/dashboard/#inventario', fetch_redirect_response=False)
+        prod = Producto.objects.get(nombre='Limón Tahití')
+        self.assertEqual(prod.costo_compra, Decimal('1200'))
+        self.assertEqual(prod.precio_venta_unitario, Decimal('2400'))
+        self.assertTrue(prod.en_oferta)
+        self.assertEqual(prod.precio_oferta, Decimal('2000'))
+        self.assertEqual(prod.margen_ganancia, Decimal('800'))  # 2000 - 1200
+
+    def test_editar_producto_dashboard(self):
+        prod = Producto.objects.create(
+            nombre='Mandarina',
+            categoria=self.categoria,
+            costo_compra=Decimal('1500'),
+            precio_venta_unitario=Decimal('2500'),
+            stock_actual=30
+        )
+        response = self.client.post(reverse('dashboard_editar_producto', args=[prod.id_producto]), {
+            'nombre': 'Mandarina Criolla',
+            'categoria_id': self.categoria.id_categoria,
+            'costo_compra': '1600',
+            'precio_venta_unitario': '2800',
+            'stock_actual': '50',
+            'stock_minimo': '5',
+            'unidad_medida': 'kg',
+            'estado': 'Disponible',
+            'icono_emoji': '',
+        })
+        self.assertRedirects(response, '/dashboard/#inventario', fetch_redirect_response=False)
+        prod.refresh_from_db()
+        self.assertEqual(prod.nombre, 'Mandarina Criolla')
+        self.assertEqual(prod.costo_compra, Decimal('1600'))
+        self.assertEqual(prod.precio_venta_unitario, Decimal('2800'))
+
+    def test_eliminar_producto_dashboard(self):
+        # Eliminar es una acción exclusiva de administradores
+        self.user.perfil.rol = 'admin'
+        self.user.perfil.save()
+        prod = Producto.objects.create(
+            nombre='Toronja',
+            categoria=self.categoria,
+            costo_compra=Decimal('1000'),
+            precio_venta_unitario=Decimal('2000'),
+            stock_actual=20
+        )
+        response = self.client.post(reverse('dashboard_eliminar_producto', args=[prod.id_producto]))
+        self.assertRedirects(response, '/dashboard/#inventario', fetch_redirect_response=False)
+        self.assertFalse(Producto.objects.filter(id_producto=prod.id_producto).exists())
+
+    def test_crear_categoria_dashboard(self):
+        response = self.client.post(reverse('dashboard_crear_categoria'), {
+            'nombre': 'Tubérculos',
+            'descripcion': 'Papas y yucas'
+        })
+        self.assertRedirects(response, '/dashboard/#inventario', fetch_redirect_response=False)
+        self.assertTrue(Categoria.objects.filter(nombre='Tubérculos').exists())
+
+
+class ExportarInventarioCsvTestCase(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.user = User.objects.create_user(username='admin_csv', password='password123', is_staff=True)
+        self.client.login(username='admin_csv', password='password123')
+        self.cat = Categoria.objects.create(nombre="Frutas Exóticas")
+        self.prod = Producto.objects.create(
+            nombre="Maracuyá Amarillo",
+            categoria=self.cat,
+            costo_compra=Decimal('2500.00'),
+            precio_venta_unitario=Decimal('4500.00'),
+            en_oferta=True,
+            precio_oferta=Decimal('4000.00'),
+            stock_actual=60,
+            stock_minimo=15,
+            unidad_medida='kg',
+            estado='Disponible',
+            origen='Boyacá'
+        )
+
+    def test_exportar_inventario_csv_respuesta(self):
+        response = self.client.get(reverse('dashboard_exportar_inventario_csv'))
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('text/csv', response['Content-Type'])
+        self.assertIn('charset=utf-8', response['Content-Type'])
+        self.assertIn('inventario_el_paso_', response['Content-Disposition'])
+        # El BOM va una sola vez al inicio (no en cada fila)
+        self.assertTrue(response.content.startswith('﻿'.encode('utf-8')))
+        self.assertEqual(response.content.count('﻿'.encode('utf-8')), 1)
+
+        content = response.content.decode('utf-8-sig')
+        self.assertIn('ID Producto;Nombre del Producto;Categoría;', content)
+        self.assertIn('Maracuyá Amarillo', content)
+        self.assertIn('Boyacá', content)
+
+
+class PanelDashboardTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.admin = User.objects.create_user(username='admin_v2', password='Clave#Admin2026', is_staff=True, is_superuser=True)
+        cat = Categoria.objects.create(nombre='Cítricos')
+        Producto.objects.create(nombre='Naranja', categoria=cat, costo_compra=Decimal('1000'),
+                                precio_venta_unitario=Decimal('2000'), stock_actual=Decimal('5'))
+        Venta.objects.create(id_usuario_cajero=self.admin, subtotal=Decimal('5000'), total_neto=Decimal('5000'))
+
+    def test_panel_requiere_personal(self):
+        resp = self.client.get(reverse('dashboard'))
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn('/login', resp['Location'])
+
+    def test_panel_renderiza_para_personal(self):
+        self.client.login(username='admin_v2', password='Clave#Admin2026')
+        resp = self.client.get(reverse('dashboard'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'class="panel-admin"')
+        self.assertContains(resp, 'id="seccion-usuarios"')
+        self.assertContains(resp, 'id="data-panel"')
+        self.assertContains(resp, 'Naranja')
+
+    def test_panel_oculta_usuarios_a_no_admin(self):
+        User = get_user_model()
+        User.objects.create_user(username='caja_v2', password='Clave#Caja2026', is_staff=True)
+        self.client.login(username='caja_v2', password='Clave#Caja2026')
+        resp = self.client.get(reverse('dashboard'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotContains(resp, 'id="seccion-usuarios"')
+
+    def test_url_antigua_v2_redirige_al_panel(self):
+        resp = self.client.get('/dashboard/v2/')
+        self.assertRedirects(resp, '/dashboard/', fetch_redirect_response=False)
+
+    def test_api_incluye_datos_panel(self):
+        self.client.login(username='admin_v2', password='Clave#Admin2026')
+        data = self.client.get(reverse('api_estado_tiempo_real')).json()
+        self.assertEqual(len(data['serie_30_dias']), 30)
+        self.assertIn('anterior', data['periodos_comparados']['mes'])
+        self.assertEqual(data['periodos_comparados']['general']['ventas'], 1)
+
+
+class RedisenoAlertasTests(TestCase):
+    """Pruebas unitarias y de integración del rediseño sin emojis y lógica de alertas en diseño-de-prueba."""
+
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        User = get_user_model()
+        self.cat = Categoria.objects.create(nombre='Cítricos', descripcion='Frutas cítricas')
+        self.admin_user = User.objects.create_superuser('admin_test_ui', 'admin_ui@test.com', 'Admin12345*')
+
+    def test_en_bajo_stock_y_metricas_ignoran_cero_sin_minimo(self):
+        """Un producto con stock_actual=0 y stock_minimo=0 NO debe generar falso positivo de bajo stock."""
+        from principal.servicios.metricas import _calcular_metricas_reales
+
+        prod_sin_minimo = Producto.objects.create(
+            nombre='Bolsa Basura 0/0',
+            categoria=self.cat,
+            costo_compra=Decimal('0.00'),
+            precio_venta_unitario=Decimal('0.00'),
+            stock_actual=Decimal('0.000'),
+            stock_minimo=Decimal('0.000'),
+        )
+        prod_bajo_real = Producto.objects.create(
+            nombre='Naranja Tangelo',
+            categoria=self.cat,
+            costo_compra=Decimal('2000.00'),
+            precio_venta_unitario=Decimal('3500.00'),
+            stock_actual=Decimal('3.000'),
+            stock_minimo=Decimal('5.000'),
+        )
+        prod_ok = Producto.objects.create(
+            nombre='Limón Tahití',
+            categoria=self.cat,
+            costo_compra=Decimal('2000.00'),
+            precio_venta_unitario=Decimal('3500.00'),
+            stock_actual=Decimal('10.000'),
+            stock_minimo=Decimal('5.000'),
+        )
+
+        self.assertFalse(prod_sin_minimo.en_bajo_stock)
+        self.assertTrue(prod_bajo_real.en_bajo_stock)
+        self.assertFalse(prod_ok.en_bajo_stock)
+
+        metricas = _calcular_metricas_reales(usar_cache=False)
+        ids_alerta = [p.id_producto for p in metricas['productos_bajo_stock']]
+        self.assertEqual(metricas['total_bajo_stock'], 1)
+        self.assertEqual(ids_alerta, [prod_bajo_real.id_producto])
+        self.assertEqual(metricas['total_agotados'], 1)
+
+    def test_producto_imagen_resuelta_prioriza_copia_local(self):
+        """imagen_resuelta debe mapear fotos conocidas a static/img y usar default_fruta.jpg como respaldo."""
+        prod_vacio = Producto.objects.create(
+            nombre='Fruta Sin Foto',
+            categoria=self.cat,
+            costo_compra=Decimal('1000.00'),
+            precio_venta_unitario=Decimal('2000.00'),
+            imagen_url='',
+        )
+        prod_agraz = Producto.objects.create(
+            nombre='Agraz Local',
+            categoria=self.cat,
+            costo_compra=Decimal('3000.00'),
+            precio_venta_unitario=Decimal('5000.00'),
+            imagen_url='https://images.unsplash.com/photo-1464965911861-746a04b4bca6?q=80&w=400',
+        )
+        self.assertTrue(prod_vacio.imagen_resuelta.endswith('/static/img/productos/default_fruta.jpg'))
+        self.assertTrue(prod_agraz.imagen_resuelta.endswith('/static/img/productos/agraz.jpg'))
+
+    def test_render_svg_sin_btn_close_y_sin_alerta_falsa_en_dashboard(self):
+        """Verifica HTTP 200 con iconos .svg, sin X arriba y sin banner de alerta cuando stock_minimo=0."""
+        Producto.objects.create(
+            nombre='Empaque Insumo',
+            categoria=self.cat,
+            tipo_item='E',
+            costo_compra=Decimal('0.00'),
+            precio_venta_unitario=Decimal('0.00'),
+            stock_actual=Decimal('0.000'),
+            stock_minimo=Decimal('0.000'),
+        )
+        Producto.objects.create(
+            nombre='Mandarina Fresca',
+            categoria=self.cat,
+            tipo_item='P',
+            costo_compra=Decimal('2500.00'),
+            precio_venta_unitario=Decimal('4000.00'),
+            stock_actual=Decimal('12.000'),
+            stock_minimo=Decimal('5.000'),
+        )
+
+        resp_cat = self.client.get(reverse('catalogo_frutas'))
+        self.assertEqual(resp_cat.status_code, 200)
+        self.assertContains(resp_cat, 'assets/icons/categorias/inicio.svg')
+        self.assertContains(resp_cat, '/static/img/productos/default_fruta.jpg')
+
+        self.client.force_login(self.admin_user)
+        resp_dash = self.client.get(reverse('dashboard'))
+        self.assertEqual(resp_dash.status_code, 200)
+        self.assertContains(resp_dash, 'assets/icons/sidebar/resumen.svg')
+        self.assertNotContains(resp_dash, 'id="btnSidebarClose"')
+        self.assertNotContains(resp_dash, 'Alerta de Inventario:')

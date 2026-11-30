@@ -5,6 +5,7 @@
 # ==============================================================================
 
 from decimal import Decimal, ROUND_HALF_UP, ROUND_CEILING
+from django.conf import settings
 from django.db import models
 from django.contrib.auth.models import User
 from django.utils import timezone
@@ -104,6 +105,8 @@ class Producto(models.Model):
         ("Disponible", "Disponible"),
         ("Agotado", "Agotado"),
         ("En Maduracion", "En Maduración"),
+        # Usado por la importación del Excel y el formulario para productos aún sin precio.
+        ("Próximamente", "Próximamente"),
     ]
 
     TIPO_ITEM_CHOICES = [
@@ -382,9 +385,23 @@ class Producto(models.Model):
         return bool(self.precio_venta_unitario and self.precio_venta_unitario > 0)
 
     @property
+    def oferta_vigente(self):
+        """
+        True solo si la oferta está activa y de verdad rebaja el precio (0 < oferta < precio).
+        Evita mostrar como 'oferta' un precio promocional que quedó por encima del precio
+        regular (p. ej. cuando la importación del Excel actualiza el precio de venta).
+        """
+        return bool(
+            self.en_oferta
+            and self.precio_oferta
+            and self.precio_oferta > 0
+            and self.precio_oferta < (self.precio_venta_unitario or 0)
+        )
+
+    @property
     def precio_efectivo(self):
-        """Retorna el precio de oferta si está activo y es válido, o el precio regular"""
-        if self.en_oferta and self.precio_oferta and self.precio_oferta > 0:
+        """Retorna el precio de oferta si la oferta está vigente, o el precio regular."""
+        if self.oferta_vigente:
             return self.precio_oferta
         return self.precio_venta_unitario
 
@@ -405,10 +422,9 @@ class Producto(models.Model):
     @property
     def porcentaje_descuento(self):
         """Calcula el porcentaje de descuento promocional si está en oferta"""
-        if self.en_oferta and self.precio_oferta and self.precio_venta_unitario > 0:
-            if self.precio_oferta < self.precio_venta_unitario:
-                ahorro = self.precio_venta_unitario - self.precio_oferta
-                return round((ahorro / self.precio_venta_unitario) * 100)
+        if self.oferta_vigente:
+            ahorro = self.precio_venta_unitario - self.precio_oferta
+            return round((ahorro / self.precio_venta_unitario) * 100)
         return 0
 
     @property
@@ -417,9 +433,46 @@ class Producto(models.Model):
         return self.precio_efectivo
 
     @property
-    def stock(self):
-        """Retorna el stock entero para badges de cantidad en templates"""
-        return int(self.stock_actual)
+    def en_bajo_stock(self):
+        """Retorna True solo cuando existe un stock mínimo configurado (> 0) y el stock actual está en o por debajo."""
+        return bool(self.stock_minimo > 0 and self.stock_actual <= self.stock_minimo)
+
+    @property
+    def imagen_resuelta(self):
+        """
+        Resuelve la ruta de imagen priorizando archivos locales en 'static/img/':
+        - Si imagen_url coincide con fotos base descargadas en local, retorna la copia local
+          para que siga funcionando aunque caiga Unsplash o internet externo.
+        - Si el administrador configuró una URL externa personalizada, la conserva.
+        - Si está vacía, asigna la imagen local de respaldo.
+        """
+        base_static = getattr(settings, "STATIC_URL", "/static/").rstrip("/")
+        mapa_local = {
+            "photo-1619566636858-adf3ef46400b": "img/categorias/citricos.jpg",
+            "photo-1550258987-190a2d41a8ba": "img/categorias/tropicales.jpg",
+            "photo-1586201375761-83865001e31c": "img/productos/frijol.jpg",
+            "photo-1610832958506-aa56368176cf": "img/categorias/ver_todo.jpg",
+            "photo-1488459716781-31db52582fe9": "img/secciones/finca_boyaca.jpg",
+            "photo-1464965911861-746a04b4bca6": "img/productos/agraz.jpg",
+            "photo-1498557850523-fd3d118b962e": "img/productos/arandano.jpg",
+            "photo-1607623814075-e51df1bdc82f": "img/productos/mortadela.jpg",
+            "photo-1611080626919-7cf5a9dbab5b": "img/productos/naranja.jpg",
+            "photo-1590502593747-42a996133562": "img/productos/limon.jpg",
+            "photo-1585059895524-72359e06133a": "img/productos/kiwi.jpg",
+            "photo-1587049352846-4a222e784d38": "img/productos/sandia.jpg",
+            "photo-1528825871115-3581a5387919": "img/productos/banano.jpg",
+            "photo-1560806887-1e4cd0b6cbd6": "img/productos/manzana.jpg",
+            "photo-1603833665858-e61d17a86224": "img/productos/platano.jpg",
+            "photo-1618897996318-5a901fa6ca71": "img/productos/lulo.jpg",
+            "photo-1595152772835-219674b2a8a6": "img/productos/durazno.jpg",
+        }
+        raw_url = (self.imagen_url or "").strip()
+        if raw_url:
+            for unsplash_id, rel_path in mapa_local.items():
+                if unsplash_id in raw_url:
+                    return f"{base_static}/{rel_path}"
+            return raw_url
+        return f"{base_static}/img/productos/default_fruta.jpg"
 
     def __str__(self):
         oferta_tag = f" [OFERTA: ${self.precio_oferta:,.0f}]" if self.en_oferta and self.precio_oferta else ""
@@ -541,11 +594,6 @@ class PedidoProveedor(models.Model):
         """Kilos o unidades netas que ingresan al Stock de #inventario: Recb * (Medida - Merma)."""
         bultos = self.bultos_efectivos_liquidacion
         return round(bultos * self.producto.unidades_utiles_bulto, 2)
-
-    @property
-    def recepcion_completa(self):
-        """Indica si lo recibido (Recb) coincide o supera lo pedido (Ped)."""
-        return self.cantidad_recibida >= self.cantidad_pedida and self.cantidad_pedida > 0
 
     @property
     def faltante_bultos(self):
@@ -679,7 +727,7 @@ class PerfilUsuario(models.Model):
 
     usuario = models.OneToOneField(User, on_delete=models.CASCADE, related_name='perfil', verbose_name="Usuario")
     telefono = models.CharField(max_length=20, blank=True, null=True, verbose_name="Teléfono")
-    rol = models.CharField(max_length=30, choices=ROLES, default='admin', verbose_name="Rol en el sistema")
+    rol = models.CharField(max_length=30, choices=ROLES, default='cliente', verbose_name="Rol en el sistema")
     estado = models.CharField(max_length=20, choices=ESTADOS, default='activo', verbose_name="Estado de la cuenta")
     fecha_creacion = models.DateTimeField(auto_now_add=True, verbose_name="Fecha de Creación")
 
@@ -702,22 +750,6 @@ class PerfilUsuario(models.Model):
             return 'Cliente'
         return self.get_rol_display()
 
-    @property
-    def rol_prioridad(self):
-        """Jerarquía de ordenamiento requerida: 1. Super Admin, 2. Bodeguero, 3. Cajero"""
-        if self.usuario.is_superuser or self.rol == 'admin':
-            return 1
-        elif self.rol == 'bodeguero':
-            return 2
-        elif self.rol == 'cajero':
-            return 3
-        return 4
-
-    @property
-    def es_admin(self):
-        """Retorna True si el usuario tiene rol de Super Admin o rol 'admin'"""
-        return self.usuario.is_superuser or self.rol == 'admin'
-
     def __str__(self):
         return f"{self.usuario.username} ({self.nombre_rol}) - {self.get_estado_display()}"
 
@@ -731,7 +763,8 @@ class Venta(models.Model):
     id_cliente = models.IntegerField(null=True, blank=True, verbose_name="ID Cliente")
     id_usuario_cajero = models.ForeignKey(
         User,
-        on_delete=models.CASCADE,
+        # PROTECT: borrar un usuario no debe borrar su historial de ventas (se desactiva en su lugar).
+        on_delete=models.PROTECT,
         db_column='id_usuario_cajero',
         related_name='ventas',
         verbose_name="Cajero / Vendedor"

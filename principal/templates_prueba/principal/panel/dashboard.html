@@ -1,0 +1,657 @@
+{% load static l10n formato %}<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hoy — Al Paso Frutería · Panel</title>
+  {% include 'principal/prueba/_fuentes.html' %}
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/panel/modales.css' %}?v=1.1">
+  <link rel="stylesheet" href="{% static 'prueba/css/base.css' %}?v=2">
+  <link rel="stylesheet" href="{% static 'prueba/css/panel.css' %}?v=1">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js" defer></script>
+</head>
+<body class="pb-body pp-panel" data-tema="prueba" data-es-admin="{% if es_admin %}1{% else %}0{% endif %}" data-version="{{ version_datos }}"
+      data-usuario="{{ request.user.first_name|default:request.user.username|capfirst }}">
+
+  <!-- ================================================================== -->
+  <!-- BARRA SUPERIOR (secciones como pestañas; abajo en el celular)       -->
+  <!-- ================================================================== -->
+  <header class="pp-barra" id="dashSidebar">
+    <a href="{% url 'index' %}" class="pp-marca" title="Ver la tienda" target="_blank" rel="noopener">
+      <img src="{% static 'assets/logo_Transparente.png' %}" alt="" width="44" height="34">
+      <span class="pb-serif">Al Paso</span><small>Panel</small>
+    </a>
+
+    <nav class="pp-nav" aria-label="Secciones del panel">
+      <button type="button" class="pp-nav-item" data-section="hoy">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        <span>Hoy</span>
+      </button>
+      <button type="button" class="pp-nav-item" data-section="caja">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="1"/><path d="M7 7V4h10v3M7 12h4M7 16h2M15 12h2M15 16h2"/></svg>
+        <span>Caja</span>
+      </button>
+      <button type="button" class="pp-nav-item" data-section="pedidos">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>
+        <span>Pedidos</span>
+        <span class="pp-nav-num" id="ppNavPedidos" hidden></span>
+      </button>
+      <button type="button" class="pp-nav-item" data-section="inventario">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7M12 11v10"/></svg>
+        <span>Inventario</span>
+        {% if total_agotados or total_bajo_stock %}<span class="pp-nav-num pp-nav-num--alerta" id="ppNavInventario">{{ total_bajo_stock|add:total_agotados }}</span>{% endif %}
+      </button>
+      <button type="button" class="pp-nav-item" data-section="reportes">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+        <span>Reportes</span>
+      </button>
+      <button type="button" class="pp-nav-item" data-section="proveedores">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 6h13v11H1zM14 10h4l4 4v3h-8z"/><circle cx="5.5" cy="18.5" r="1.8"/><circle cx="17.5" cy="18.5" r="1.8"/></svg>
+        <span>Proveedores</span>
+      </button>
+      {% if es_admin %}
+      <button type="button" class="pp-nav-item" data-section="usuarios">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.9 3.1-6 7-6s7 2.1 7 6M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2.4.6 4 2.5 4 6"/></svg>
+        <span>Usuarios</span>
+      </button>
+      <button type="button" class="pp-nav-item" data-section="respaldos">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="1"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+        <span>Copias</span>
+      </button>
+      {% endif %}
+    </nav>
+
+    <div class="pp-barra-derecha">
+      <span class="pp-vivo" id="liveSyncIndicator" data-estado="ok" title="Los datos se actualizan solos">
+        <span class="live-sync-dot"></span> En tiempo real
+      </span>
+      <details class="pp-usuario">
+        <summary aria-label="Menú de {{ request.user.username }}">
+          <span class="pp-avatar">{{ request.user.username|slice:":2"|upper }}</span>
+          <span class="pp-usuario-nombre">{{ request.user.get_full_name|default:request.user.username|capfirst }}<small>{{ rol_usuario }}</small></span>
+        </summary>
+        <div class="pp-usuario-menu">
+          <a href="{% url 'index' %}" target="_blank" rel="noopener">Ver la tienda ↗</a>
+          {% if request.user.is_superuser %}<a href="/admin/" target="_blank" rel="noopener">Administración técnica ↗</a>{% endif %}
+          <form action="{% url 'logout' %}" method="post">
+            {% csrf_token %}
+            <button type="submit">Cerrar sesión</button>
+          </form>
+        </div>
+      </details>
+    </div>
+  </header>
+
+  <!-- Encabezado de la sección -->
+  <div class="pp-encabezado">
+    <div>
+      <p class="pb-eyebrow" id="ppFecha"></p>
+      <h1 class="pb-serif" id="pnTitulo">Hoy</h1>
+      <p id="pnSubtitulo">Lo que pasa en la tienda y lo que hay que hacer</p>
+    </div>
+    <div class="pp-periodo" role="group" aria-label="Período" id="pnPeriodo" hidden>
+      <button type="button" data-periodo="dia">Hoy</button>
+      <button type="button" data-periodo="mes" class="active">Este mes</button>
+      <button type="button" data-periodo="anio">Este año</button>
+      <button type="button" data-periodo="general">Todo</button>
+    </div>
+  </div>
+
+  <main class="pp-contenido" id="pnMain">
+    {% if messages %}
+    <div class="pp-mensajes">
+      {% for message in messages %}
+      <p class="pp-mensaje pp-mensaje--{{ message.tags|default:'info' }}" role="status">
+        <span>{{ message }}</span>
+        <button type="button" onclick="this.parentElement.remove()" aria-label="Cerrar">✕</button>
+      </p>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <p class="pp-recargar" id="pnAvisoRecarga" hidden>
+      Llegaron cambios en los pedidos a proveedores.
+      <button type="button" onclick="window.location.reload()">Actualizar ahora</button>
+    </p>
+
+    <!-- ============================================================== -->
+    <!-- HOY                                                            -->
+    <!-- ============================================================== -->
+    <section id="seccion-hoy" class="pn-section pp-seccion" aria-labelledby="pnTitulo">
+      <div class="pp-bento">
+        <article class="pp-tile pp-tile--grande">
+          <p class="pp-tile-rotulo">Vendido hoy</p>
+          <p class="pp-cifra-grande pb-serif" id="ppHoyIngresos">—</p>
+          <p class="pp-tile-pie"><span class="pn-delta" id="ppHoyDelta"></span></p>
+          <div class="pp-grafica pp-grafica--horas"><canvas id="ppChartHoras" role="img" aria-label="Ventas por hora, hoy y ayer"></canvas></div>
+        </article>
+        <article class="pp-tile">
+          <p class="pp-tile-rotulo">Ventas</p>
+          <p class="pp-cifra pb-serif" id="ppHoyVentas">—</p>
+          <p class="pp-tile-pie"><span class="pn-delta" id="ppHoyVentasDelta"></span></p>
+        </article>
+        <article class="pp-tile">
+          <p class="pp-tile-rotulo">Ticket promedio</p>
+          <p class="pp-cifra pb-serif" id="ppHoyTicket">—</p>
+          <p class="pp-tile-pie"><span class="pn-delta" id="ppHoyTicketDelta"></span></p>
+        </article>
+        <article class="pp-tile">
+          <p class="pp-tile-rotulo">Ganancia</p>
+          <p class="pp-cifra pb-serif" id="ppHoyGanancia">—</p>
+          <p class="pp-tile-pie">Margen <span id="ppHoyMargen">—</span></p>
+        </article>
+
+        <article class="pp-tile pp-tile--tareas">
+          <header class="pp-tile-cabeza">
+            <h2 class="pb-serif">Tareas del día</h2>
+            <span class="pp-tile-nota" id="ppTareasResumen"></span>
+          </header>
+          <ul class="pp-tareas" id="ppTareas"><li class="pp-cargando">Revisando la tienda…</li></ul>
+        </article>
+
+        <article class="pp-tile pp-tile--ultimas">
+          <header class="pp-tile-cabeza">
+            <h2 class="pb-serif">Últimas ventas</h2>
+            <button type="button" class="pp-enlace" data-ir="reportes">Ver todas →</button>
+          </header>
+          <ol class="pp-ultimas" id="ppUltimas"></ol>
+        </article>
+
+        <article class="pp-tile pp-tile--atajos">
+          <h2 class="pb-oculto-visual">Atajos</h2>
+          <button type="button" class="pp-atajo pp-atajo--caja" data-ir="caja"><strong>Cobrar</strong><span>Abrir la caja (F2 busca)</span></button>
+          <button type="button" class="pp-atajo" onclick="abrirModalPedidoProveedor()"><strong>Pedir a proveedor</strong><span>Registrar el pedido del día</span></button>
+          <button type="button" class="pp-atajo" onclick="abrirModalNuevoProducto()"><strong>Nuevo producto</strong><span>Con cálculo de merma</span></button>
+          <a class="pp-atajo" href="{% url 'op_cierre' %}" target="_blank" rel="noopener"><strong>Cierre del día</strong><span>Reporte para imprimir ↗</span></a>
+        </article>
+      </div>
+    </section>
+
+    <!-- ============================================================== -->
+    <!-- CAJA RÁPIDA                                                    -->
+    <!-- ============================================================== -->
+    <section id="seccion-caja" class="pn-section pp-seccion" hidden>
+      <div class="pp-caja">
+        <div class="pp-caja-productos">
+          <div class="pp-buscador pp-buscador--caja">
+            <label class="pb-oculto-visual" for="ppCajaBuscar">Buscar producto para cobrar</label>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+            <input type="search" id="ppCajaBuscar" placeholder="Nombre o código del producto (F2)" autocomplete="off" spellcheck="false"
+                   role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ppCajaSugerencias">
+            <div class="pp-sugerencias" id="ppCajaSugerencias" role="listbox" aria-label="Productos" hidden></div>
+          </div>
+          <p class="pp-rotulo">Los más vendidos</p>
+          <div class="pp-rapidos" id="ppCajaRapidos"><p class="pp-cargando">Cargando…</p></div>
+        </div>
+
+        <aside class="pp-tiquete" aria-label="Venta en curso">
+          <header class="pp-tiquete-cabeza">
+            <h2 class="pb-serif">Venta en curso</h2>
+            <button type="button" class="pp-enlace" id="ppCajaVaciar">Vaciar</button>
+          </header>
+          <ul class="pp-tiquete-lineas" id="ppCajaLineas"></ul>
+          <p class="pp-tiquete-vacio" id="ppCajaVacio">Busca un producto o toca uno de los más vendidos.</p>
+
+          <div class="pp-tiquete-totales">
+            <p><span>Subtotal</span><strong id="ppCajaSubtotal">$0</strong></p>
+            <label><span>Descuento</span><input type="number" id="ppCajaDescuento" min="0" step="100" value="0" inputmode="numeric"></label>
+            <p class="pp-tiquete-total"><span>Total</span><strong class="pb-serif" id="ppCajaTotal">$0</strong></p>
+          </div>
+
+          <fieldset class="pp-medios">
+            <legend>Medio de pago</legend>
+            <label><input type="radio" name="ppMedio" value="Efectivo" checked><span>Efectivo</span></label>
+            <label><input type="radio" name="ppMedio" value="Nequi"><span>Nequi</span></label>
+            <label><input type="radio" name="ppMedio" value="Daviplata"><span>Daviplata</span></label>
+            <label><input type="radio" name="ppMedio" value="Tarjeta Débito/Crédito"><span>Tarjeta</span></label>
+            <label><input type="radio" name="ppMedio" value="Transferencia Bancaria"><span>Transferencia</span></label>
+          </fieldset>
+
+          <div class="pp-efectivo" id="ppCajaEfectivo">
+            <label><span>Recibido</span><input type="number" id="ppCajaRecibido" min="0" step="100" inputmode="numeric" placeholder="0"></label>
+            <div class="pp-billetes" id="ppCajaBilletes">
+              <button type="button" data-billete="exacto">Exacto</button>
+              <button type="button" data-billete="10000">$10.000</button>
+              <button type="button" data-billete="20000">$20.000</button>
+              <button type="button" data-billete="50000">$50.000</button>
+              <button type="button" data-billete="100000">$100.000</button>
+            </div>
+            <p class="pp-cambio"><span>Cambio</span><strong class="pb-serif" id="ppCajaCambio">$0</strong></p>
+          </div>
+
+          <p class="pp-error" id="ppCajaError" role="alert" hidden></p>
+          <button type="button" class="pb-btn pb-btn--verde pp-cobrar" id="ppCajaCobrar" disabled>Cobrar</button>
+
+          <div class="pp-cobrado" id="ppCajaListo" hidden>
+            <p class="pb-serif"><strong id="ppCajaListoTexto">Venta registrada</strong></p>
+            <p id="ppCajaListoCambio"></p>
+            <div>
+              <a class="pb-btn pb-btn--suave pb-btn--chico" id="ppCajaRecibo" href="#" target="_blank" rel="noopener">Imprimir recibo</a>
+              <button type="button" class="pb-btn pb-btn--verde pb-btn--chico" id="ppCajaNueva">Nueva venta</button>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ============================================================== -->
+    <!-- PEDIDOS DE LA TIENDA (WhatsApp)                                 -->
+    <!-- ============================================================== -->
+    <section id="seccion-pedidos" class="pn-section pp-seccion" hidden>
+      <p class="pp-ayuda">Cada pedido que un cliente arma en la tienda llega aquí con su código <strong>#VTA</strong>, el mismo que te escribe por WhatsApp.
+        Al <strong>confirmarlo</strong> se descuenta el inventario; si el cliente no lo quiere, <strong>anúlalo</strong>.</p>
+      <div class="pp-pedidos" id="ppPedidosLista"><p class="pp-cargando">Cargando pedidos…</p></div>
+    </section>
+
+    <!-- ============================================================== -->
+    <!-- INVENTARIO                                                     -->
+    <!-- ============================================================== -->
+    <section id="seccion-inventario" class="pn-section pp-seccion" hidden>
+      <div class="pp-cifras-linea">
+        <p><span>Productos</span><strong class="pb-serif">{{ total_productos }}</strong></p>
+        <p><span>Invertido en bodega</span><strong class="pb-serif">{{ inversion_total|cop }}</strong></p>
+        <p><span>Vale a precio de venta</span><strong class="pb-serif">{{ valor_venta_potencial|cop }}</strong></p>
+        <p class="{% if total_agotados %}pp-alerta-texto{% endif %}"><span>Agotados</span><strong class="pb-serif">{{ total_agotados }}</strong></p>
+      </div>
+
+      <div class="pp-herramientas">
+        <div class="pp-buscador" id="pnFinder">
+          <label class="pb-oculto-visual" for="pnBuscarInventario">Buscar producto en el inventario</label>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+          <input type="search" id="pnBuscarInventario" placeholder="Buscar por nombre o código, p. ej. «ba»" autocomplete="off" spellcheck="false"
+                 role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="pnSugerencias">
+          <kbd>/</kbd>
+          <div class="pp-sugerencias" id="pnSugerencias" role="listbox" aria-label="Productos encontrados" hidden></div>
+        </div>
+        <div class="pp-acciones">
+          <button type="button" class="pb-btn pb-btn--verde pb-btn--chico" onclick="abrirModalNuevoProducto()">+ Producto</button>
+          <button type="button" class="pb-btn pb-btn--suave pb-btn--chico" onclick="abrirModalNuevaCategoria()">+ Categoría</button>
+          <a class="pb-btn pb-btn--suave pb-btn--chico" href="{% url 'op_habladores' %}?cambio=1" target="_blank" rel="noopener">Habladores de precios nuevos</a>
+          <a class="pb-btn pb-btn--suave pb-btn--chico" href="{% url 'dashboard_exportar_inventario_csv' %}">Excel (CSV)</a>
+        </div>
+      </div>
+      <p class="pp-nota-busqueda" id="pnNotaBusqueda" hidden></p>
+
+      <div class="pp-filtros" role="group" aria-label="Filtrar productos" id="pnFiltrosInventario">
+        <button type="button" class="active" data-filtro="todos">Todos <span>{{ total_productos }}</span></button>
+        <button type="button" data-filtro="agotado">Agotados <span>{{ total_agotados }}</span></button>
+        <button type="button" data-filtro="bajo">Stock bajo <span>{{ total_bajo_stock }}</span></button>
+        <button type="button" data-filtro="oferta">En oferta <span>{{ total_ofertas }}</span></button>
+        <button type="button" data-filtro="cambio">Precio cambió <span>{{ total_cambio_precio }}</span></button>
+        <button type="button" data-filtro="P">Fruver <span>{{ total_perecederos_p }}</span></button>
+        <button type="button" data-filtro="G">Granos <span>{{ total_granos_g }}</span></button>
+        <button type="button" data-filtro="E">Empaques <span>{{ total_empaques_e }}</span></button>
+      </div>
+
+      <div class="pp-seleccion" id="ppSeleccion" hidden>
+        <strong id="ppSeleccionTexto">0 seleccionados</strong>
+        <button type="button" class="pb-btn pb-btn--suave pb-btn--chico" id="ppSelHabladores">Imprimir habladores</button>
+        <button type="button" class="pp-enlace" id="ppSelQuitar">Quitar selección</button>
+      </div>
+
+      <div class="pp-tabla-caja">
+        <table class="pp-tabla" id="pnTablaInventario">
+          <thead>
+            <tr>
+              <th class="pp-col-check"><input type="checkbox" id="ppSelTodos" aria-label="Seleccionar los productos de esta página"></th>
+              <th><button type="button" class="pp-orden" data-orden="nombre">Producto</button></th>
+              <th><button type="button" class="pp-orden" data-orden="stock">Existencias</button></th>
+              <th class="num"><button type="button" class="pp-orden" data-orden="precio">Precio</button></th>
+              <th class="num"><button type="button" class="pp-orden" data-orden="margen">Margen</button></th>
+              <th>Estado rápido</th>
+              <th class="acciones"><span class="pb-oculto-visual">Acciones</span></th>
+            </tr>
+          </thead>
+          <tbody><tr><td colspan="7" class="pp-vacio">Cargando inventario…</td></tr></tbody>
+        </table>
+      </div>
+      <div class="pp-paginas" data-pager-de="pnTablaInventario"></div>
+
+      <details class="pp-categorias">
+        <summary>Categorías ({{ categorias|length }})</summary>
+        <ul>
+          {% for cat in categorias %}
+          <li>
+            <span>{{ cat.nombre }}</span><small>{{ cat.num_productos }}</small>
+            {% if cat.num_productos == 0 and es_admin %}
+            <form action="{% url 'dashboard_eliminar_categoria' cat.id_categoria %}" method="post" onsubmit="return confirm('¿Eliminar la categoría {{ cat.nombre|escapejs }}?');">
+              {% csrf_token %}
+              <button type="submit" aria-label="Eliminar categoría {{ cat.nombre }}">✕</button>
+            </form>
+            {% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+      </details>
+
+      <!-- Panelito de ajuste rápido de stock -->
+      <div class="pp-ajuste" id="ppAjuste" role="dialog" aria-labelledby="ppAjusteTitulo" hidden>
+        <p class="pp-ajuste-titulo" id="ppAjusteTitulo"></p>
+        <p class="pp-ajuste-actual" id="ppAjusteActual"></p>
+        <div class="pp-ajuste-modos" role="radiogroup" aria-label="Tipo de ajuste">
+          <label><input type="radio" name="ppAjusteModo" value="sumar" checked><span>Llegó</span></label>
+          <label><input type="radio" name="ppAjusteModo" value="restar"><span>Salió / merma</span></label>
+          <label><input type="radio" name="ppAjusteModo" value="fijar"><span>Conteo físico</span></label>
+        </div>
+        <label class="pp-ajuste-cantidad"><span>Cantidad</span><input type="number" id="ppAjusteCantidad" min="0" step="0.5" inputmode="decimal"></label>
+        <p class="pp-error" id="ppAjusteError" hidden></p>
+        <div class="pp-ajuste-botones">
+          <button type="button" class="pb-btn pb-btn--suave pb-btn--chico" id="ppAjusteCancelar">Cancelar</button>
+          <button type="button" class="pb-btn pb-btn--verde pb-btn--chico" id="ppAjusteGuardar">Guardar</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================== -->
+    <!-- REPORTES                                                       -->
+    <!-- ============================================================== -->
+    <section id="seccion-reportes" class="pn-section pp-seccion" hidden>
+      <div class="pp-cifras-linea pp-cifras-linea--kpi">
+        <p><span>Vendido <span data-texto-periodo></span></span><strong class="pb-serif" id="pnKpiIngresos">—</strong><small><span id="pnKpiVentasN"></span> · <span class="pn-delta" id="pnDeltaIngresos"></span></small></p>
+        <p><span>Ganancia</span><strong class="pb-serif" id="pnKpiGanancia">—</strong><small>Margen <span id="pnKpiMargen"></span> · <span class="pn-delta" id="pnDeltaGanancia"></span></small></p>
+        <p><span>Ticket promedio</span><strong class="pb-serif" id="pnKpiTicket">—</strong><small><span class="pn-delta" id="pnDeltaTicket"></span></small></p>
+        <p><span>Costo de lo vendido</span><strong class="pb-serif" id="pnKpiCosto">—</strong><small><span class="pn-delta pn-delta--neutral" id="pnDeltaCosto"></span></small></p>
+      </div>
+
+      <div class="pp-rejilla-reportes">
+        <article class="pp-bloque pp-bloque--ancho">
+          <header class="pp-bloque-cabeza"><h2 class="pb-serif">Últimos 30 días</h2><p>Ingresos por día y la ganancia que dejaron</p></header>
+          <div class="pp-grafica pp-grafica--alta"><canvas id="pnChartSerie" role="img" aria-label="Ventas y ganancia de los últimos 30 días"></canvas></div>
+          <details class="pp-ver-tabla"><summary>Ver como tabla</summary>
+            <div class="pp-tabla-caja"><table class="pp-tabla pp-tabla--compacta"><thead><tr><th>Día</th><th class="num">Ventas</th><th class="num">Ingresos</th><th class="num">Ganancia</th></tr></thead><tbody id="pnTablaSerie"></tbody></table></div>
+          </details>
+        </article>
+        <article class="pp-bloque">
+          <header class="pp-bloque-cabeza"><h2 class="pb-serif">Lo que más gana</h2><p id="pnTopSub">Top 10 del período</p></header>
+          <div class="pp-grafica pp-grafica--alta"><canvas id="pnChartTop" role="img" aria-label="Productos con más ganancia"></canvas></div>
+          <p class="pp-vacio" id="pnTopVacio" hidden>Aún no hay ventas con productos en este período.</p>
+        </article>
+        <article class="pp-bloque">
+          <header class="pp-bloque-cabeza"><h2 class="pb-serif">Cómo pagan</h2><p>Ingresos por medio de pago</p></header>
+          <div class="pp-grafica"><canvas id="pnChartMedios" role="img" aria-label="Ingresos por medio de pago"></canvas></div>
+          <p class="pp-vacio" id="pnMediosVacio" hidden>Sin ventas en este período.</p>
+        </article>
+        <article class="pp-bloque">
+          <header class="pp-bloque-cabeza"><h2 class="pb-serif">Valor del inventario</h2><p>Hoy en bodega, a costo y a precio de venta</p></header>
+          <div class="pp-barra-apilada" aria-hidden="true"><span id="pnStackCosto"></span><span id="pnStackGanancia"></span></div>
+          <dl class="pp-leyenda">
+            <div><dt><i class="pp-muestra pp-muestra--costo"></i>Costo en bodega</dt><dd id="pnInvCosto">{{ inversion_total|cop }}</dd></div>
+            <div><dt><i class="pp-muestra pp-muestra--ganancia"></i>Ganancia si se vende todo</dt><dd id="pnInvGanancia">{{ ganancia_potencial|cop }}</dd></div>
+            <div class="pp-leyenda-total"><dt>A precio de venta</dt><dd id="pnInvVenta">{{ valor_venta_potencial|cop }}</dd></div>
+          </dl>
+          <p class="pp-nota">Margen promedio sobre el costo: <strong>{{ margen_promedio|porcentaje }}</strong></p>
+        </article>
+      </div>
+
+      <article class="pp-bloque">
+        <header class="pp-bloque-cabeza pp-bloque-cabeza--acciones">
+          <div><h2 class="pb-serif">Historial de ventas</h2><p>Del período elegido arriba. «Estimada» = venta sin detalle de productos.</p></div>
+          <div class="pp-acciones">
+            <button type="button" class="pb-btn pb-btn--suave pb-btn--chico" onclick="abrirModalNuevaVenta()">+ Venta manual</button>
+            <a class="pb-btn pb-btn--suave pb-btn--chico" href="{% url 'dashboard_exportar_ventas_csv' %}">Excel (CSV)</a>
+            <a class="pb-btn pb-btn--verde pb-btn--chico" href="{% url 'op_cierre' %}" target="_blank" rel="noopener">Cierre del día ↗</a>
+          </div>
+        </header>
+        <div class="pp-filtros" role="group" aria-label="Filtrar por estado" id="pnFiltrosVentas">
+          <button type="button" class="active" data-filtro="todos">Todas</button>
+          <button type="button" data-filtro="Completada">Completadas</button>
+          <button type="button" data-filtro="Pendiente">Pendientes</button>
+          <button type="button" data-filtro="Anulada">Anuladas</button>
+        </div>
+        <div class="pp-tabla-caja">
+          <table class="pp-tabla" id="pnTablaVentas">
+            <thead><tr><th>Venta</th><th>Fecha</th><th>Cajero</th><th>Canal y pago</th><th class="num">Total</th><th class="num">Ganancia</th><th>Estado</th><th class="acciones"><span class="pb-oculto-visual">Acciones</span></th></tr></thead>
+            <tbody id="pnVentasBody"></tbody>
+          </table>
+        </div>
+        <div class="pp-paginas" data-pager-de="pnTablaVentas"></div>
+      </article>
+    </section>
+
+    <!-- ============================================================== -->
+    <!-- PROVEEDORES                                                    -->
+    <!-- ============================================================== -->
+    <section id="seccion-proveedores" class="pn-section pp-seccion" hidden>
+      <div class="pp-cifras-linea">
+        <p><span>A pagar este mercado</span><strong class="pb-serif">{{ total_liquidacion_mercado_actual|cop }}</strong><small>{{ total_proveedores }} proveedor(es)</small></p>
+        <p><span>Frente al mercado anterior</span><strong class="pb-serif">{{ diferencia_mercados_total|cop_signo }}</strong><small>El anterior fue {{ total_liquidacion_mercado_anterior|cop }}</small></p>
+        <p><span>Recibido de lo pedido</span><strong class="pb-serif">{{ total_bultos_recibidos|floatformat:"-1" }} / {{ total_bultos_pedidos|floatformat:"-1" }}</strong><small>bultos</small></p>
+        <p><span>Productos pedidos</span><strong class="pb-serif">{{ total_items_requeridos_si }}</strong><small>de {{ pedidos_proveedores|length }} en la planilla</small></p>
+      </div>
+
+      <article class="pp-bloque pp-sugeridos-bloque">
+        <header class="pp-bloque-cabeza"><h2 class="pb-serif">Sugerido para pedir</h2><p>Agotados o con stock bajo que todavía no tienen pedido en la planilla.</p></header>
+        <ul class="pp-sugeridos" id="ppSugeridos"
+            data-con-pedido="{% for ped in pedidos_proveedores %}{% if ped.cantidad_pedida > 0 %}{{ ped.producto.id_producto }},{% endif %}{% endfor %}"></ul>
+      </article>
+
+      <div class="pp-pestanas" role="tablist" aria-label="Proveedores">
+        <button type="button" role="tab" class="pn-tab active" aria-selected="true" data-tab="pedido">Pedido del día</button>
+        <button type="button" role="tab" class="pn-tab" aria-selected="false" data-tab="pagos">Pagos</button>
+        <button type="button" role="tab" class="pn-tab" aria-selected="false" data-tab="directorio">Directorio</button>
+      </div>
+
+      <article class="pp-bloque pn-tabpanel" data-tabpanel="pedido" role="tabpanel">
+        <header class="pp-bloque-cabeza pp-bloque-cabeza--acciones">
+          <div><h2 class="pb-serif">Pedido del día por sede</h2><p>Al recibir, se suma al inventario lo útil de cada bulto (sin la merma).</p></div>
+          <div class="pp-acciones">
+            <label class="pp-interruptor-campo"><input type="checkbox" id="pnSoloPedidos"> Solo lo pedido</label>
+            <button type="button" class="pb-btn pb-btn--verde pb-btn--chico" onclick="abrirModalPedidoProveedor()">+ Registrar pedido</button>
+            <a class="pb-btn pb-btn--suave pb-btn--chico" href="{% url 'dashboard_orden_pedido' %}" target="_blank" rel="noopener">Orden de pedido ↗</a>
+            {% if es_admin %}
+            <form action="{% url 'dashboard_macro_limpiar_pedidos' %}" method="post" class="pp-en-linea"
+                  onsubmit="return confirm('¿Iniciar un nuevo día de mercado?\n\nLo pagado hoy pasará a «Mercado anterior» y las cantidades pedidas volverán a 0. Los precios no cambian.');">
+              {% csrf_token %}
+              <button type="submit" class="pb-btn pb-btn--peligro pb-btn--chico">Nuevo día de mercado</button>
+            </form>
+            {% endif %}
+          </div>
+        </header>
+        <div class="pp-tabla-caja">
+          <table class="pp-tabla" id="pnTablaPedidos">
+            <thead><tr><th>Producto</th><th>Proveedor</th><th>Por sede</th><th>Recibido</th><th class="num">Bulto</th><th class="num">Total</th><th class="acciones"><span class="pb-oculto-visual">Acciones</span></th></tr></thead>
+            <tbody>
+              {% for ped in pedidos_proveedores %}
+              <tr class="pn-row" data-requerido="{{ ped.requerido }}">
+                <td><strong>{{ ped.producto.nombre }}</strong><small class="pp-sub">#{{ ped.producto.codigo_mostrar }} · bulto de {{ ped.producto.medida_bulto|floatformat:"-1" }} {{ ped.producto.unidad_medida }}</small></td>
+                <td>{{ ped.proveedor.razon_social }}</td>
+                <td>
+                  {% if ped.cantidad_pedida > 0 %}
+                  <span class="pp-sedes">
+                    {% if ped.cant_tibasosa > 0 %}<span>Tibasosa <b>{{ ped.cant_tibasosa|floatformat:"-1" }}</b></span>{% endif %}
+                    {% if ped.cant_nobsa > 0 %}<span>Nobsa <b>{{ ped.cant_nobsa|floatformat:"-1" }}</b></span>{% endif %}
+                    {% if ped.cant_fira > 0 %}<span>Firavitoba <b>{{ ped.cant_fira|floatformat:"-1" }}</b></span>{% endif %}
+                    {% if ped.cant_aquitania > 0 %}<span>Aquitania <b>{{ ped.cant_aquitania|floatformat:"-1" }}</b></span>{% endif %}
+                    {% if ped.cant_la14 > 0 %}<span>La 14 <b>{{ ped.cant_la14|floatformat:"-1" }}</b></span>{% endif %}
+                    {% if ped.cant_la18 > 0 %}<span>La 18 <b>{{ ped.cant_la18|floatformat:"-1" }}</b></span>{% endif %}
+                    {% if ped.cant_santa_rosa > 0 %}<span>Santa Rosa <b>{{ ped.cant_santa_rosa|floatformat:"-1" }}</b></span>{% endif %}
+                  </span>
+                  {% else %}<span class="pp-sub">Sin pedido</span>{% endif %}
+                </td>
+                <td>
+                  {% if ped.cantidad_pedida > 0 %}
+                  <span class="{% if ped.recibido_confirmado %}pp-ok{% endif %}">{{ ped.cantidad_recibida|floatformat:"-1" }} de {{ ped.cantidad_pedida|floatformat:"-1" }}</span>
+                  {% if ped.faltante_bultos > 0 %}<small class="pp-sub pp-alerta-texto">Faltan {{ ped.faltante_bultos|floatformat:"-1" }}</small>{% endif %}
+                  {% else %}<span class="pp-sub">—</span>{% endif %}
+                </td>
+                <td class="num">{{ ped.costo_bulto|cop }}</td>
+                <td class="num"><strong>{{ ped.total_liquidacion|cop }}</strong></td>
+                <td class="acciones">
+                  {% if not ped.recibido_confirmado and ped.cantidad_pedida > 0 %}
+                  <form action="{% url 'dashboard_confirmar_recepcion_pedido' ped.id_pedido %}" method="post" class="pp-recibir">
+                    {% csrf_token %}
+                    <label class="pb-oculto-visual" for="recb-{{ ped.id_pedido }}">Bultos recibidos</label>
+                    <input id="recb-{{ ped.id_pedido }}" type="number" name="cantidad_recibida" value="{{ ped.cantidad_pedida|unlocalize }}" step="0.5" min="0">
+                    <button type="submit" title="Sumará {{ ped.unidades_utiles_recibidas|floatformat:'-1' }} {{ ped.producto.unidad_medida }} útiles al inventario">Recibir</button>
+                  </form>
+                  {% elif ped.recibido_confirmado %}<span class="pp-estado pp-estado--ok">Recibido</span>{% endif %}
+                  <button type="button" class="pp-boton-fila"
+                    data-id="{{ ped.id_pedido }}" data-producto="{{ ped.producto.id_producto }}" data-proveedor="{{ ped.proveedor.id_proveedor }}"
+                    data-tib="{{ ped.cant_tibasosa|unlocalize }}" data-nob="{{ ped.cant_nobsa|unlocalize }}" data-fir="{{ ped.cant_fira|unlocalize }}"
+                    data-aqu="{{ ped.cant_aquitania|unlocalize }}" data-la14="{{ ped.cant_la14|unlocalize }}" data-la18="{{ ped.cant_la18|unlocalize }}"
+                    data-santarosa="{{ ped.cant_santa_rosa|unlocalize }}" data-recb="{{ ped.cantidad_recibida|unlocalize }}"
+                    data-costo-bulto="{{ ped.costo_bulto|unlocalize }}" data-pago-ant="{{ ped.pago_mercado_anterior|unlocalize }}"
+                    data-monto-abonado="{{ ped.monto_abonado|unlocalize }}" data-estado-pago="{{ ped.estado_pago }}"
+                    onclick="abrirModalEditarPedidoProveedor(this)">Editar</button>
+                </td>
+              </tr>
+              {% empty %}
+              <tr><td colspan="7" class="pp-vacio">La planilla está vacía. Usa «+ Registrar pedido».</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <article class="pp-bloque pn-tabpanel" data-tabpanel="pagos" role="tabpanel" hidden>
+        <header class="pp-bloque-cabeza"><h2 class="pb-serif">Pagos a proveedores</h2><p>Lo que se le debe a cada uno en este mercado y en el anterior.</p></header>
+        <div class="pp-tabla-caja">
+          <table class="pp-tabla">
+            <thead><tr><th>Proveedor</th><th class="num">Anterior</th><th class="num">Este mercado</th><th class="num">Total</th><th class="num">Saldo</th><th class="acciones">Orden</th></tr></thead>
+            <tbody>
+              {% for res in resumen_pagos_proveedores %}
+              <tr>
+                <td><strong>{{ res.razon_social }}</strong><small class="pp-sub">{{ res.items_count }} producto(s) · {{ res.bultos_pedidos|floatformat:"-1" }} bultos</small></td>
+                <td class="num pp-sub">{{ res.mercado_anterior|cop }}</td>
+                <td class="num"><strong>{{ res.mercado_actual|cop }}</strong></td>
+                <td class="num">{{ res.total_mercados|cop }}</td>
+                <td class="num">{% if res.saldo_pendiente > 0 %}<span class="pp-alerta-texto">{{ res.saldo_pendiente|cop }}</span>{% else %}<span class="pp-ok">Al día</span>{% endif %}</td>
+                <td class="acciones">
+                  <a class="pp-boton-fila" href="{% url 'dashboard_orden_pedido' %}?proveedor={{ res.id_proveedor }}" target="_blank" rel="noopener">Imprimir</a>
+                  {% if res.whatsapp_orden_url %}<a class="pp-boton-fila pp-boton-fila--verde" href="{{ res.whatsapp_orden_url }}" target="_blank" rel="noopener noreferrer">WhatsApp</a>{% endif %}
+                </td>
+              </tr>
+              {% empty %}
+              <tr><td colspan="6" class="pp-vacio">No hay pagos en este mercado.</td></tr>
+              {% endfor %}
+            </tbody>
+            {% if resumen_pagos_proveedores %}
+            <tfoot><tr><th>Total</th><td class="num">{{ total_liquidacion_mercado_anterior|cop }}</td><td class="num"><strong>{{ total_liquidacion_mercado_actual|cop }}</strong></td><td class="num">{{ total_liquidacion_acumulada|cop }}</td><td></td><td></td></tr></tfoot>
+            {% endif %}
+          </table>
+        </div>
+      </article>
+
+      <article class="pp-bloque pn-tabpanel" data-tabpanel="directorio" role="tabpanel" hidden>
+        <header class="pp-bloque-cabeza pp-bloque-cabeza--acciones">
+          <div><h2 class="pb-serif">Directorio ({{ total_proveedores }})</h2><p>Fincas y distribuidores con los que se trabaja.</p></div>
+          <button type="button" class="pb-btn pb-btn--verde pb-btn--chico" onclick="abrirModalNuevoProveedor()">+ Proveedor</button>
+        </header>
+        <div class="pp-tabla-caja">
+          <table class="pp-tabla" id="pnTablaProveedores">
+            <thead><tr><th>Proveedor</th><th>NIT</th><th>Contacto</th><th>Teléfono</th><th>Estado</th><th class="acciones"><span class="pb-oculto-visual">Acciones</span></th></tr></thead>
+            <tbody>
+              {% for prov in proveedores %}
+              <tr class="pn-row">
+                <td><strong>{{ prov.razon_social }}</strong>{% if prov.email %}<small class="pp-sub">{{ prov.email }}</small>{% endif %}</td>
+                <td><code>{{ prov.nit_rut }}</code></td>
+                <td>{{ prov.contacto_nombre|default:"—" }}</td>
+                <td>{% if prov.telefono_whatsapp %}<a href="https://wa.me/{{ prov.telefono_whatsapp }}" target="_blank" rel="noopener noreferrer">{{ prov.telefono }} ↗</a>{% else %}<span class="pp-sub">Sin teléfono</span>{% endif %}</td>
+                <td><span class="pp-estado {% if prov.estado == 'Activo' %}pp-estado--ok{% endif %}">{{ prov.estado }}</span></td>
+                <td class="acciones">
+                  <button type="button" class="pp-boton-fila" data-id="{{ prov.id_proveedor }}" data-razon="{{ prov.razon_social }}" data-nit="{{ prov.nit_rut }}"
+                    data-contacto="{{ prov.contacto_nombre|default:'' }}" data-telefono="{{ prov.telefono|default:'' }}" data-email="{{ prov.email|default:'' }}"
+                    data-calificacion="{{ prov.calificacion_estrellas|unlocalize }}" data-estado="{{ prov.estado }}" onclick="abrirModalEditarProveedor(this)">Editar</button>
+                  {% if es_admin %}<button type="button" class="pp-boton-fila pp-boton-fila--peligro" data-id="{{ prov.id_proveedor }}" data-razon="{{ prov.razon_social }}" onclick="abrirModalEliminarProveedor(this)">Eliminar</button>{% endif %}
+                </td>
+              </tr>
+              {% empty %}
+              <tr><td colspan="6" class="pp-vacio">Aún no hay proveedores.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    {% if es_admin %}
+    <!-- ============================================================== -->
+    <!-- USUARIOS                                                       -->
+    <!-- ============================================================== -->
+    <section id="seccion-usuarios" class="pn-section pp-seccion" hidden>
+      {% if enlace_recuperacion %}
+      <article class="pp-bloque pp-bloque--aviso" id="rsEnlaceCard">
+        <header class="pp-bloque-cabeza"><h2 class="pb-serif">Enlace de recuperación para {{ enlace_recuperacion.usuario }}</h2>
+          <p>Entrégueselo en persona, por WhatsApp o por teléfono: con él escribe su nueva contraseña y usted nunca la conoce.</p></header>
+        <div class="pp-copiar">
+          <input type="text" id="rsEnlace" value="{{ enlace_recuperacion.enlace }}" readonly aria-label="Enlace de recuperación">
+          <button type="button" class="pb-btn pb-btn--verde pb-btn--chico" id="rsCopiar">Copiar enlace</button>
+        </div>
+        <p class="pp-nota">Vence en <strong>{{ enlace_recuperacion.minutos_vigencia }} minutos</strong> y sirve <strong>una sola vez</strong>. Este enlace no se vuelve a mostrar.</p>
+      </article>
+      {% endif %}
+
+      <div class="pp-cifras-linea">
+        <p><span>Administradores</span><strong class="pb-serif">{{ total_admins }}</strong></p>
+        <p><span>Bodegueros</span><strong class="pb-serif">{{ total_bodegueros }}</strong></p>
+        <p><span>Cajeros</span><strong class="pb-serif">{{ total_cajeros }}</strong></p>
+        <p><span>Cuentas activas</span><strong class="pb-serif">{{ total_activos }}</strong></p>
+      </div>
+
+      <article class="pp-bloque">
+        <header class="pp-bloque-cabeza pp-bloque-cabeza--acciones">
+          <div><h2 class="pb-serif">Personal con acceso</h2><p>Los clientes de la tienda no tienen cuenta y no aparecen aquí.</p></div>
+          <button type="button" class="pb-btn pb-btn--verde pb-btn--chico" onclick="abrirModalNuevoUsuario()">+ Usuario</button>
+        </header>
+        <div class="pp-filtros" role="group" aria-label="Filtrar por rol" id="pnFiltrosUsuarios">
+          <button type="button" class="active" data-filtro="todos">Todos <span>{{ total_activos }}</span></button>
+          <button type="button" data-filtro="admin">Administradores <span>{{ total_admins }}</span></button>
+          <button type="button" data-filtro="bodeguero">Bodegueros <span>{{ total_bodegueros }}</span></button>
+          <button type="button" data-filtro="cajero">Cajeros <span>{{ total_cajeros }}</span></button>
+        </div>
+        <ul class="pp-personas" id="pnTablaUsuarios">
+          {% for perfil in perfiles_usuarios %}
+          <li class="pn-row pp-persona" data-rol="{% if perfil.usuario.is_superuser or perfil.rol == 'admin' %}admin{% else %}{{ perfil.rol }}{% endif %}">
+            <span class="pp-avatar pp-avatar--{% if perfil.usuario.is_superuser or perfil.rol == 'admin' %}admin{% elif perfil.rol == 'bodeguero' %}bodega{% else %}caja{% endif %}">{{ perfil.usuario.username|slice:":2"|upper }}</span>
+            <div class="pp-persona-datos">
+              <strong>{{ perfil.usuario.get_full_name|default:perfil.usuario.username }}</strong>
+              <small>@{{ perfil.usuario.username }} · {{ perfil.nombre_rol }} · desde {{ perfil.fecha_creacion|date:"d/m/Y" }}</small>
+              <small>{{ perfil.usuario.email|default:"Sin correo" }}{% if perfil.telefono %} · {{ perfil.telefono }}{% endif %}</small>
+            </div>
+            <div class="pp-persona-acciones">
+              {% if perfil.usuario.is_active %}
+              <form method="post" action="{% url 'dashboard_enlace_recuperacion' perfil.usuario.id %}" class="pp-en-linea">
+                {% csrf_token %}
+                <button type="submit" class="pp-boton-fila" title="Enlace de un solo uso para que cambie su contraseña (sirve sin internet)">Enlace de clave</button>
+              </form>
+              {% endif %}
+              <button type="button" class="pp-boton-fila" data-id="{{ perfil.usuario.id }}" data-username="{{ perfil.usuario.username }}"
+                data-firstname="{{ perfil.usuario.first_name|default:'' }}" data-lastname="{{ perfil.usuario.last_name|default:'' }}"
+                data-email="{{ perfil.usuario.email|default:'' }}" data-telefono="{{ perfil.telefono|default:'' }}" data-rol="{{ perfil.rol }}"
+                data-estado="{{ perfil.estado }}" onclick="abrirModalEditarUsuario(this)">Editar</button>
+              {% if perfil.usuario.id != request.user.id %}
+              <button type="button" class="pp-boton-fila pp-boton-fila--peligro" data-id="{{ perfil.usuario.id }}" data-username="{{ perfil.usuario.username }}"
+                data-rol="{{ perfil.nombre_rol }}" onclick="abrirModalEliminarUsuario(this)">Eliminar</button>
+              {% endif %}
+            </div>
+          </li>
+          {% empty %}
+          <li class="pp-vacio">No hay personal activo.</li>
+          {% endfor %}
+        </ul>
+      </article>
+    </section>
+
+    <!-- ============================================================== -->
+    <!-- COPIAS DE SEGURIDAD                                            -->
+    <!-- ============================================================== -->
+    <section id="seccion-respaldos" class="pn-section pp-seccion" hidden>
+      {% include 'principal/panel/partials/respaldos.html' %}
+    </section>
+    {% endif %}
+  </main>
+
+  {% include 'principal/panel/partials/modales.html' %}
+
+  <div class="pp-avisos" id="ppAvisos" aria-live="polite"></div>
+  {% include 'principal/prueba/_interruptor.html' %}
+
+  {{ datos_panel|json_script:"data-panel" }}
+  {{ productos_resumen|json_script:"data-inventario" }}
+  {{ ventas_json|json_script:"data-ventas-json" }}
+
+  <script src="{% static 'js/panel/modales.js' %}?v=1.0"></script>
+  <script src="{% static 'prueba/js/panel/panel.js' %}?v=3"></script>
+</body>
+</html>

@@ -14,8 +14,10 @@
 #    - Orden de Pedido imprimible y WhatsApp ('/dashboard/proveedor/orden-pedido/')
 # ==============================================================================
 
+from django.conf import settings
 from django.contrib import admin
 from django.urls import path, include
+from django.views.generic import RedirectView
 from django.contrib.auth import views as auth_views
 from principal.views import (
     inicio,
@@ -29,6 +31,14 @@ from principal.views import (
     crear_usuario_dashboard,
     editar_usuario_dashboard,
     eliminar_usuario_dashboard,
+    enlace_recuperacion_usuario,
+    respaldos_view,
+    respaldo_descargar_view,
+    respaldo_servidor_view,
+    respaldo_archivo_view,
+    respaldo_revisar_view,
+    respaldo_cancelar_view,
+    respaldo_restaurar_view,
     exportar_inventario_csv,
     exportar_ventas_csv,
     recibo_venta_view,
@@ -46,11 +56,22 @@ from principal.views import (
     error_404_view,
     error_500_view,
     logout_view,
-    registro_view,
     crear_venta_dashboard,
     editar_venta_dashboard,
     eliminar_venta_dashboard,
+    hoy_api,
+    caja_registrar_venta,
+    venta_detalle_api,
+    venta_cambiar_estado,
+    producto_ajustar_stock,
+    producto_accion_rapida,
+    habladores_view,
+    cierre_dia_view,
 )
+
+# Sin un servidor de correo real (sin internet o sin contraseña SMTP en .env) la página de
+# recuperación indica pedir al administrador un enlace generado desde el panel.
+CORREO_DISPONIBLE = 'console' not in settings.MAILERS.get('default', {}).get('BACKEND', '')
 
 urlpatterns = [
     # -------------------------------------------------------------------------
@@ -80,6 +101,8 @@ urlpatterns = [
     # 3. PANEL DE CONTROL INTERNO (DASHBOARD, INVENTARIO Y PROVEEDORES)
     # -------------------------------------------------------------------------
     path('dashboard/', dashboard_view, name='dashboard'),
+    # Antigua URL del diseño en prueba: redirige al panel oficial
+    path('dashboard/v2/', RedirectView.as_view(url='/dashboard/', permanent=False)),
     path('dashboard/producto/crear/', crear_producto_dashboard, name='dashboard_crear_producto'),
     path('dashboard/producto/<int:id_producto>/editar/', editar_producto_dashboard, name='dashboard_editar_producto'),
     path('dashboard/producto/<int:id_producto>/eliminar/', eliminar_producto_dashboard, name='dashboard_eliminar_producto'),
@@ -89,6 +112,15 @@ urlpatterns = [
     path('dashboard/usuario/crear/', crear_usuario_dashboard, name='dashboard_crear_usuario'),
     path('dashboard/usuario/<int:user_id>/editar/', editar_usuario_dashboard, name='dashboard_editar_usuario'),
     path('dashboard/usuario/<int:user_id>/eliminar/', eliminar_usuario_dashboard, name='dashboard_eliminar_usuario'),
+    path('dashboard/usuario/<int:user_id>/enlace-recuperacion/', enlace_recuperacion_usuario, name='dashboard_enlace_recuperacion'),
+    # Copias de seguridad cifradas (solo administradores)
+    path('dashboard/respaldos/', respaldos_view, name='dashboard_respaldos'),
+    path('dashboard/respaldos/descargar/', respaldo_descargar_view, name='dashboard_respaldo_descargar'),
+    path('dashboard/respaldos/servidor/', respaldo_servidor_view, name='dashboard_respaldo_servidor'),
+    path('dashboard/respaldos/archivo/<str:nombre>/', respaldo_archivo_view, name='dashboard_respaldo_archivo'),
+    path('dashboard/respaldos/revisar/', respaldo_revisar_view, name='dashboard_respaldo_revisar'),
+    path('dashboard/respaldos/cancelar/', respaldo_cancelar_view, name='dashboard_respaldo_cancelar'),
+    path('dashboard/respaldos/restaurar/', respaldo_restaurar_view, name='dashboard_respaldo_restaurar'),
     # Exportaciones compatibles con Excel (Inventario y Ventas)
     path('dashboard/inventario/exportar-csv/', exportar_inventario_csv, name='dashboard_exportar_inventario_csv'),
     path('dashboard/ventas/exportar-csv/', exportar_ventas_csv, name='dashboard_exportar_ventas_csv'),
@@ -108,12 +140,21 @@ urlpatterns = [
     path('dashboard/venta/<int:id_venta>/eliminar/', eliminar_venta_dashboard, name='dashboard_eliminar_venta'),
     path('dashboard/venta/<int:id_venta>/recibo/', recibo_venta_view, name='dashboard_recibo_venta'),
 
+    # Herramientas del rediseño de prueba (404 si no se está viendo ?tema=prueba)
+    path('dashboard/op/hoy/', hoy_api, name='op_hoy'),
+    path('dashboard/op/venta/', caja_registrar_venta, name='op_caja_venta'),
+    path('dashboard/op/venta/<int:id_venta>/', venta_detalle_api, name='op_venta_detalle'),
+    path('dashboard/op/venta/<int:id_venta>/estado/', venta_cambiar_estado, name='op_venta_estado'),
+    path('dashboard/op/producto/<int:id_producto>/stock/', producto_ajustar_stock, name='op_producto_stock'),
+    path('dashboard/op/producto/<int:id_producto>/rapido/', producto_accion_rapida, name='op_producto_rapido'),
+    path('dashboard/op/habladores/', habladores_view, name='op_habladores'),
+    path('dashboard/op/cierre/', cierre_dia_view, name='op_cierre'),
+
     # -------------------------------------------------------------------------
     # 4. GESTIÓN DE SESIONES Y AUTENTICACIÓN (Con redirección inteligente por rol)
     # -------------------------------------------------------------------------
     path('login/', CustomLoginView.as_view(), name='login_direct'),
     path('accounts/login/', CustomLoginView.as_view(), name='login'),
-    path('registro/', registro_view, name='registro'),
 
     path('logout/', logout_view, name='logout_direct'),
     path('accounts/logout/', logout_view, name='logout'),
@@ -123,28 +164,29 @@ urlpatterns = [
     # -------------------------------------------------------------------------
     path('accounts/password_reset/',
          auth_views.PasswordResetView.as_view(
-             template_name='principal/password_reset_form.html',
-             email_template_name='principal/password_reset_email.txt',
-             html_email_template_name='principal/password_reset_email.html',
-             subject_template_name='principal/password_reset_subject.txt'
+             template_name='principal/cuentas/password_reset_form.html',
+             email_template_name='principal/cuentas/password_reset_email.txt',
+             html_email_template_name='principal/cuentas/password_reset_email.html',
+             subject_template_name='principal/cuentas/password_reset_subject.txt',
+            extra_context={'correo_disponible': CORREO_DISPONIBLE},
          ),
          name='password_reset'),
 
     path('accounts/password_reset/done/',
          auth_views.PasswordResetDoneView.as_view(
-             template_name='principal/password_reset_done.html'
+             template_name='principal/cuentas/password_reset_done.html'
          ),
          name='password_reset_done'),
 
     path('accounts/reset/<uidb64>/<token>/',
          auth_views.PasswordResetConfirmView.as_view(
-             template_name='principal/password_reset_confirm.html'
+             template_name='principal/cuentas/password_reset_confirm.html'
          ),
          name='password_reset_confirm'),
 
     path('accounts/reset/done/',
          auth_views.PasswordResetCompleteView.as_view(
-             template_name='principal/password_reset_complete.html'
+             template_name='principal/cuentas/password_reset_complete.html'
          ),
          name='password_reset_complete'),
 

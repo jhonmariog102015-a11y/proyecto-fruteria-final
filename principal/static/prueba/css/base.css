@@ -1,0 +1,117 @@
+/* ==============================================================================
+   DISEÑO DE PRUEBA — BASE COMPARTIDA (principal/static/prueba/css/base.css)
+   Tokens, tipografía y piezas comunes del rediseño (tienda, acceso, panel, impresión).
+   Mismos colores de la marca; todo lo demás es nuevo: Fraunces + Inter, papel crema,
+   bordes finos en vez de sombras y esquinas casi rectas.
+   ============================================================================== */
+
+:root {
+  /* Marca (colores oficiales) */
+  --pb-verde-950: #12241a;
+  --pb-verde-900: #1A3A26;
+  --pb-verde-700: #2E6B43;
+  --pb-verde-600: #1f7a45;
+  --pb-verde-400: #4CAF70;
+  --pb-verde-100: #e3efe6;
+  --pb-naranja: #E8650A;
+  --pb-naranja-700: #b84f06;
+  --pb-naranja-100: #fbe6d6;
+  --pb-crema: #F0EBD8;
+
+  /* Papel y tinta */
+  --pb-papel: #FBF8F1;
+  --pb-papel-2: #F5F0E3;
+  --pb-blanco: #FFFFFF;
+  --pb-tinta: #1B1A17;
+  --pb-tinta-2: #4A463D;
+  --pb-tinta-3: #7A7466;
+  --pb-linea: #E3DCC9;
+  --pb-linea-fuerte: #CFC6AE;
+
+  /* Estados */
+  --pb-ok: #1f7a45;
+  --pb-ok-suave: #e3efe6;
+  --pb-alerta: #a35f00;
+  --pb-alerta-suave: #fbefd5;
+  --pb-peligro: #b42d24;
+  --pb-peligro-suave: #f8e2df;
+  --pb-info: #1d5fae;
+  --pb-info-suave: #e3ecf7;
+
+  --pb-serif: 'Fraunces', Georgia, 'Times New Roman', serif;
+  --pb-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --pb-radio: 4px;
+  --pb-radio-2: 10px;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+.pb-body {
+  margin: 0;
+  font-family: var(--pb-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--pb-tinta);
+  background: var(--pb-papel);
+  -webkit-font-smoothing: antialiased;
+}
+:where(.pb-body) img { max-width: 100%; display: block; }
+:where(.pb-body) a { color: inherit; }
+:where(.pb-body) :is(button, input, select, textarea) { font: inherit; color: inherit; }
+
+.pb-serif { font-family: var(--pb-serif); font-optical-sizing: auto; }
+.pb-eyebrow {
+  font-size: 11.5px; font-weight: 650; letter-spacing: 0.14em; text-transform: uppercase; color: var(--pb-tinta-3);
+}
+.pb-oculto-visual {
+  position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+
+/* Botones */
+.pb-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 42px; padding: 0 18px; border-radius: var(--pb-radio);
+  border: 1px solid var(--pb-tinta); background: transparent; color: var(--pb-tinta);
+  font-weight: 600; font-size: 14px; text-decoration: none; cursor: pointer; white-space: nowrap;
+  transition: background-color .15s ease, color .15s ease, border-color .15s ease;
+}
+.pb-btn:hover { background: var(--pb-tinta); color: var(--pb-papel); }
+.pb-btn:focus-visible { outline: 2px solid var(--pb-naranja); outline-offset: 2px; }
+.pb-btn--verde { background: var(--pb-verde-900); border-color: var(--pb-verde-900); color: #fff; }
+.pb-btn--verde:hover { background: var(--pb-verde-700); border-color: var(--pb-verde-700); color: #fff; }
+.pb-btn--naranja { background: var(--pb-naranja); border-color: var(--pb-naranja); color: #fff; }
+.pb-btn--naranja:hover { background: var(--pb-naranja-700); border-color: var(--pb-naranja-700); color: #fff; }
+.pb-btn--suave { border-color: var(--pb-linea-fuerte); }
+.pb-btn--suave:hover { background: var(--pb-papel-2); color: var(--pb-tinta); border-color: var(--pb-tinta-3); }
+.pb-btn--peligro { border-color: var(--pb-peligro); color: var(--pb-peligro); }
+.pb-btn--peligro:hover { background: var(--pb-peligro); color: #fff; }
+.pb-btn--chico { min-height: 32px; padding: 0 12px; font-size: 13px; }
+.pb-btn[disabled], .pb-btn.disabled { opacity: .45; cursor: not-allowed; pointer-events: none; }
+
+/* Interruptor del diseño de prueba */
+.pb-interruptor {
+  position: fixed; left: 16px; bottom: 16px; z-index: 9000;
+  display: inline-flex; align-items: center; gap: 10px;
+  padding: 7px 8px 7px 14px; border-radius: 999px;
+  background: var(--pb-tinta); color: #fff; font: 600 12.5px/1 var(--pb-sans);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .18);
+}
+.pb-interruptor::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--pb-naranja); }
+.pb-interruptor a {
+  padding: 6px 10px; border-radius: 999px; background: rgba(255, 255, 255, .14); color: #fff; text-decoration: none;
+}
+.pb-interruptor a:hover { background: rgba(255, 255, 255, .26); }
+@media print { .pb-interruptor { display: none; } }
+@media (max-width: 760px) { .pb-interruptor { left: 8px; bottom: 8px; font-size: 11.5px; } }
+
+/* Hojas imprimibles (habladores, cierre, recibo, orden) */
+.pb-hoja-acciones {
+  display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  max-width: 900px; margin: 24px auto 16px; padding: 0 16px;
+}
+.pb-hoja-acciones div { display: flex; gap: 8px; flex-wrap: wrap; }
+@media print {
+  .pb-hoja-acciones { display: none !important; }
+  .pb-body { background: #fff; }
+}

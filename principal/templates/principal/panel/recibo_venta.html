@@ -1,0 +1,75 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Comprobante #VTA-{{ venta.id_venta }} | Al Paso Frutería</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/panel/recibo.css' %}">
+</head>
+<body>
+    <div class="receipt-actions">
+        <a href="/dashboard/#ventas" class="btn-receipt btn-back">← Volver a Ventas</a>
+        <button type="button" class="btn-receipt btn-print" onclick="window.print()">
+            <img src="{% static 'assets/icons/ui/imprimir.svg' %}" alt="">
+            Imprimir / Guardar PDF
+        </button>
+    </div>
+
+    <main class="receipt-card">
+        <div class="receipt-header">
+            <img src="{% static 'assets/logo_Transparente.png' %}" alt="Al Paso Frutería" class="receipt-logo">
+            <div class="receipt-company">AL PASO FRUTERÍA</div>
+            <div class="receipt-sub">Mercado Campesino Boyacense • Sogamoso</div>
+            <div class="receipt-sub">Comprobante Oficial de Transacción</div>
+            <span class="receipt-badge">#VTA-{{ venta.id_venta }} • {{ venta.estado_venta|upper }}</span>
+        </div>
+
+        <div class="receipt-rows">
+            <div class="receipt-row">
+                <span>Fecha y Hora:</span>
+                <strong>{{ venta.fecha_venta|date:"d/m/Y h:i A" }}</strong>
+            </div>
+            <div class="receipt-row">
+                <span>Cajero Responsable:</span>
+                <strong>{{ venta.id_usuario_cajero.get_full_name|default:venta.id_usuario_cajero.username }}</strong>
+            </div>
+            <div class="receipt-row">
+                <span>Cliente:</span>
+                <strong>{{ venta.cliente|default:"Consumidor Final" }}</strong>
+            </div>
+            <div class="receipt-row">
+                <span>Canal de Venta:</span>
+                <strong>{{ venta.origen_venta }}</strong>
+            </div>
+            <div class="receipt-row">
+                <span>Medio de Pago:</span>
+                <strong>{{ venta.medio_pago }}</strong>
+            </div>
+        </div>
+
+        <div class="receipt-totals">
+            <div class="receipt-row">
+                <span>Subtotal Bruto:</span>
+                <strong>${{ venta.subtotal|floatformat:0 }} COP</strong>
+            </div>
+            <div class="receipt-row">
+                <span>Descuento Aplicado:</span>
+                <strong class="txt-descuento">-${{ venta.descuento|default:0|floatformat:0 }} COP</strong>
+            </div>
+            <div class="receipt-total-final">
+                <span>TOTAL NETO:</span>
+                <span>${{ venta.total_neto|floatformat:0 }} COP</span>
+            </div>
+        </div>
+
+        <div class="receipt-footer">
+            ¡Gracias por apoyar a las familias campesinas de nuestra región!<br>
+            Frescura que marca la diferencia • 100% Cosecha Natural
+        </div>
+    </main>
+</body>
+</html>

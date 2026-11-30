@@ -7,21 +7,8 @@ from decimal import Decimal
 from typing import ClassVar
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm
-from .models import Producto, Categoria, Proveedor, limpiar_telefono_whatsapp
-
-
-class FormularioInicioSesion(AuthenticationForm):
-    """
-    Formulario de autenticación con estilos y atributos Bootstrap para username y password.
-    """
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.fields["username"].widget.attrs.update(
-            {"class": "form-control", "autocomplete": "username"}
-        )
-        self.fields["password"].widget.attrs.update(
-            {"class": "form-control", "autocomplete": "current-password"}
-        )
+from .models import Producto, Categoria, Proveedor
+from .permisos import es_personal_operativo
 
 
 class ProductoForm(forms.ModelForm):
@@ -144,7 +131,7 @@ class ProductoForm(forms.ModelForm):
                         data[campo] = val
 
             if not data.get('imagen_url'):
-                data['imagen_url'] = getattr(inst, 'imagen_url', '') or 'https://images.unsplash.com/photo-1619566636858-adf3ef46400b?q=80&w=600&auto=format&fit=crop'
+                data['imagen_url'] = getattr(inst, 'imagen_url', '') or ''
             if not data.get('origen'):
                 data['origen'] = getattr(inst, 'origen', '') or 'Cosecha: Hace 1 día • Finca El Campo'
             if 'icono_emoji' not in data:
@@ -250,8 +237,19 @@ class ProductoForm(forms.ModelForm):
             raise forms.ValidationError("El precio de venta debe ser mayor a cero.")
         return precio
 
+    # Campos del cálculo por bulto que nunca pueden ser negativos (el min del HTML
+    # no protege contra peticiones manipuladas).
+    CAMPOS_NO_NEGATIVOS: ClassVar[tuple[str, ...]] = (
+        'costo_bulto', 'costo_bulto_anterior', 'medida_bulto', 'merma_kg',
+        'factor_utilidad', 'precio_venta_anterior',
+    )
+
     def clean(self):
         cleaned_data = super().clean()
+        for campo in self.CAMPOS_NO_NEGATIVOS:
+            valor = cleaned_data.get(campo)
+            if valor is not None and valor < 0:
+                self.add_error(campo, f"El campo '{self.fields[campo].label or campo}' no puede ser negativo.")
         costo = cleaned_data.get('costo_compra') or Decimal('0.00')
         precio = cleaned_data.get('precio_venta_unitario')
         en_oferta = cleaned_data.get('en_oferta')
@@ -346,3 +344,20 @@ class ProveedorForm(forms.ModelForm):
         if tel.endswith('.0'):
             tel = tel[:-2]
         return tel
+
+
+class FormularioAccesoPersonal(AuthenticationForm):
+    """
+    Inicio de sesión exclusivo del personal (administración, bodega y caja).
+    La tienda no tiene cuentas de clientes: los pedidos se hacen por WhatsApp sin registrarse.
+    """
+    error_messages = {
+        **AuthenticationForm.error_messages,
+        'invalid_login': 'Usuario, correo o contraseña incorrectos. Por favor, verifica tus datos.',
+        'sin_acceso': 'Esta cuenta no tiene acceso. El ingreso es solo para el personal de la tienda.',
+    }
+
+    def confirm_login_allowed(self, user):
+        super().confirm_login_allowed(user)
+        if not es_personal_operativo(user):
+            raise forms.ValidationError(self.error_messages['sin_acceso'], code='sin_acceso')

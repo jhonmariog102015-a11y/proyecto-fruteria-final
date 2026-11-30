@@ -1,0 +1,90 @@
+{% comment %}
+  Sección «Copias de seguridad» del rediseño (solo administradores).
+  Mismos formularios y campos que la oficial: respaldo = views.respaldos.contexto_respaldos(request)
+{% endcomment %}
+<p class="pp-ayuda">Todos los datos de la tienda en un archivo cifrado (AES-256). La clave de una copia <strong>no se guarda en ningún lado</strong>:
+  si se olvida, ese archivo no se puede abrir. Guárdela en un gestor de contraseñas o en papel, en un lugar seguro.</p>
+
+{% if respaldo.pendiente %}
+<article class="pp-bloque pp-bloque--peligro" id="rsConfirmar">
+  <header class="pp-bloque-cabeza"><h2 class="pb-serif">Confirmar restauración</h2><p>Revise que sea la copia correcta antes de continuar.</p></header>
+  <dl class="pp-datos">
+    <div><dt>Archivo</dt><dd>{{ respaldo.pendiente.nombre_archivo }}</dd></div>
+    <div><dt>Creada el</dt><dd>{{ respaldo.pendiente.fecha_copia }}</dd></div>
+    <div><dt>Creada por</dt><dd>{{ respaldo.pendiente.creado_por }}</dd></div>
+  </dl>
+  <ul class="pp-conteos">
+    {% for nombre, total in respaldo.pendiente.conteos %}<li><strong class="pb-serif">{{ total }}</strong><span>{{ nombre }}</span></li>{% endfor %}
+  </ul>
+  <p class="pp-advertencia"><strong>Esto reemplaza TODOS los datos actuales</strong> (productos, ventas, proveedores y usuarios) por los de la copia.
+    Lo registrado después de esa fecha se pierde. Antes de aplicar se guarda automáticamente una copia de cómo está todo ahora,
+    y al terminar tendrá que iniciar sesión de nuevo.</p>
+  <form method="post" action="{% url 'dashboard_respaldo_restaurar' %}" class="pp-formulario" autocomplete="off">
+    {% csrf_token %}
+    <label class="pp-campo"><span>Clave de la copia</span><input type="password" name="clave" required autocomplete="off"></label>
+    <label class="pp-campo"><span>Su contraseña de administrador</span><input type="password" name="contrasena" required autocomplete="current-password"></label>
+    <label class="pp-campo"><span>Escriba <strong>{{ respaldo.palabra_confirmacion }}</strong> para confirmar</span>
+      <input type="text" name="confirmacion" required autocomplete="off" pattern="{{ respaldo.palabra_confirmacion }}"></label>
+    <div class="pp-acciones">
+      <button type="submit" class="pb-btn pb-btn--peligro">Restaurar esta copia</button>
+      <button type="submit" class="pb-btn pb-btn--suave" form="rsCancelar">Cancelar</button>
+    </div>
+  </form>
+  <form method="post" action="{% url 'dashboard_respaldo_cancelar' %}" id="rsCancelar">{% csrf_token %}</form>
+</article>
+{% endif %}
+
+<div class="pp-dos-columnas">
+  <article class="pp-bloque">
+    <header class="pp-bloque-cabeza"><h2 class="pb-serif">Descargar una copia</h2><p>Crea un archivo <code>.respaldo</code> con todos los datos. Guárdelo en una memoria USB o en su nube.</p></header>
+    <form method="post" action="{% url 'dashboard_respaldo_descargar' %}" class="pp-formulario" autocomplete="off">
+      {% csrf_token %}
+      <label class="pp-campo"><span>Clave de la copia (mínimo {{ respaldo.minimo_clave }} caracteres)</span>
+        <input type="password" name="clave" minlength="{{ respaldo.minimo_clave }}" required autocomplete="new-password"></label>
+      <label class="pp-campo"><span>Repita la clave</span>
+        <input type="password" name="clave_confirmacion" minlength="{{ respaldo.minimo_clave }}" required autocomplete="new-password"></label>
+      <button type="submit" class="pb-btn pb-btn--verde">Descargar copia cifrada</button>
+    </form>
+  </article>
+  <article class="pp-bloque">
+    <header class="pp-bloque-cabeza"><h2 class="pb-serif">Restaurar una copia</h2><p>Suba el archivo y escriba su clave. Primero verá qué contiene; nada cambia hasta que lo confirme.</p></header>
+    <form method="post" action="{% url 'dashboard_respaldo_revisar' %}" enctype="multipart/form-data" class="pp-formulario" autocomplete="off">
+      {% csrf_token %}
+      <label class="pp-campo"><span>Archivo de la copia (.respaldo)</span><input type="file" name="archivo" accept=".respaldo" required></label>
+      <label class="pp-campo"><span>Clave de la copia</span><input type="password" name="clave" required autocomplete="off"></label>
+      <button type="submit" class="pb-btn pb-btn--suave">Revisar archivo</button>
+    </form>
+  </article>
+</div>
+
+<article class="pp-bloque">
+  <header class="pp-bloque-cabeza pp-bloque-cabeza--acciones">
+    <div><h2 class="pb-serif">Copias guardadas en el servidor</h2><p>Usan la clave RESPALDO_CLAVE del archivo .env. Se conservan las últimas {{ respaldo.conservar }}.</p></div>
+    <form method="post" action="{% url 'dashboard_respaldo_servidor' %}">
+      {% csrf_token %}
+      <button type="submit" class="pb-btn pb-btn--verde pb-btn--chico" {% if not respaldo.clave_servidor_configurada %}disabled title="Defina RESPALDO_CLAVE en el archivo .env"{% endif %}>Crear copia en el servidor</button>
+    </form>
+  </header>
+  <dl class="pp-datos">
+    <div><dt>Carpeta local</dt><dd>{{ respaldo.carpeta_local }}</dd></div>
+    <div><dt>Carpeta en la nube</dt><dd>{% if respaldo.carpeta_nube %}{{ respaldo.carpeta_nube }}{% else %}No configurada (RESPALDO_CARPETA_NUBE, p. ej. una carpeta de OneDrive o Google Drive){% endif %}</dd></div>
+  </dl>
+  {% if not respaldo.clave_servidor_configurada %}
+  <p class="pp-advertencia">Falta <strong>RESPALDO_CLAVE</strong> en el archivo <code>.env</code>: sin ella no se pueden crear copias en el servidor ni automáticas. Las descargas de arriba sí funcionan.</p>
+  {% endif %}
+  <div class="pp-tabla-caja">
+    <table class="pp-tabla pp-tabla--compacta">
+      <thead><tr><th>Archivo</th><th>Fecha</th><th class="num">Tamaño</th><th class="acciones"><span class="pb-oculto-visual">Acción</span></th></tr></thead>
+      <tbody>
+        {% for copia in respaldo.copias %}
+        <tr><td>{{ copia.nombre }}</td><td>{{ copia.fecha|date:"d/m/Y h:i A" }}</td><td class="num">{{ copia.tamano_kb }} KB</td>
+          <td class="acciones"><a class="pp-boton-fila" href="{% url 'dashboard_respaldo_archivo' copia.nombre %}">Descargar</a></td></tr>
+        {% empty %}
+        <tr><td colspan="4" class="pp-vacio">Aún no hay copias guardadas en el servidor.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="pp-nota">Copia automática diaria: en el Programador de tareas de Windows, cree una tarea que ejecute desde la carpeta del proyecto
+    <code>venv\Scripts\python.exe -X utf8 manage.py copia_seguridad</code></p>
+</article>

@@ -1,0 +1,216 @@
+{% load static roles %}<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}{{ titulo|default:"Al Paso Frutería — Mercado Campesino" }}{% endblock %}</title>
+  <meta name="description" content="{% block meta_description %}Al Paso Frutería — Frutas y verduras frescas directas del campo a tu mesa.{% endblock %}">
+  {% include 'principal/prueba/_fuentes.html' %}
+  <link rel="stylesheet" href="{% static 'prueba/css/base.css' %}?v=2">
+  <link rel="stylesheet" href="{% static 'prueba/css/tienda.css' %}?v=3">
+  {% block extra_css %}{% endblock %}
+</head>
+<body class="pb-body pt-tienda" data-tema="prueba">
+  <a class="pt-saltar" href="#contenido">Saltar al contenido</a>
+
+  <!-- ==================================================================== -->
+  <!-- CABECERA: marca, buscador siempre visible, horario y acciones        -->
+  <!-- ==================================================================== -->
+  <header class="pt-cabecera">
+    <div class="pt-cabecera-fila">
+      <a class="pt-marca" href="{% url 'index' %}" aria-label="Al Paso Frutería, inicio">
+        <img src="{% static 'assets/logo_Transparente.png' %}" alt="" width="52" height="40">
+        <span class="pt-marca-texto"><strong class="pb-serif">Al Paso</strong><small>Mercado campesino · Sogamoso</small></span>
+      </a>
+
+      <form class="pt-buscar" action="{% url 'catalogo_frutas' %}" method="get" role="search">
+        <label class="pb-oculto-visual" for="ptBuscarCabecera">Buscar productos</label>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input type="search" id="ptBuscarCabecera" name="q" placeholder="Busca mango, fresa, arroz…" autocomplete="off" value="{{ request.GET.q }}">
+        <button type="submit">Buscar</button>
+      </form>
+
+      <p class="pt-horario" id="ptHorario" data-estado="desconocido" aria-live="polite">
+        <span class="pt-horario-punto" aria-hidden="true"></span><span class="pt-horario-texto">Lun–Sáb 6:30 a. m.–6:00 p. m.</span>
+      </p>
+
+      <div class="pt-acciones">
+        {% if user.is_authenticated and user|es_personal %}
+        <div class="nav-user-wrap pt-usuario" id="navUserWrap">
+          <a href="{% url 'dashboard' %}" class="pt-icono btn-nav-admin" id="navUserTrigger" aria-label="Panel Admin" title="Panel Admin ({{ user.username|capfirst }})">
+            <span class="pt-avatar">{{ user.username|slice:":2"|upper }}</span>
+            <span class="pt-icono-texto">Panel Admin</span>
+          </a>
+          <div class="pt-menu-usuario" id="navUserPopover">
+            <p class="pt-menu-usuario-cabeza"><strong>{{ user.username|capfirst }}</strong>
+              <small>{% if user.is_superuser %}Super Administrador{% else %}{{ user.perfil.get_rol_display|default:user.perfil.rol|capfirst|default:"Personal" }}{% endif %}</small></p>
+            <a href="{% url 'dashboard' %}">Ir al panel de control</a>
+            {% if user.is_superuser %}<a href="/admin/" target="_blank" rel="noopener">Django Admin ↗</a>{% endif %}
+            <form action="{% url 'logout' %}" method="post">
+              {% csrf_token %}
+              <button type="submit">Cerrar sesión</button>
+            </form>
+          </div>
+        </div>
+        {% else %}
+        <div class="nav-user-wrap pt-usuario" id="navUserWrap">
+          <button type="button" class="pt-icono btn-nav-login" id="navUserTrigger" aria-label="Acceso del personal" title="Acceso del personal">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            <span class="pt-icono-texto">Personal</span>
+          </button>
+          <div class="pt-menu-usuario" id="navUserPopover">
+            <p class="pt-menu-usuario-cabeza"><strong>Acceso del personal</strong>
+              <small>Administración, bodega y caja. Para pedir no necesitas cuenta.</small></p>
+            <a href="{% url 'login' %}" class="btn-nav-login pt-menu-usuario-accion">Iniciar Sesión</a>
+          </div>
+        </div>
+        {% endif %}
+
+        <button type="button" class="pt-icono" id="favToggleBtn" aria-label="Ver favoritos" title="Mis favoritos">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+          <span class="pt-contador" id="favBadge">0</span>
+        </button>
+
+        {% block nav_cart %}
+        <button type="button" class="pt-canasta-btn" id="cartToggleBtn" aria-label="Ver tu canasta">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9h14l-1.4 10.2a2 2 0 0 1-2 1.8H8.4a2 2 0 0 1-2-1.8L5 9z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/></svg>
+          <span>Canasta</span>
+          <span class="pt-canasta-num" id="cartBadge">0</span>
+        </button>
+        {% endblock %}
+
+        <button class="pt-menu-btn hamburger-btn" id="hamburgerBtn" aria-label="Abrir menú" aria-expanded="false" aria-controls="mainNavLinks">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+    </div>
+
+    <nav class="pt-categorias" id="mainNavLinks" aria-label="Secciones de la tienda">
+      {% with nombre=request.resolver_match.url_name %}
+      <a href="{% url 'index' %}" class="{% if nombre == 'index' or nombre == 'inicio' %}activo{% endif %}">Inicio</a>
+      <a href="{% url 'catalogo_frutas' %}" class="{% if nombre == 'catalogo_frutas' and not request.GET.categoria and not request.GET.filtro %}activo{% endif %}">Todo el catálogo</a>
+      <a href="{% url 'catalogo_frutas' %}?categoria=frutas" class="{% if nombre == 'catalogo_frutas' and request.GET.categoria == 'frutas' %}activo{% endif %}">Frutas y verduras</a>
+      <a href="{% url 'catalogo_frutas' %}?categoria=granos-y-abarrotes" class="{% if nombre == 'catalogo_frutas' and request.GET.categoria == 'granos-y-abarrotes' %}activo{% endif %}">Granos y despensa</a>
+      <a href="{% url 'catalogo_frutas' %}?filtro=ofertas" class="pt-categorias-oferta {% if nombre == 'catalogo_frutas' and request.GET.filtro == 'ofertas' %}activo{% endif %}">Ofertas del día</a>
+      <a href="{% url 'index' %}#como-pedir">Cómo pedir</a>
+      <a href="{% url 'index' %}#contacto">Horario y contacto</a>
+      {% endwith %}
+    </nav>
+  </header>
+
+  <div id="contenido">
+    {% block content %}{% endblock %}
+  </div>
+
+  <!-- Barra inferior del celular cuando hay productos en la canasta -->
+  <div class="pt-barra-canasta" id="mobileCartBar" role="button" tabindex="0" aria-label="Ver mi canasta">
+    <span><strong id="mobileCartCount">0</strong> productos · <strong id="mobileCartTotal">$0</strong></span>
+    <span class="pt-barra-canasta-accion">Ver canasta →</span>
+  </div>
+
+  <!-- ==================================================================== -->
+  <!-- PIE: nombre gigante de la marca                                      -->
+  <!-- ==================================================================== -->
+  <footer class="pt-pie">
+    <div class="pt-pie-columnas">
+      <div>
+        <p class="pb-eyebrow pt-pie-eyebrow">Al Paso Frutería</p>
+        <p class="pt-pie-lema pb-serif">Del campo boyacense a tu mesa, sin intermediarios.</p>
+      </div>
+      <div>
+        <p class="pb-eyebrow pt-pie-eyebrow">Visítanos</p>
+        <p>Sogamoso, Boyacá<br>Sector Mercado Campesino</p>
+        <p>Lun–Sáb 6:30 a. m.–6:00 p. m.<br>Dom y festivos 7:00 a. m.–1:00 p. m.</p>
+      </div>
+      <div>
+        <p class="pb-eyebrow pt-pie-eyebrow">Pide</p>
+        <p><a href="tel:+573001234567">300 123 4567</a><br>
+          <a href="https://wa.me/573001234567?text=Hola%20Al%20Paso%20Fruter%C3%ADa,%20quisiera%20hacer%20un%20pedido" target="_blank" rel="noopener noreferrer">WhatsApp ↗</a></p>
+        <p><a href="{% url 'catalogo_frutas' %}">Catálogo</a> · <a href="{% url 'catalogo_frutas' %}?filtro=ofertas">Ofertas</a></p>
+      </div>
+      <div>
+        <p class="pb-eyebrow pt-pie-eyebrow">Personal</p>
+        {% if user|es_personal %}
+        <p><a href="{% url 'dashboard' %}">Panel de control →</a></p>
+        {% else %}
+        <p><a href="{% url 'login' %}">Acceso empleados →</a></p>
+        {% endif %}
+      </div>
+    </div>
+    <p class="pt-pie-marca pb-serif" aria-hidden="true">Al Paso</p>
+    <p class="pt-pie-legal">© 2026 Al Paso Frutería · Comercio justo y tradición campesina</p>
+  </footer>
+
+  <!-- Favoritos: entran desde la izquierda -->
+  <div class="pt-velo" id="favOverlay"></div>
+  <aside class="pt-favoritos" id="favDrawer" aria-label="Tus favoritos">
+    <header class="pt-panel-cabeza">
+      <h2 class="pb-serif">Tus favoritos</h2>
+      <button type="button" class="pt-cerrar" id="closeFavBtn" aria-label="Cerrar favoritos">Cerrar</button>
+    </header>
+    <div class="pt-panel-cuerpo">
+      <div id="favEmptyState" class="pt-vacio">
+        <p class="pb-serif">Todavía no guardas favoritos.</p>
+        <small>Toca el corazón de cualquier producto para tenerlo a mano.</small>
+        <a href="{% url 'catalogo_frutas' %}" class="pb-btn pb-btn--suave">Ver el catálogo</a>
+      </div>
+      <div id="favItemsList" class="pt-fav-lista"></div>
+    </div>
+  </aside>
+
+  <!-- Canasta: hoja que sube desde abajo, con los datos de entrega -->
+  <div class="pt-velo" id="cartOverlay"></div>
+  <aside class="pt-hoja" id="cartDrawer" role="dialog" aria-modal="true" aria-labelledby="ptCanastaTitulo">
+    <div class="pt-hoja-asa" aria-hidden="true"></div>
+    <header class="pt-panel-cabeza">
+      <div>
+        <h2 class="pb-serif" id="ptCanastaTitulo">Tu canasta</h2>
+        <span class="pt-pedido-vivo" id="cartLiveOrderBadge" hidden></span>
+      </div>
+      <button type="button" class="pt-cerrar" id="closeCartBtn" aria-label="Cerrar canasta">Cerrar</button>
+    </header>
+    <div class="pt-hoja-cuerpo">
+      <section class="pt-hoja-productos" aria-label="Productos en la canasta">
+        <div id="cartEmptyMessage" class="pt-vacio">
+          <p class="pb-serif">Tu canasta está vacía.</p>
+          <small>Agrega productos con el botón ＋ del catálogo.</small>
+          <a href="{% url 'catalogo_frutas' %}" class="pb-btn pb-btn--suave">Ir al catálogo</a>
+        </div>
+        <ul id="cartItemsList" class="pt-lineas"></ul>
+      </section>
+      <form class="pt-entrega" id="ptEntrega" novalidate>
+        <p class="pb-eyebrow">¿Cómo te lo entregamos?</p>
+        <div class="pt-entrega-modo" role="radiogroup" aria-label="Forma de entrega">
+          <label><input type="radio" name="modo" value="domicilio" checked><span>Domicilio</span></label>
+          <label><input type="radio" name="modo" value="recoger"><span>Recojo en la tienda</span></label>
+        </div>
+        <label class="pt-campo"><span>Tu nombre</span><input type="text" name="nombre" maxlength="60" autocomplete="name" required></label>
+        <label class="pt-campo" data-solo-domicilio><span>Dirección y barrio</span><input type="text" name="direccion" maxlength="120" autocomplete="street-address"></label>
+        <label class="pt-campo"><span>Notas <small>(opcional)</small></span><textarea name="notas" rows="2" maxlength="200" placeholder="Ej.: aguacates para mañana, sin bolsa…"></textarea></label>
+        <p class="pt-entrega-error" id="ptEntregaError" role="alert" hidden></p>
+      </form>
+    </div>
+    <footer class="pt-hoja-pie">
+      <p class="pt-total"><span>Total estimado</span><strong class="pb-serif" id="cartTotalAmount">$0</strong></p>
+      <button type="button" class="pb-btn pb-btn--verde pt-enviar disabled" id="btnSendWhatsapp" disabled>Enviar pedido por WhatsApp</button>
+      <button type="button" class="pt-vaciar oculto" id="btnClearCart">Vaciar canasta</button>
+    </footer>
+  </aside>
+
+  <div id="toastContainer" class="pt-avisos" aria-live="polite"></div>
+
+  {% if messages %}
+  <ul id="mensajesServidor" class="oculto">
+    {% for mensaje in messages %}<li data-nivel="{{ mensaje.level_tag }}">{{ mensaje }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+
+  {% include 'principal/prueba/_interruptor.html' %}
+
+  <script src="{% static 'prueba/js/tienda/canasta.js' %}?v=2"></script>
+  <script src="{% static 'js/tienda/favoritos.js' %}?v=1.2"></script>
+  <script src="{% static 'js/tienda/navegacion.js' %}?v=1.1"></script>
+  <script src="{% static 'prueba/js/tienda/tienda.js' %}?v=1"></script>
+  {% block extra_js %}{% endblock %}
+</body>
+</html>

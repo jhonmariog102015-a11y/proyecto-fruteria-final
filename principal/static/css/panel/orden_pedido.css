@@ -1,0 +1,140 @@
+/* ==============================================================================
+   ORDEN DE PEDIDO DE MERCADO (principal/static/css/panel/orden_pedido.css)
+   Hoja imprimible de la plantilla panel/orden_pedido.html.
+   ============================================================================== */
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 24px;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.orden-sheet {
+  max-width: 1020px;
+  margin: 0 auto;
+  background: #ffffff;
+  border-radius: 16px;
+  border: 1px solid #cbd5e1;
+  padding: 28px 32px;
+  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.06);
+}
+
+/* Cabecera */
+.orden-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 2px solid #059669;
+  padding-bottom: 18px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.orden-brand { display: flex; align-items: center; gap: 16px; }
+.orden-brand img { height: 64px; width: auto; }
+.orden-title-block h1 { margin: 0; font-size: 1.45rem; color: #065f46; }
+.orden-title-block p { margin: 4px 0 0; font-size: 0.86rem; color: #475569; }
+.orden-meta { text-align: right; font-size: 0.85rem; color: #334155; }
+
+/* Barra de acciones */
+.orden-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 18px;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.orden-actions-grupo { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.btn-print {
+  background: #059669;
+  color: #ffffff;
+  border: none;
+  padding: 9px 16px;
+  border-radius: 8px;
+  font-weight: 700;
+  font-size: 0.85rem;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.btn-print--whatsapp { background: #047857; }
+.btn-print img {
+  width: 15px;
+  height: 15px;
+  filter: brightness(0) invert(1);
+}
+
+.btn-back {
+  background: #f8fafc;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 0.85rem;
+  text-decoration: none;
+}
+
+/* Tabla */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  margin-bottom: 18px;
+}
+th {
+  background: #f8fafc;
+  color: #334155;
+  text-transform: uppercase;
+  font-size: 0.74rem;
+  letter-spacing: 0.03em;
+  padding: 10px 8px;
+  border-bottom: 2px solid #cbd5e1;
+  text-align: left;
+}
+td { padding: 10px 8px; border-bottom: 1px solid #e2e8f0; }
+
+.col-centro { text-align: center; }
+.col-derecha { text-align: right; }
+.col-sedes { text-align: center; font-family: monospace; font-size: 0.8rem; }
+.col-pedido { text-align: center; font-weight: 800; color: #0284c7; }
+.col-total { text-align: right; font-weight: 700; color: #059669; }
+.fila-vacia { text-align: center; padding: 24px; color: #64748b; }
+
+.fila-total { background: #f0fdf4; font-weight: 800; }
+.fila-total .txt-azul { color: #0284c7; }
+.fila-total .txt-verde { color: #059669; }
+.fila-total .total-final { font-size: 0.96rem; }
+
+.code-pill {
+  font-family: monospace;
+  font-weight: 700;
+  background: #f1f5f9;
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid #cbd5e1;
+}
+
+.recb-box {
+  display: inline-block;
+  min-width: 48px;
+  border: 1px dashed #64748b;
+  padding: 2px 8px;
+  border-radius: 4px;
+  text-align: center;
+  font-weight: 700;
+}
+
+@media print {
+  body { background: #fff; padding: 0; }
+  .orden-sheet { box-shadow: none; border: none; padding: 0; }
+  .orden-actions { display: none; }
+}
