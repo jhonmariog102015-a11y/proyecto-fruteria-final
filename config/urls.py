@@ -55,7 +55,6 @@ from principal.views import (
     macro_limpiar_pedidos_dashboard,
     orden_pedido_proveedor_view,
     error_404_view,
-    error_500_view,
     logout_view,
     crear_venta_dashboard,
     editar_venta_dashboard,
@@ -213,8 +212,10 @@ urlpatterns = [
     # -------------------------------------------------------------------------
     # 7. RUTAS DE PREVISUALIZACIÓN DE ERRORES DE MARCA
     # -------------------------------------------------------------------------
+    # Solo la vista previa del 404: una ruta pública que responda 500 mandaría un correo a
+    # DJANGO_ADMINS en cada visita (cualquiera podría llenar la bandeja). El 500 se prueba en
+    # principal/tests/test_tienda.py llamando a la vista directamente.
     path('404/', error_404_view, name='error_404_preview'),
-    path('500/', error_500_view, name='error_500_preview'),
 ]
 
 handler404 = 'principal.views.error_404_view'

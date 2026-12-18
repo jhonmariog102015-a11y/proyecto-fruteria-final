@@ -17,12 +17,18 @@ class ErrorPagesViewsTestCase(TestCase):
         self.assertContains(response, 'Error 404', status_code=404)
         self.assertContains(response, 'Esta fruta se cayó del canasto', status_code=404)
 
-    def test_error_500_preview(self):
-        response = self.client.get('/500/')
+    def test_pagina_500_de_marca(self):
+        from django.test import RequestFactory
+        from principal.views import error_500_view
+        response = error_500_view(RequestFactory().get('/'))
         self.assertEqual(response.status_code, 500)
         self.assertContains(response, 'Error 500', status_code=500)
         self.assertContains(response, 'Interrupción en la cosecha', status_code=500)
 
+
+    def test_no_hay_ruta_publica_que_responda_500(self):
+        """/500/ mandaría un correo a DJANGO_ADMINS en cada visita."""
+        self.assertEqual(self.client.get('/500/').status_code, 404)
 
 class TiendaPublicaTests(TestCase):
     def setUp(self):
