@@ -52,6 +52,37 @@ class LimiteLoginTests(TestCase):
         for _ in range(4):
             self.assertEqual(self._intentar('mala').status_code, 200)
 
+    def _intentar_admin(self, clave, usuario='jefe_lim', ip='10.0.0.1'):
+        return self.client.post('/admin/login/', {'username': usuario, 'password': clave}, REMOTE_ADDR=ip)
+
+    def test_admin_login_tambien_se_bloquea(self):
+        get_user_model().objects.create_superuser('jefe_lim', 'jefe@fruteria.co', 'Clave#Jefe2026')
+        self.assertEqual(self.client.get('/admin/login/').status_code, 200)
+        for _ in range(5):
+            self.assertEqual(self._intentar_admin('mala').status_code, 200)
+        respuesta = self._intentar_admin('Clave#Jefe2026')
+        self.assertEqual(respuesta.status_code, 429)
+        self.assertContains(respuesta, 'Demasiados intentos', status_code=429)
+        self.assertNotIn('_auth_user_id', self.client.session)
+        # Desde otra IP sí entra.
+        self.assertEqual(self._intentar_admin('Clave#Jefe2026', ip='10.0.0.9').status_code, 302)
+
+    def test_admin_y_panel_comparten_el_conteo(self):
+        for _ in range(3):
+            self._intentar('mala')
+        for _ in range(2):
+            self.client.post('/admin/login/', {'username': 'cajero_lim', 'password': 'mala'}, REMOTE_ADDR='10.0.0.1')
+        self.assertEqual(self._intentar('Clave#Cajero2026').status_code, 429)
+
+    def test_admin_login_correcto_reinicia_el_conteo(self):
+        get_user_model().objects.create_superuser('jefe_lim', 'jefe@fruteria.co', 'Clave#Jefe2026')
+        for _ in range(4):
+            self._intentar_admin('mala')
+        self.assertEqual(self._intentar_admin('Clave#Jefe2026').status_code, 302)
+        self.client.logout()
+        for _ in range(4):
+            self.assertEqual(self._intentar_admin('mala').status_code, 200)
+
     def test_limite_por_ip_con_usuarios_distintos(self):
         for i in range(limites.LOGIN_POR_IP[0]):
             self._intentar('mala', usuario=f'inventado{i}')

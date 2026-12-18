@@ -46,6 +46,7 @@ from principal.views import (
     catalogo_tiempo_real_api,
     estado_tiempo_real_api,
     CustomLoginView,
+    admin_login_limitado,
     crear_proveedor_dashboard,
     editar_proveedor_dashboard,
     eliminar_proveedor_dashboard,
@@ -82,6 +83,8 @@ urlpatterns = [
     # -------------------------------------------------------------------------
     # 1. PANEL DE ADMINISTRACIÓN DE DJANGO (ORM & CRUD Nativo)
     # -------------------------------------------------------------------------
+    # Va antes de admin.site.urls: el login de /admin/ con límite de intentos.
+    path('admin/login/', admin_login_limitado, name='admin_login_limitado'),
     path('admin/', admin.site.urls),
 
     # -------------------------------------------------------------------------

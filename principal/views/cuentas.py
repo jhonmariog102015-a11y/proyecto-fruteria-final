@@ -4,11 +4,14 @@
 # los pedidos se hacen por WhatsApp sin crear cuenta.
 # ==============================================================================
 
+from django.contrib import admin
 from django.contrib.auth import logout, views as auth_views
 from django.core.exceptions import NON_FIELD_ERRORS
 from django.forms.utils import ErrorDict
+from django.http import HttpResponse
 from django.shortcuts import redirect
 from django.urls import reverse_lazy
+from django.utils.html import escape
 from django.views.decorators.http import require_POST
 from ..forms import FormularioAccesoPersonal
 from ..servicios import limites
@@ -57,6 +60,30 @@ class CustomLoginView(auth_views.LoginView):
         ip, usuario = self._claves()
         limites.limpiar('login_usuario', ip, usuario)
         return super().form_valid(form)
+
+
+def admin_login_limitado(request, extra_context=None):
+    """
+    /admin/login/ con el mismo límite de intentos que el login del panel (cuentan juntos:
+    probar contraseñas en uno también bloquea el otro).
+    """
+    if request.method != 'POST':
+        return admin.site.login(request, extra_context)
+    ip = limites.ip_cliente(request)
+    usuario = (request.POST.get('username') or '').strip()
+    if (limites.excedido('login_ip', limites.LOGIN_POR_IP, ip)
+            or limites.excedido('login_usuario', limites.LOGIN_POR_USUARIO, ip, usuario)):
+        return HttpResponse(
+            f'<!doctype html><html lang="es"><meta charset="utf-8"><title>Demasiados intentos</title>'
+            f'<p>{escape(MENSAJE_BLOQUEO)}</p></html>', status=429)
+    respuesta = admin.site.login(request, extra_context)
+    if respuesta.status_code == 200:
+        # El formulario volvió a mostrarse: la contraseña o el usuario no sirvieron.
+        limites.registrar('login_ip', limites.LOGIN_POR_IP, ip)
+        limites.registrar('login_usuario', limites.LOGIN_POR_USUARIO, ip, usuario)
+    elif respuesta.status_code in (301, 302):
+        limites.limpiar('login_usuario', ip, usuario)
+    return respuesta
 
 
 @require_POST
