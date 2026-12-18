@@ -112,6 +112,7 @@ class ExportarInventarioCsvTestCase(TestCase):
         )
 
     def test_exportar_inventario_csv_respuesta(self):
+        self.client.force_login(get_user_model().objects.create_superuser('jefe_csv', password='x'))
         response = self.client.get(reverse('dashboard_exportar_inventario_csv'))
         self.assertEqual(response.status_code, 200)
         self.assertIn('text/csv', response['Content-Type'])
@@ -269,3 +270,87 @@ class RedisenoAlertasTests(TestCase):
         self.assertContains(resp_dash, 'assets/icons/sidebar/resumen.svg')
         self.assertNotContains(resp_dash, 'id="btnSidebarClose"')
         self.assertNotContains(resp_dash, 'Alerta de Inventario:')
+
+
+class FinanzasSoloAdminTests(TestCase):
+    """A3: cajeros y bodegueros no reciben costos, ganancias, márgenes ni inversión."""
+
+    def setUp(self):
+        from principal.models import DetalleVenta, PerfilUsuario
+        User = get_user_model()
+        self.admin = User.objects.create_superuser('jefe_fin', password='x')
+        self.personal = {}
+        for rol in ('cajero', 'bodeguero'):
+            usuario = User.objects.create_user(username=f'{rol}_fin', password='x', is_staff=True)
+            PerfilUsuario.objects.update_or_create(usuario=usuario, defaults={'rol': rol})
+            self.personal[rol] = User.objects.get(pk=usuario.pk)
+        cat = Categoria.objects.create(nombre='Frutas')
+        self.prod = Producto.objects.create(categoria=cat, nombre='Mango', costo_compra=Decimal('1234'),
+                                            precio_venta_unitario=Decimal('3000'), stock_actual=Decimal('10'))
+        venta = Venta.objects.create(id_usuario_cajero=self.admin, subtotal=Decimal('6000'),
+                                     total_neto=Decimal('6000'), estado_venta='Completada')
+        DetalleVenta.objects.create(venta=venta, producto=self.prod, cantidad=Decimal('2'),
+                                    precio_unitario=Decimal('3000'), costo_unitario=Decimal('1234'))
+
+    def _claves(self, datos, ruta=()):
+        """Todas las claves del JSON, con su ruta (para buscar las financieras en cualquier nivel)."""
+        if isinstance(datos, dict):
+            for k, v in datos.items():
+                yield k
+                yield from self._claves(v)
+        elif isinstance(datos, list):
+            for v in datos:
+                yield from self._claves(v)
+
+    def test_api_sin_finanzas_para_el_personal(self):
+        prohibidas = {'ganancia', 'costo', 'margen_pct', 'inversion_total', 'ganancia_potencial',
+                      'valor_venta_potencial', 'margen_promedio', 'ganancias_periodos', 'costo_estimado',
+                      'ganancia_estimada', 'inversion_stock', 'ganancia_stock', 'venta_stock'}
+        for rol, usuario in self.personal.items():
+            with self.subTest(rol=rol):
+                self.client.force_login(usuario)
+                data = self.client.get(reverse('api_estado_tiempo_real')).json()
+                self.assertEqual(prohibidas & set(self._claves(data)), set())
+                self.assertEqual(data['top_productos_catalogo'], [])
+                self.assertTrue(all(lista == [] for lista in data['top_productos'].values()))
+                # Lo operativo sí llega: ingresos, ventas, pendientes y productos con su precio.
+                self.assertEqual(data['periodos_comparados']['general']['ingresos'], 6000.0)
+                self.assertIn('pendientes', data)
+                self.assertEqual(data['productos_resumen'][0]['precio_venta_unitario'], 3000.0)
+                # Con la versión que recibió no se le reenvía nada.
+                sin_cambios = self.client.get(reverse('api_estado_tiempo_real') + f"?version={data['version']}").json()
+                self.assertTrue(sin_cambios['sin_cambios'])
+
+    def test_admin_si_recibe_finanzas(self):
+        self.client.force_login(self.admin)
+        data = self.client.get(reverse('api_estado_tiempo_real')).json()
+        self.assertEqual(data['periodos_comparados']['general']['ganancia'], 3532.0)
+        self.assertIn('inversion_total', data['resumen_kpis'])
+        self.assertIn('ganancia_estimada', data['ventas'][0])
+
+    def test_panel_del_cajero_no_muestra_ni_embebe_finanzas(self):
+        self.client.force_login(self.personal['cajero'])
+        resp = self.client.get(reverse('dashboard'))
+        self.assertEqual(resp.status_code, 200)
+        for texto in ('id="pnKpiGanancia"', 'id="pnKpiCosto"', 'id="pnChartTop"', 'id="pnStackInventario"',
+                      'Invertido en bodega', 'data-kpi="ganancia"', 'inversion_stock', 'ganancia_estimada',
+                      'dashboard/inventario/exportar-csv/'):
+            self.assertNotContains(resp, texto)
+        self.assertEqual(resp.context['datos_panel']['inventario'], {})
+        # La versión embebida es la del cajero: su primera consulta en vivo no repite datos.
+        version = resp.context['version_datos']
+        data = self.client.get(reverse('api_estado_tiempo_real') + f'?version={version}').json()
+        self.assertTrue(data.get('sin_cambios'))
+
+    def test_panel_del_admin_si_muestra_finanzas(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse('dashboard'))
+        for texto in ('id="pnKpiGanancia"', 'id="pnChartTop"', 'Invertido en bodega', 'inversion_stock'):
+            self.assertContains(resp, texto)
+
+    def test_csv_de_inventario_solo_admin(self):
+        self.client.force_login(self.personal['cajero'])
+        resp = self.client.get(reverse('dashboard_exportar_inventario_csv'))
+        self.assertEqual(resp.status_code, 302)
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(reverse('dashboard_exportar_inventario_csv')).status_code, 200)

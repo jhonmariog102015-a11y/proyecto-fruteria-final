@@ -30,7 +30,7 @@
     </details>
     <details name="grupo-perfil">
       <summary><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#download"></use></svg>Exportar<svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#chevron-down"></use></svg></summary>
-      <a href="{% url 'dashboard_exportar_inventario_csv' %}"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#package"></use></svg>Inventario · CSV</a>
+      {% if es_admin %}<a href="{% url 'dashboard_exportar_inventario_csv' %}"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#package"></use></svg>Inventario · CSV</a>{% endif %}
       <a href="{% url 'dashboard_exportar_ventas_csv' %}"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#receipt"></use></svg>Ventas · CSV</a>
       <a href="{% url 'dashboard_orden_pedido' %}" target="_blank" rel="noopener"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#clipboard-list"></use></svg>Orden de pedido imprimible</a>
     </details>

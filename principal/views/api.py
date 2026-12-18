@@ -3,6 +3,7 @@
 # Endpoints JSON: pedido público por WhatsApp y sincronización en tiempo real (tienda y panel).
 # ==============================================================================
 
+import copy
 from decimal import Decimal
 import hashlib
 import json
@@ -11,7 +12,7 @@ from django.db import transaction
 from django.http import HttpResponseNotAllowed, JsonResponse
 from django.utils import timezone
 from ..models import Producto, Venta
-from ..permisos import es_personal_operativo, personal_requerido
+from ..permisos import es_administrador, es_personal_operativo, personal_requerido
 from ..servicios.metricas import _calcular_metricas_reales
 from ..servicios import limites
 from ..servicios.numeros import decimal_finito as _decimal_finito
@@ -234,12 +235,56 @@ def catalogo_tiempo_real_api(request):
     })
 
 
-def datos_estado_tiempo_real(m=None):
+# Cifras que solo ve un administrador: costos, ganancias, márgenes e inversión en bodega.
+KPIS_FINANCIEROS = ('inversion_total', 'valor_venta_potencial', 'ganancia_potencial', 'margen_promedio')
+CAMPOS_PERIODO_FINANCIEROS = ('costo', 'ganancia', 'margen_pct')
+CAMPOS_VENTA_FINANCIEROS = ('costo_estimado', 'ganancia_estimada', 'es_ganancia_exacta')
+CAMPOS_PRODUCTO_FINANCIEROS = ('inversion_stock', 'venta_stock', 'ganancia_stock')
+
+
+def _version(payload):
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode('utf-8')).hexdigest()[:16]
+
+
+def quitar_finanzas(payload):
+    """
+    Copia del payload del panel sin costos, ganancias, márgenes ni inversión, para el
+    personal que no es administrador (cajeros y bodegueros). Los productos conservan su
+    costo de compra porque el formulario de edición lo necesita.
+    """
+    datos = copy.deepcopy({k: v for k, v in payload.items() if k != 'version'})
+    datos.pop('ganancias_periodos', None)
+    for clave in KPIS_FINANCIEROS:
+        datos.get('resumen_kpis', {}).pop(clave, None)
+    for dia in datos.get('serie_30_dias', []):
+        dia.pop('ganancia', None)
+    for periodo in (datos.get('periodos_comparados') or {}).values():
+        for p in (periodo, (periodo or {}).get('anterior')):
+            for clave in CAMPOS_PERIODO_FINANCIEROS:
+                (p or {}).pop(clave, None)
+    datos['top_productos'] = {k: [] for k in (datos.get('top_productos') or {})}
+    datos['top_productos_catalogo'] = []
+    for venta in datos.get('ventas', []):
+        for clave in CAMPOS_VENTA_FINANCIEROS:
+            venta.pop(clave, None)
+    for producto in datos.get('productos_resumen', []):
+        for clave in CAMPOS_PRODUCTO_FINANCIEROS:
+            producto.pop(clave, None)
+    datos['version'] = _version(datos)
+    return datos
+
+
+def datos_estado_tiempo_real(m=None, finanzas=True):
     """
     Datos del panel en vivo con su 'version' (SHA-256 del contenido, igual en todos los
     procesos). El panel la recibe al cargar para que su primera consulta ya sea liviana.
+    Con finanzas=False se quitan costos y ganancias (personal que no es administrador).
     """
     m = m or _calcular_metricas_reales(usar_cache=True)
+    if not finanzas:
+        if '_payload_sin_finanzas' not in m:
+            m['_payload_sin_finanzas'] = quitar_finanzas(datos_estado_tiempo_real(m))
+        return m['_payload_sin_finanzas']
     # Las métricas en caché guardan su propio payload: varias pestañas del panel consultando
     # cada 10 s no vuelven a serializar ni a calcular el hash de ~400 KB.
     if '_payload_tiempo_real' in m:
@@ -280,9 +325,7 @@ def datos_estado_tiempo_real(m=None):
         'pendientes': m['pendientes'],
     }
     # La versión resume TODO el contenido: el cliente solo redibuja cuando algo cambió.
-    payload['version'] = hashlib.sha256(
-        json.dumps(payload, sort_keys=True, default=str).encode('utf-8')
-    ).hexdigest()[:16]
+    payload['version'] = _version(payload)
     m['_payload_tiempo_real'] = payload
     return payload
 
@@ -292,10 +335,10 @@ def estado_tiempo_real_api(request):
     """
     ENDPOINT API ADMINISTRATIVO DE SINCRONIZACIÓN EN TIEMPO REAL ('/api/estado-tiempo-real/')
     -----------------------------------------------------------------------------------------
-    Protegido con @personal_requerido: solo personal operativo (admin, bodeguero, cajero)
-    puede acceder a los costos, márgenes, inversiones y listado de ventas.
+    Protegido con @personal_requerido: solo personal operativo (admin, bodeguero, cajero).
+    Los costos, márgenes, ganancias e inversión solo se envían a un administrador.
     """
-    payload = datos_estado_tiempo_real()
+    payload = datos_estado_tiempo_real(finanzas=es_administrador(request.user))
     # Si el panel ya tiene esta versión no se reenvían ~400 KB cada 10 segundos.
     if request.GET.get('version') == payload['version']:
         return JsonResponse({'ok': True, 'version': payload['version'], 'sin_cambios': True})

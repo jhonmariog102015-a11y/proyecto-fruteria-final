@@ -32,7 +32,8 @@ class VentasTestCase(TestCase):
 
     def test_dashboard_resumen_muestra_filtro_ganancias_y_tablas_reales(self):
         """Verifica que el Resumen muestre el filtro de ganancias (Día/Mes/Año) y elimine el módulo secundario."""
-        self.client.login(username='cajero_test', password='password123')
+        # Las ganancias solo las ve un administrador (ver test_panel.FinanzasSoloAdminTests).
+        self.client.force_login(get_user_model().objects.create_superuser('jefe_ventas', password='x'))
         response = self.client.get(reverse('dashboard'))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'id="pnPeriodo"')
@@ -49,7 +50,8 @@ class VentasTestCase(TestCase):
 
     def test_api_estado_tiempo_real_devuelve_metricas_y_ganancias_reales(self):
         """Verifica el endpoint de tiempo real con ganancias por Día, Mes, Año y General (requiere personal autenticado)."""
-        self.client.login(username='cajero_test', password='password123')
+        # Las ganancias solo las ve un administrador (ver test_panel.FinanzasSoloAdminTests).
+        self.client.force_login(get_user_model().objects.create_superuser('jefe_ventas', password='x'))
         response = self.client.get(reverse('api_estado_tiempo_real'))
         self.assertEqual(response.status_code, 200)
         data = response.json()

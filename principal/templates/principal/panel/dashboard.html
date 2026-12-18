@@ -126,21 +126,25 @@
             <strong class="pn-kpi-value" id="pnKpiIngresos">—</strong>
             <span class="pn-kpi-foot"><span id="pnKpiVentasN">—</span> · <span class="pn-delta" id="pnDeltaIngresos"></span></span>
           </article>
+          {% if es_admin %}
           <article class="pn-kpi">
             <span class="ap-kicon"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#trending-up"></use></svg></span><span class="pn-kpi-label">Ganancia neta</span>
             <strong class="pn-kpi-value" id="pnKpiGanancia">—</strong>
             <span class="pn-kpi-foot">Margen <span id="pnKpiMargen">—</span> · <span class="pn-delta" id="pnDeltaGanancia"></span></span>
           </article>
+          {% endif %}
           <article class="pn-kpi">
             <span class="ap-kicon"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#receipt"></use></svg></span><span class="pn-kpi-label">Ticket promedio</span>
             <strong class="pn-kpi-value" id="pnKpiTicket">—</strong>
             <span class="pn-kpi-foot">Por venta · <span class="pn-delta" id="pnDeltaTicket"></span></span>
           </article>
+          {% if es_admin %}
           <article class="pn-kpi">
             <span class="ap-kicon"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#shopping-basket"></use></svg></span><span class="pn-kpi-label">Costo de lo vendido</span>
             <strong class="pn-kpi-value" id="pnKpiCosto">—</strong>
             <span class="pn-kpi-foot">Lo que costó la mercancía · <span class="pn-delta pn-delta--neutral" id="pnDeltaCosto"></span></span>
           </article>
+          {% endif %}
         </div>
 
         <div class="pn-attention" id="pnAtencion">
@@ -183,17 +187,18 @@
           <article class="pn-card">
             <header class="pn-card-head">
               <div>
-                <h2 class="pn-h2">Ventas y ganancia — últimos 30 días</h2>
-                <p class="pn-muted">Ingresos por día y la ganancia que dejaron, en pesos</p>
+                <h2 class="pn-h2">Ventas{% if es_admin %} y ganancia{% endif %} — últimos 30 días</h2>
+                <p class="pn-muted">Ingresos por día{% if es_admin %} y la ganancia que dejaron{% endif %}, en pesos</p>
               </div>
             </header>
             <div class="pn-chart pn-chart--tall"><canvas id="pnChartSerie" aria-label="Gráfica de ventas y ganancia de los últimos 30 días" role="img"></canvas></div>
             <details class="pn-table-view">
               <summary>Ver como tabla</summary>
-              <div class="pn-table-wrap"><table class="pn-table pn-table--compact"><thead><tr><th>Día</th><th class="num">Ventas</th><th class="num">Ingresos</th><th class="num">Ganancia</th></tr></thead><tbody id="pnTablaSerie"></tbody></table></div>
+              <div class="pn-table-wrap"><table class="pn-table pn-table--compact"><thead><tr><th>Día</th><th class="num">Ventas</th><th class="num">Ingresos</th>{% if es_admin %}<th class="num">Ganancia</th>{% endif %}</tr></thead><tbody id="pnTablaSerie"></tbody></table></div>
             </details>
           </article>
 
+          {% if es_admin %}
           <article class="pn-card">
             <header class="pn-card-head">
               <div>
@@ -204,9 +209,11 @@
             <div class="pn-chart pn-chart--tall"><canvas id="pnChartTop" aria-label="Top 10 productos por ganancia" role="img"></canvas></div>
             <p class="pn-empty" id="pnTopVacio" hidden>Aún no hay ventas con productos en este período.</p>
           </article>
+          {% endif %}
         </div>
 
         <div class="pn-grid pn-grid--split">
+          {% if es_admin %}
           <article class="pn-card">
             <header class="pn-card-head">
               <div>
@@ -225,6 +232,7 @@
             </dl>
             <p class="pn-muted pn-small">Margen promedio sobre el costo: <strong>{{ margen_promedio|porcentaje }}</strong></p>
           </article>
+          {% endif %}
 
           <article class="pn-card">
             <header class="pn-card-head">
@@ -259,11 +267,13 @@
             <strong class="pn-kpi-value">{{ total_productos }}</strong>
             <span class="pn-kpi-foot">{{ total_perecederos_p }} fruver · {{ total_granos_g }} granos · {{ total_empaques_e }} empaques</span>
           </article>
+          {% if es_admin %}
           <article class="pn-kpi">
             <span class="ap-kicon"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#wallet"></use></svg></span><span class="pn-kpi-label">Invertido en bodega</span>
             <strong class="pn-kpi-value">{{ inversion_total|cop }}</strong>
             <span class="pn-kpi-foot">Vale {{ valor_venta_potencial|cop }} a precio de venta</span>
           </article>
+          {% endif %}
           <article class="pn-kpi {% if total_bajo_stock %}pn-kpi--warn{% endif %}">
             <span class="ap-kicon"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#triangle-alert"></use></svg></span><span class="pn-kpi-label">Stock bajo</span>
             <strong class="pn-kpi-value">{{ total_bajo_stock }}</strong>
@@ -287,7 +297,7 @@
             <div class="pn-actions">
               <button type="button" class="pn-btn pn-btn--primary" onclick="abrirModalNuevoProducto()">+ Nuevo producto</button>
               <button type="button" class="pn-btn" onclick="abrirModalNuevaCategoria()">+ Categoría</button>
-              <a class="pn-btn" href="{% url 'dashboard_exportar_inventario_csv' %}">Descargar Excel (CSV)</a>
+              {% if es_admin %}<a class="pn-btn" href="{% url 'dashboard_exportar_inventario_csv' %}">Descargar Excel (CSV)</a>{% endif %}
               <a class="pn-btn" href="{% url 'op_habladores' %}?cambio=1" target="_blank" rel="noopener" title="Etiquetas de precio de los productos cuyo precio cambió">Imprimir habladores</a>
             </div>
           </header>
@@ -389,11 +399,13 @@
             <strong class="pn-kpi-value" data-kpi="ticket">—</strong>
             <span class="pn-kpi-foot"><span class="pn-delta" data-delta="ticket"></span></span>
           </article>
+          {% if es_admin %}
           <article class="pn-kpi">
             <span class="ap-kicon"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#trending-up"></use></svg></span><span class="pn-kpi-label">Ganancia neta</span>
             <strong class="pn-kpi-value" data-kpi="ganancia">—</strong>
             <span class="pn-kpi-foot">Margen <span data-kpi="margen">—</span></span>
           </article>
+          {% endif %}
         </div>
 
         <div class="pn-grid pn-grid--ventas">
@@ -412,7 +424,7 @@
             <header class="pn-card-head">
               <div>
                 <h2 class="pn-h2">Historial de ventas</h2>
-                <p class="pn-muted">Del período elegido arriba. Las ganancias marcadas «estimada» vienen de ventas sin detalle de productos.</p>
+                <p class="pn-muted">Del período elegido arriba.{% if es_admin %} Las ganancias marcadas «estimada» vienen de ventas sin detalle de productos.{% endif %}</p>
               </div>
               <div class="pn-actions">
                 <button type="button" class="pn-btn pn-btn--primary" onclick="abrirModalNuevaVenta()">+ Nueva venta</button>
@@ -431,7 +443,7 @@
                 <thead>
                   <tr>
                     <th>Venta</th><th>Fecha</th><th>Cajero</th><th>Canal y pago</th>
-                    <th class="num">Total</th><th class="num">Ganancia</th><th>Estado</th><th class="acciones">Acciones</th>
+                    <th class="num">Total</th>{% if es_admin %}<th class="num">Ganancia</th>{% endif %}<th>Estado</th><th class="acciones">Acciones</th>
                   </tr>
                 </thead>
                 <tbody id="pnVentasBody"></tbody>

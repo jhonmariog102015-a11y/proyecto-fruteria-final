@@ -85,20 +85,24 @@ def dashboard_view(request):
     perfil = getattr(request.user, 'perfil', None)
     contexto['rol_usuario'] = perfil.nombre_rol if perfil else ('Super Admin' if request.user.is_superuser else 'Personal')
     # Datos que consume static/js/panel/dashboard.js (mismas claves que /api/estado-tiempo-real/)
+    # Para el personal que no es administrador se usa la versión sin costos ni ganancias.
+    en_vivo = datos_estado_tiempo_real(contexto, finanzas=contexto['es_admin'])
     contexto['datos_panel'] = {
-        'serie_30_dias': contexto['serie_30_dias'],
-        'periodos_comparados': contexto['periodos_comparados'],
-        'top_productos': contexto['top_productos'],
-        'top_productos_catalogo': contexto['top_productos_catalogo'],
-        'top_productos_es_estimado': contexto['top_productos_es_estimado'],
-        'medios_pago': contexto['medios_pago'],
-        'pendientes': contexto['pendientes'],
+        'serie_30_dias': en_vivo['serie_30_dias'],
+        'periodos_comparados': en_vivo['periodos_comparados'],
+        'top_productos': en_vivo['top_productos'],
+        'top_productos_catalogo': en_vivo['top_productos_catalogo'],
+        'top_productos_es_estimado': en_vivo['top_productos_es_estimado'],
+        'medios_pago': en_vivo['medios_pago'],
+        'pendientes': en_vivo['pendientes'],
         'inventario': {
             'inversion': float(contexto['inversion_total']),
             'valor_venta': float(contexto['valor_venta_potencial']),
             'ganancia': float(contexto['ganancia_potencial']),
-        },
+        } if contexto['es_admin'] else {},
     }
+    contexto['productos_resumen'] = en_vivo['productos_resumen']
+    contexto['ventas_json'] = en_vivo['ventas']
     if contexto['es_admin']:
         contexto['respaldo'] = contexto_respaldos(request)
         # Enlace de recuperación recién generado (se muestra una sola vez en la sección Usuarios).
@@ -113,7 +117,7 @@ def dashboard_view(request):
         'ancho_ticket': ancho_ticket_por_defecto(),
     }
     # Versión de los datos en vivo: la primera consulta del panel no repite lo que ya trae la página.
-    contexto['version_datos'] = datos_estado_tiempo_real(contexto)['version']
+    contexto['version_datos'] = en_vivo['version']
     return render(request, 'principal/panel/dashboard.html', contexto)
 
 
@@ -247,7 +251,7 @@ def eliminar_categoria_dashboard(request, id_categoria):
     return redirigir_dashboard(request, 'inventario')
 
 
-@personal_requerido
+@admin_requerido
 def exportar_inventario_csv(request):
     """
     EXPORTACIÓN DE INVENTARIO Y HABLADORES DE PRECIO COMPATIBLE CON EXCEL (UTF-8-SIG)

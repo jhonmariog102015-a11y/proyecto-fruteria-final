@@ -336,11 +336,12 @@
             type: 'bar', label: 'Ingresos', data: serie.map(d => d.ingresos),
             backgroundColor: COLORES.serie1, borderRadius: 4, maxBarThickness: 18, order: 2,
           },
-          {
+          // La ganancia solo llega (y solo se dibuja) para un administrador.
+          ...(ES_ADMIN ? [{
             type: 'line', label: 'Ganancia', data: serie.map(d => d.ganancia),
             borderColor: COLORES.serie2, backgroundColor: COLORES.serie2, borderWidth: 2,
             pointRadius: 0, pointHoverRadius: 5, pointHitRadius: 12, tension: 0.25, order: 1,
-          },
+          }] : []),
         ],
       },
       options: {
@@ -368,7 +369,7 @@
     const tabla = document.getElementById('pnTablaSerie');
     if (tabla) {
       tabla.innerHTML = serie.slice().reverse().map(d => `
-        <tr><td>${esc(d.etiqueta)}</td><td class="num">${d.ventas}</td><td class="num">${cop(d.ingresos)}</td><td class="num">${cop(d.ganancia)}</td></tr>`).join('');
+        <tr><td>${esc(d.etiqueta)}</td><td class="num">${d.ventas}</td><td class="num">${cop(d.ingresos)}</td>${ES_ADMIN ? `<td class="num">${cop(d.ganancia)}</td>` : ''}</tr>`).join('');
     }
   }
 
@@ -482,7 +483,7 @@
     const pagina = filas.slice(inicio, inicio + POR_PAGINA);
 
     if (!pagina.length) {
-      tbody.innerHTML = '<tr><td colspan="8" class="pn-empty">No hay ventas con estos filtros. Prueba otro período o estado.</td></tr>';
+      tbody.innerHTML = `<tr><td colspan="${ES_ADMIN ? 8 : 7}" class="pn-empty">No hay ventas con estos filtros. Prueba otro período o estado.</td></tr>`;
     } else {
       tbody.innerHTML = pagina.map(v => {
         const anulada = v.estado_venta === 'Anulada';
@@ -500,7 +501,7 @@
             <td>${esc(v.cajero)}</td>
             <td>${esc(v.origen_venta)}<small class="pn-muted pn-block">${esc(v.medio_pago)}</small></td>
             <td class="num"><strong>${cop(v.total_neto)}</strong>${Number(v.descuento) > 0 ? `<small class="pn-muted pn-block">Desc. ${cop(v.descuento)}</small>` : ''}</td>
-            <td class="num">${ganancia}</td>
+            ${ES_ADMIN ? `<td class="num">${ganancia}</td>` : ''}
             <td>${badgeEstadoVenta(v.estado_venta)}</td>
             <td class="acciones">
               <a class="pn-icon-btn" href="/dashboard/venta/${Number(v.id_venta)}/recibo/" target="_blank" rel="noopener">Recibo</a>
