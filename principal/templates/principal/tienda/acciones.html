@@ -1,0 +1,9 @@
+{% load static roles %}
+<div class="tools">
+  {% if mostrar_busqueda %}<a href="{% url 'catalogo_frutas' %}?buscar=1" class="icon" aria-label="Buscar productos"><svg class="ico" aria-hidden="true"><use href="#search"/></svg></a>{% endif %}
+  <button type="button" id="favToggleBtn" class="icon fav" aria-label="Mis favoritos"><svg class="ico" aria-hidden="true"><use href="#heart"/></svg><span data-favs id="favBadge" hidden></span></button>
+  <a class="icon acceso-admin {% if user|es_personal %}btn-nav-admin{% else %}btn-nav-login{% endif %}" href="{% if user|es_personal %}{% url 'dashboard' %}{% else %}{% url 'login' %}{% endif %}" aria-label="{% if user|es_personal %}Panel Admin{% else %}Iniciar Sesión{% endif %}" title="{% if user|es_personal %}Administrador{% else %}Acceso del personal{% endif %}">
+    <svg class="ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#user-round"/></svg>
+  </a>
+  <button type="button" id="cartToggleBtn" class="cesta" aria-label="Ver mi canasta"><svg class="ico" aria-hidden="true"><use href="#shopping-basket"/></svg><span>Mi canasta</span><b id="cartBadge">0</b></button>
+</div>

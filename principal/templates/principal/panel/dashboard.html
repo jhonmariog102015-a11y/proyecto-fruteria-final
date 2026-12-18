@@ -2,18 +2,19 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
+    <link rel="icon" type="image/svg+xml" href="{% static 'assets/icons/ui/fruta.svg' %}">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Al Paso Frutería — Panel administrativo</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{% static 'css/panel/modales.css' %}?v=1.1">
-  <link rel="stylesheet" href="{% static 'css/panel/dashboard.css' %}?v=1.5">
-  <link rel="stylesheet" href="{% static 'css/panel/respaldos.css' %}?v=1.1">
+  <link rel="stylesheet" href="{% static 'css/panel/modales.css' %}?v=2.2">
+  <link rel="stylesheet" href="{% static 'css/panel/dashboard.css' %}?v=2.1">
+  <link rel="stylesheet" href="{% static 'css/panel/respaldos.css' %}?v=2.0">
   <link rel="stylesheet" href="{% static 'css/panel/bodega.css' %}?v=1.0">
   <link rel="stylesheet" href="{% static 'css/panel/caja.css' %}?v=1.0">
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js" defer></script>
+  <script src="{% static 'vendor/chart.umd.min.js' %}" defer></script>
+    <link rel="stylesheet" href="{% static 'css/marca.css' %}">
+  <link rel="stylesheet" href="{% static 'panelj/panel.css' %}?v=4">
+  <script defer src="{% static 'panelj/perfil.js' %}"></script>
 </head>
 
 <body class="panel-admin" data-es-admin="{% if es_admin %}1{% else %}0{% endif %}" data-version="{{ version_datos }}">
@@ -30,59 +31,46 @@
 
       <nav class="pn-nav">
         <button type="button" class="pn-nav-item active" data-section="resumen" onclick="mostrarSeccion('resumen')">
-          <img src="{% static 'assets/icons/sidebar/resumen.svg' %}" alt=""> Resumen
+          <svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#layout-dashboard"></use></svg> Resumen
         </button>
         <button type="button" class="pn-nav-item" data-section="caja" onclick="mostrarSeccion('caja')">
-          <img src="{% static 'assets/icons/ui/carrito.svg' %}" alt=""> Caja
+          <svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#credit-card"></use></svg> Caja
           <span class="pn-nav-count pn-nav-count--warn" id="pnNavCajaCount" title="Ventas guardadas en este equipo que faltan por enviar" hidden>0</span>
         </button>
         <button type="button" class="pn-nav-item" data-section="inventario" onclick="mostrarSeccion('inventario')">
-          <img src="{% static 'assets/icons/sidebar/inventario.svg' %}" alt=""> Inventario
+          <svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#package"></use></svg> Inventario
           {% if total_bajo_stock or total_agotados %}<span class="pn-nav-count pn-nav-count--warn" title="Productos con stock bajo o agotados">{{ total_bajo_stock|add:total_agotados }}</span>{% endif %}
         </button>
         <button type="button" class="pn-nav-item" data-section="bodega" onclick="mostrarSeccion('bodega')">
-          <svg class="pn-nav-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-5 9 5v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M8 20v-7h8v7"/><path d="M8 16h8"/></svg> Bodega
+          <svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#boxes"></use></svg> Bodega
           <span class="pn-nav-count pn-nav-count--danger" id="pnNavBodegaCount" title="Lotes vencidos o que vencen hoy o mañana" {% if not pendientes.lotes_rojo %}hidden{% endif %}>{{ pendientes.lotes_rojo }}</span>
         </button>
         <button type="button" class="pn-nav-item" data-section="ventas" onclick="mostrarSeccion('ventas')">
-          <img src="{% static 'assets/icons/sidebar/ventas.svg' %}" alt=""> Ventas
+          <svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#shopping-bag"></use></svg> Ventas
         </button>
         <button type="button" class="pn-nav-item" data-section="proveedores" onclick="mostrarSeccion('proveedores')">
-          <img src="{% static 'assets/icons/sidebar/abastecimiento.svg' %}" alt=""> Proveedores
+          <svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#truck"></use></svg> Proveedores
         </button>
         {% if es_admin %}
         <button type="button" class="pn-nav-item" data-section="usuarios" onclick="mostrarSeccion('usuarios')">
-          <img src="{% static 'assets/icons/sidebar/usuarios.svg' %}" alt=""> Usuarios
+          <svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#users"></use></svg> Usuarios
         </button>
         <button type="button" class="pn-nav-item" data-section="respaldos" onclick="mostrarSeccion('respaldos')">
-          <img src="{% static 'assets/icons/ui/documento.svg' %}" alt=""> Copias de seguridad
+          <svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#database"></use></svg> Copias de seguridad
         </button>
         {% endif %}
 
         <div class="pn-nav-sep"></div>
         <a class="pn-nav-item" href="{% url 'index' %}" target="_blank" rel="noopener noreferrer">
-          <img src="{% static 'assets/icons/sidebar/tienda.svg' %}" alt=""> Ver tienda ↗
+          <svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#store"></use></svg> Ver tienda<svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#arrow-up-right"></use></svg>
         </a>
         {% if request.user.is_superuser %}
         <a class="pn-nav-item" href="/admin/" target="_blank" rel="noopener noreferrer">
-          <img src="{% static 'assets/icons/sidebar/admin.svg' %}" alt=""> Administración técnica ↗
+          <svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#wrench"></use></svg> Administración técnica<svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#arrow-up-right"></use></svg>
         </a>
         {% endif %}
       </nav>
 
-      <div class="pn-user">
-        <span class="pn-avatar">{{ request.user.username|slice:":2"|upper }}</span>
-        <div class="pn-user-info">
-          <strong>{{ request.user.get_full_name|default:request.user.username|capfirst }}</strong>
-          <small>{{ rol_usuario }}</small>
-        </div>
-        <form action="{% url 'logout' %}" method="post" class="pn-logout" data-sin-next>
-          {% csrf_token %}
-          <button type="submit" title="Cerrar sesión" aria-label="Cerrar sesión">
-            <img src="{% static 'assets/icons/sidebar/cerrar_sesion.svg' %}" alt="">
-          </button>
-        </form>
-      </div>
     </aside>
     <div class="pn-backdrop" id="dashSidebarOverlay" onclick="toggleDashboardSidebar(false)" aria-hidden="true"></div>
 
@@ -92,11 +80,11 @@
     <main class="pn-main" id="pnMain">
       <header class="pn-topbar">
         <button type="button" class="pn-menu" id="btnDashboardMenu" aria-label="Abrir menú" aria-expanded="false" onclick="toggleDashboardSidebar(true)">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          <svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#menu"></use></svg>
         </button>
         <div class="pn-title">
           <h1 id="pnTitulo">Resumen</h1>
-          <p id="pnSubtitulo">Cómo va el negocio y qué necesita atención</p>
+          <p id="pnSubtitulo">Ventas, rentabilidad y tareas pendientes</p>
         </div>
 
         <div class="pn-topbar-tools">
@@ -106,11 +94,10 @@
             <button type="button" data-periodo="anio">Este año</button>
             <button type="button" data-periodo="general">Todo</button>
           </div>
-          <span class="pn-sync" id="liveSyncIndicator" data-estado="ok" title="Los datos se actualizan solos cada 10 segundos">
-            <span class="live-sync-dot"></span> En tiempo real
-          </span>
         </div>
+        {% include 'principal/panel/partials/perfil.html' %}
       </header>
+      <p class="pn-sync" id="liveSyncIndicator" role="status" hidden></p>
 
       {% if messages %}
       <div class="pn-messages">
@@ -133,63 +120,64 @@
       <!-- ============================================================== -->
       <section id="seccion-resumen" class="dashboard-section pn-section active" aria-labelledby="pnTitulo">
 
+        <div class="pn-kpis">
+          <article class="pn-kpi">
+            <span class="ap-kicon"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#wallet"></use></svg></span><span class="pn-kpi-label" title="Solo ventas completadas. Los pedidos pendientes aparecen en «Necesita atención».">Ventas <span class="pn-kpi-period" data-texto-periodo></span></span>
+            <strong class="pn-kpi-value" id="pnKpiIngresos">—</strong>
+            <span class="pn-kpi-foot"><span id="pnKpiVentasN">—</span> · <span class="pn-delta" id="pnDeltaIngresos"></span></span>
+          </article>
+          <article class="pn-kpi">
+            <span class="ap-kicon"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#trending-up"></use></svg></span><span class="pn-kpi-label">Ganancia neta</span>
+            <strong class="pn-kpi-value" id="pnKpiGanancia">—</strong>
+            <span class="pn-kpi-foot">Margen <span id="pnKpiMargen">—</span> · <span class="pn-delta" id="pnDeltaGanancia"></span></span>
+          </article>
+          <article class="pn-kpi">
+            <span class="ap-kicon"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#receipt"></use></svg></span><span class="pn-kpi-label">Ticket promedio</span>
+            <strong class="pn-kpi-value" id="pnKpiTicket">—</strong>
+            <span class="pn-kpi-foot">Por venta · <span class="pn-delta" id="pnDeltaTicket"></span></span>
+          </article>
+          <article class="pn-kpi">
+            <span class="ap-kicon"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#shopping-basket"></use></svg></span><span class="pn-kpi-label">Costo de lo vendido</span>
+            <strong class="pn-kpi-value" id="pnKpiCosto">—</strong>
+            <span class="pn-kpi-foot">Lo que costó la mercancía · <span class="pn-delta pn-delta--neutral" id="pnDeltaCosto"></span></span>
+          </article>
+        </div>
+
         <div class="pn-attention" id="pnAtencion">
           <h2 class="pn-h2">Necesita atención</h2>
           <div class="pn-attention-grid">
             <button type="button" class="pn-alert pn-alert--danger" data-ir="inventario" data-filtro="agotado" data-cuenta="agotados" {% if not total_agotados %}hidden{% endif %}>
-              <span class="pn-alert-num" data-valor="agotados">{{ total_agotados }}</span>
+              <svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#package-x"></use></svg><span class="pn-alert-num" data-valor="agotados">{{ total_agotados }}</span>
               <span class="pn-alert-text"><strong>Productos agotados</strong><small>No se pueden vender ahora</small></span>
             </button>
             <button type="button" class="pn-alert pn-alert--warn" data-ir="inventario" data-filtro="bajo" data-cuenta="bajo_stock" {% if not total_bajo_stock %}hidden{% endif %}>
-              <span class="pn-alert-num" data-valor="bajo_stock">{{ total_bajo_stock }}</span>
+              <svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#triangle-alert"></use></svg><span class="pn-alert-num" data-valor="bajo_stock">{{ total_bajo_stock }}</span>
               <span class="pn-alert-text"><strong>Con stock bajo</strong><small>En o por debajo del mínimo</small></span>
             </button>
             <button type="button" class="pn-alert pn-alert--info" data-ir="proveedores" data-filtro="pedido" data-cuenta="pedidos_por_recibir" {% if not pendientes.pedidos_por_recibir %}hidden{% endif %}>
-              <span class="pn-alert-num" data-valor="pedidos_por_recibir">{{ pendientes.pedidos_por_recibir }}</span>
+              <svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#truck"></use></svg><span class="pn-alert-num" data-valor="pedidos_por_recibir">{{ pendientes.pedidos_por_recibir }}</span>
               <span class="pn-alert-text"><strong>Pedidos por recibir</strong><small>Confirma la llegada para sumar stock</small></span>
             </button>
             <button type="button" class="pn-alert pn-alert--info" data-ir="ventas" data-filtro="Pendiente" data-cuenta="ventas_pendientes" {% if not pendientes.ventas_pendientes %}hidden{% endif %}>
-              <span class="pn-alert-num" data-valor="ventas_pendientes">{{ pendientes.ventas_pendientes }}</span>
+              <svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#wallet"></use></svg><span class="pn-alert-num" data-valor="ventas_pendientes">{{ pendientes.ventas_pendientes }}</span>
               <span class="pn-alert-text"><strong>Ventas pendientes</strong><small>Pedidos por cobrar o confirmar</small></span>
             </button>
             <button type="button" class="pn-alert pn-alert--neutral" data-ir="inventario" data-filtro="cambio" data-cuenta="cambio_precio" {% if not total_cambio_precio %}hidden{% endif %}>
-              <span class="pn-alert-num" data-valor="cambio_precio">{{ total_cambio_precio }}</span>
+              <svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#tags"></use></svg><span class="pn-alert-num" data-valor="cambio_precio">{{ total_cambio_precio }}</span>
               <span class="pn-alert-text"><strong>Precios que cambiaron</strong><small>Revisa los habladores de la tienda</small></span>
             </button>
             <button type="button" class="pn-alert pn-alert--danger" data-ir="bodega" data-filtro="rojo" data-cuenta="lotes_rojo" {% if not pendientes.lotes_rojo %}hidden{% endif %}>
-              <span class="pn-alert-num" data-valor="lotes_rojo">{{ pendientes.lotes_rojo }}</span>
+              <svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#circle-alert"></use></svg><span class="pn-alert-num" data-valor="lotes_rojo">{{ pendientes.lotes_rojo }}</span>
               <span class="pn-alert-text"><strong>Lotes vencidos o por vencer</strong><small>Vencen hoy o mañana: véndelos o dalos de baja</small></span>
             </button>
             <button type="button" class="pn-alert pn-alert--warn" data-ir="bodega" data-filtro="amarillo" data-cuenta="lotes_amarillo" {% if not pendientes.lotes_amarillo %}hidden{% endif %}>
-              <span class="pn-alert-num" data-valor="lotes_amarillo">{{ pendientes.lotes_amarillo }}</span>
+              <svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#clock-3"></use></svg><span class="pn-alert-num" data-valor="lotes_amarillo">{{ pendientes.lotes_amarillo }}</span>
               <span class="pn-alert-text"><strong>Lotes que vencen pronto</strong><small>En los próximos días: ponlos en oferta</small></span>
             </button>
             <p class="pn-all-good" id="pnTodoEnOrden" hidden>✓ Todo en orden: no hay alertas pendientes.</p>
           </div>
         </div>
 
-        <div class="pn-kpis">
-          <article class="pn-kpi">
-            <span class="pn-kpi-label" title="Solo ventas completadas. Los pedidos pendientes aparecen en «Necesita atención».">Ventas <span class="pn-kpi-period" data-texto-periodo></span></span>
-            <strong class="pn-kpi-value" id="pnKpiIngresos">—</strong>
-            <span class="pn-kpi-foot"><span id="pnKpiVentasN">—</span> · <span class="pn-delta" id="pnDeltaIngresos"></span></span>
-          </article>
-          <article class="pn-kpi">
-            <span class="pn-kpi-label">Ganancia neta</span>
-            <strong class="pn-kpi-value" id="pnKpiGanancia">—</strong>
-            <span class="pn-kpi-foot">Margen <span id="pnKpiMargen">—</span> · <span class="pn-delta" id="pnDeltaGanancia"></span></span>
-          </article>
-          <article class="pn-kpi">
-            <span class="pn-kpi-label">Ticket promedio</span>
-            <strong class="pn-kpi-value" id="pnKpiTicket">—</strong>
-            <span class="pn-kpi-foot">Por venta · <span class="pn-delta" id="pnDeltaTicket"></span></span>
-          </article>
-          <article class="pn-kpi">
-            <span class="pn-kpi-label">Costo de lo vendido</span>
-            <strong class="pn-kpi-value" id="pnKpiCosto">—</strong>
-            <span class="pn-kpi-foot">Lo que costó la mercancía · <span class="pn-delta pn-delta--neutral" id="pnDeltaCosto"></span></span>
-          </article>
-        </div>
 
         <div class="pn-grid pn-grid--charts">
           <article class="pn-card">
@@ -267,24 +255,24 @@
       <section id="seccion-inventario" class="dashboard-section pn-section" hidden>
         <div class="pn-kpis">
           <article class="pn-kpi">
-            <span class="pn-kpi-label">Productos</span>
+            <span class="ap-kicon"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#boxes"></use></svg></span><span class="pn-kpi-label">Productos</span>
             <strong class="pn-kpi-value">{{ total_productos }}</strong>
             <span class="pn-kpi-foot">{{ total_perecederos_p }} fruver · {{ total_granos_g }} granos · {{ total_empaques_e }} empaques</span>
           </article>
           <article class="pn-kpi">
-            <span class="pn-kpi-label">Invertido en bodega</span>
+            <span class="ap-kicon"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#wallet"></use></svg></span><span class="pn-kpi-label">Invertido en bodega</span>
             <strong class="pn-kpi-value">{{ inversion_total|cop }}</strong>
             <span class="pn-kpi-foot">Vale {{ valor_venta_potencial|cop }} a precio de venta</span>
           </article>
           <article class="pn-kpi {% if total_bajo_stock %}pn-kpi--warn{% endif %}">
-            <span class="pn-kpi-label">Stock bajo</span>
+            <span class="ap-kicon"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#triangle-alert"></use></svg></span><span class="pn-kpi-label">Stock bajo</span>
             <strong class="pn-kpi-value">{{ total_bajo_stock }}</strong>
             <span class="pn-kpi-foot">En o por debajo del mínimo</span>
           </article>
           <article class="pn-kpi {% if total_agotados %}pn-kpi--danger{% endif %}">
-            <span class="pn-kpi-label">Agotados</span>
+            <span class="ap-kicon"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#package-x"></use></svg></span><span class="pn-kpi-label">Agotados</span>
             <strong class="pn-kpi-value">{{ total_agotados }}</strong>
-            <span class="pn-kpi-foot">{{ total_ofertas }} producto(s) en oferta</span>
+            <span class="pn-kpi-foot">{{ total_ofertas }} producto{{ total_ofertas|pluralize }} en oferta</span>
           </article>
         </div>
 
@@ -307,7 +295,7 @@
           <div class="pn-finder" id="pnFinder">
             <label class="pn-search pn-search--wide">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-              <input type="search" id="pnBuscarInventario" placeholder="Buscar producto por nombre o código, p. ej. «ba»"
+              <input type="search" id="pnBuscarInventario" placeholder="Nombre o código"
                 aria-label="Buscar producto en el inventario" autocomplete="off" spellcheck="false"
                 role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="pnSugerencias">
               <kbd class="pn-kbd" aria-hidden="true">/</kbd>
@@ -387,22 +375,22 @@
       <section id="seccion-ventas" class="dashboard-section pn-section" hidden>
         <div class="pn-kpis">
           <article class="pn-kpi">
-            <span class="pn-kpi-label">Ingresos <span class="pn-kpi-period" data-texto-periodo></span></span>
+            <span class="ap-kicon"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#wallet"></use></svg></span><span class="pn-kpi-label">Ingresos <span class="pn-kpi-period" data-texto-periodo></span></span>
             <strong class="pn-kpi-value" data-kpi="ingresos">—</strong>
             <span class="pn-kpi-foot"><span class="pn-delta" data-delta="ingresos"></span></span>
           </article>
           <article class="pn-kpi">
-            <span class="pn-kpi-label">Número de ventas</span>
+            <span class="ap-kicon"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#shopping-bag"></use></svg></span><span class="pn-kpi-label">Número de ventas</span>
             <strong class="pn-kpi-value" data-kpi="ventas">—</strong>
             <span class="pn-kpi-foot"><span class="pn-delta" data-delta="ventas"></span></span>
           </article>
           <article class="pn-kpi">
-            <span class="pn-kpi-label">Ticket promedio</span>
+            <span class="ap-kicon"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#receipt"></use></svg></span><span class="pn-kpi-label">Ticket promedio</span>
             <strong class="pn-kpi-value" data-kpi="ticket">—</strong>
             <span class="pn-kpi-foot"><span class="pn-delta" data-delta="ticket"></span></span>
           </article>
           <article class="pn-kpi">
-            <span class="pn-kpi-label">Ganancia neta</span>
+            <span class="ap-kicon"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#trending-up"></use></svg></span><span class="pn-kpi-label">Ganancia neta</span>
             <strong class="pn-kpi-value" data-kpi="ganancia">—</strong>
             <span class="pn-kpi-foot">Margen <span data-kpi="margen">—</span></span>
           </article>
@@ -462,22 +450,22 @@
       <section id="seccion-proveedores" class="dashboard-section pn-section" hidden>
         <div class="pn-kpis">
           <article class="pn-kpi">
-            <span class="pn-kpi-label">A pagar este mercado</span>
+            <span class="ap-kicon"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#hand-coins"></use></svg></span><span class="pn-kpi-label">A pagar este mercado</span>
             <strong class="pn-kpi-value">{{ total_liquidacion_mercado_actual|cop }}</strong>
-            <span class="pn-kpi-foot">{{ total_proveedores }} proveedor(es) registrados</span>
+            <span class="pn-kpi-foot">{{ total_proveedores }} proveedor{{ total_proveedores|pluralize:"es" }} registrado{{ total_proveedores|pluralize }}</span>
           </article>
           <article class="pn-kpi">
-            <span class="pn-kpi-label">Frente al mercado anterior</span>
+            <span class="ap-kicon"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#chart-column-big"></use></svg></span><span class="pn-kpi-label">Frente al mercado anterior</span>
             <strong class="pn-kpi-value">{{ diferencia_mercados_total|cop_signo }}</strong>
             <span class="pn-kpi-foot">El anterior fue {{ total_liquidacion_mercado_anterior|cop }}</span>
           </article>
           <article class="pn-kpi">
-            <span class="pn-kpi-label">Recibido de lo pedido</span>
+            <span class="ap-kicon"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#package-check"></use></svg></span><span class="pn-kpi-label">Recibido de lo pedido</span>
             <strong class="pn-kpi-value">{{ total_bultos_recibidos|floatformat:"-1" }} / {{ total_bultos_pedidos|floatformat:"-1" }} <small>bultos</small></strong>
             <span class="pn-meter pn-meter--wide"><span data-stock="{{ total_bultos_recibidos|unlocalize }}" data-total="{{ total_bultos_pedidos|unlocalize }}"></span></span>
           </article>
           <article class="pn-kpi">
-            <span class="pn-kpi-label">Productos pedidos</span>
+            <span class="ap-kicon"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#clipboard-list"></use></svg></span><span class="pn-kpi-label">Productos pedidos</span>
             <strong class="pn-kpi-value">{{ total_items_requeridos_si }}</strong>
             <span class="pn-kpi-foot">de {{ pedidos_proveedores|length }} en la planilla</span>
           </article>
@@ -501,7 +489,7 @@
                 <input type="checkbox" id="pnSoloPedidos"> Mostrar solo lo pedido
               </label>
               <button type="button" class="pn-btn pn-btn--primary" onclick="abrirModalPedidoProveedor()">+ Registrar pedido</button>
-              <a class="pn-btn" href="{% url 'dashboard_orden_pedido' %}" target="_blank" rel="noopener">Orden de pedido (imprimir / WhatsApp) ↗</a>
+              <a class="pn-btn" href="{% url 'dashboard_orden_pedido' %}" target="_blank" rel="noopener">Imprimir o enviar por WhatsApp</a>
               {% if es_admin %}
               <form action="{% url 'dashboard_macro_limpiar_pedidos' %}" method="post" class="pn-inline-form"
                     onsubmit="return confirm('¿Iniciar un nuevo día de mercado?\n\nLo pagado hoy pasará a «Mercado anterior» y las cantidades pedidas volverán a 0. Los precios no cambian.');">
@@ -706,10 +694,10 @@
         </article>
         {% endif %}
         <div class="pn-kpis">
-          <article class="pn-kpi"><span class="pn-kpi-label">Administradores</span><strong class="pn-kpi-value">{{ total_admins }}</strong><span class="pn-kpi-foot">Control total del sistema</span></article>
-          <article class="pn-kpi"><span class="pn-kpi-label">Bodegueros</span><strong class="pn-kpi-value">{{ total_bodegueros }}</strong><span class="pn-kpi-foot">Inventario y pedidos</span></article>
-          <article class="pn-kpi"><span class="pn-kpi-label">Cajeros</span><strong class="pn-kpi-value">{{ total_cajeros }}</strong><span class="pn-kpi-foot">Punto de venta</span></article>
-          <article class="pn-kpi"><span class="pn-kpi-label">Cuentas activas</span><strong class="pn-kpi-value">{{ total_activos }}</strong><span class="pn-kpi-foot">Con acceso al panel</span></article>
+          <article class="pn-kpi"><span class="ap-kicon"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#users"></use></svg></span><span class="pn-kpi-label">Administradores</span><strong class="pn-kpi-value">{{ total_admins }}</strong><span class="pn-kpi-foot">Control total del sistema</span></article>
+          <article class="pn-kpi"><span class="ap-kicon"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#boxes"></use></svg></span><span class="pn-kpi-label">Bodegueros</span><strong class="pn-kpi-value">{{ total_bodegueros }}</strong><span class="pn-kpi-foot">Inventario y pedidos</span></article>
+          <article class="pn-kpi"><span class="ap-kicon"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#credit-card"></use></svg></span><span class="pn-kpi-label">Cajeros</span><strong class="pn-kpi-value">{{ total_cajeros }}</strong><span class="pn-kpi-foot">Punto de venta</span></article>
+          <article class="pn-kpi"><span class="ap-kicon"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#circle-check"></use></svg></span><span class="pn-kpi-label">Cuentas activas</span><strong class="pn-kpi-value">{{ total_activos }}</strong><span class="pn-kpi-foot">Con acceso al panel</span></article>
         </div>
 
         <article class="pn-card">
@@ -798,8 +786,8 @@
   {{ ventas_json|json_script:"data-ventas-json" }}
   {{ caja_config|json_script:"data-caja" }}
 
-  <script src="{% static 'js/panel/modales.js' %}?v=1.1"></script>
-  <script src="{% static 'js/panel/dashboard.js' %}?v=2.0"></script>
+  <script src="{% static 'js/panel/modales.js' %}?v=3.1"></script>
+  <script src="{% static 'js/panel/dashboard.js' %}?v=3.2"></script>
   <script src="{% static 'js/panel/bodega.js' %}?v=1.0"></script>
   <script src="{% static 'js/panel/caja_codigos.js' %}?v=1.0"></script>
   <script src="{% static 'js/panel/caja.js' %}?v=1.0"></script>

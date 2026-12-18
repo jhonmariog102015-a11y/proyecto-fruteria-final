@@ -1,0 +1,43 @@
+{% load static %}
+<details class="ap-cuenta">
+  <summary class="ap-perfil" aria-label="Mi cuenta y herramientas" title="Mi cuenta y herramientas">
+    <span>{{ request.user.get_full_name|default:request.user.username|slice:":2"|upper }}</span><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#chevron-down"></use></svg>
+  </summary>
+  <nav class="ap-ficha" aria-label="Herramientas del administrador">
+    <div class="ap-identidad pn-user-info">
+      <strong>{{ request.user.get_full_name|default:request.user.username }}</strong>
+      <small>{{ rol_usuario }}</small>
+    </div>
+    <a href="#resumen"><img width="18" height="18" src="{% static 'assets/icons/sidebar/resumen.svg' %}" alt="">Resumen</a>
+    <details name="grupo-perfil">
+      <summary><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#wrench"></use></svg>Herramientas<svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#chevron-down"></use></svg></summary>
+      <a href="?abrir=producto#inventario" data-accion="producto"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#package"></use></svg>Registrar producto</a>
+      <a href="?abrir=venta#ventas" data-accion="venta"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#shopping-bag"></use></svg>Registrar venta</a>
+      <a href="?abrir=pedido#proveedores" data-accion="pedido"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#truck"></use></svg>Registrar pedido</a>
+      <a href="{% url 'op_habladores' %}"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#book-open"></use></svg>Imprimir habladores</a>
+    </details>
+    <details name="grupo-perfil">
+      <summary><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#layers-3"></use></svg>Gestión<svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#chevron-down"></use></svg></summary>
+      <a href="{% url 'principal:categoria_listar' %}"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#tags"></use></svg>Categorías</a>
+      <a href="{% url 'principal:producto_listar' %}"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#boxes"></use></svg>Catálogo de productos</a>
+      {% if es_admin %}
+      <a href="#usuarios"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#users"></use></svg>Personal y permisos</a>
+      <a href="#respaldos"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#database"></use></svg>Copias de seguridad</a>
+      {% endif %}
+      {% if request.user.is_superuser %}
+      <a href="{% url 'admin:index' %}"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#settings-2"></use></svg>Administración técnica</a>
+      {% endif %}
+    </details>
+    <details name="grupo-perfil">
+      <summary><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#download"></use></svg>Exportar<svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#chevron-down"></use></svg></summary>
+      <a href="{% url 'dashboard_exportar_inventario_csv' %}"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#package"></use></svg>Inventario · CSV</a>
+      <a href="{% url 'dashboard_exportar_ventas_csv' %}"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#receipt"></use></svg>Ventas · CSV</a>
+      <a href="{% url 'dashboard_orden_pedido' %}" target="_blank" rel="noopener"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#clipboard-list"></use></svg>Orden de pedido imprimible</a>
+    </details>
+    <a href="{% url 'index' %}" target="_blank" rel="noopener"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#store"></use></svg>Ver tienda<svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#arrow-up-right"></use></svg></a>
+    <form action="{% url 'logout' %}" method="post" data-sin-next>
+      {% csrf_token %}
+      <button type="submit"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#log-out"></use></svg>Cerrar sesión</button>
+    </form>
+  </nav>
+</details>

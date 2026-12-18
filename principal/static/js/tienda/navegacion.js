@@ -1,43 +1,43 @@
-/**
- * ==============================================================================
- * NAVEGACIÓN DE LA TIENDA (principal/static/js/tienda/navegacion.js)
- * Menú hamburguesa en celulares, mensajes del servidor como notificaciones y
- * apertura de la canasta con el teclado desde la barra inferior del celular.
- * Se carga después de canasta.js (usa window.showToast y window.openCartDrawer).
- * ==============================================================================
- */
-
+// Paneles de ayuda y navegación de la tienda. Los pedidos y favoritos
+// mantienen sus propios controles, almacenamiento y sincronización.
 document.addEventListener('DOMContentLoaded', () => {
-    // 1. Menú hamburguesa
-    const hamburgerBtn = document.getElementById('hamburgerBtn');
-    const mainNavLinks = document.getElementById('mainNavLinks');
+    const panel = document.getElementById('panel');
+    const botonMenu = document.querySelector('[data-action="menu"]');
 
-    if (hamburgerBtn && mainNavLinks) {
-        const cerrarMenu = () => {
-            hamburgerBtn.classList.remove('open');
-            mainNavLinks.classList.remove('active-menu');
-            hamburgerBtn.setAttribute('aria-expanded', 'false');
-        };
-
-        hamburgerBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            const abierto = hamburgerBtn.classList.toggle('open');
-            mainNavLinks.classList.toggle('active-menu', abierto);
-            hamburgerBtn.setAttribute('aria-expanded', String(abierto));
-        });
-
-        mainNavLinks.querySelectorAll('a').forEach((link) => link.addEventListener('click', cerrarMenu));
-
-        document.addEventListener('click', (e) => {
-            if (!mainNavLinks.contains(e.target) && !hamburgerBtn.contains(e.target)) cerrarMenu();
-        });
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') cerrarMenu();
-        });
-        window.addEventListener('resize', () => {
-            if (window.innerWidth > 900) cerrarMenu();
-        });
+    function abrirPanel(tipo, titulo, contenido) {
+        panel.dataset.pagina = tipo;
+        panel.querySelector('h2').textContent = titulo;
+        panel.querySelector('.contenido').replaceChildren(contenido);
+        botonMenu.setAttribute('aria-expanded', String(tipo === 'menu'));
+        if (!panel.open) panel.showModal();
+        panel.scrollTop = 0;
+        panel.querySelector('[data-action="close"]').focus();
     }
+
+    panel.addEventListener('close', () => botonMenu.setAttribute('aria-expanded', 'false'));
+    document.addEventListener('tienda:panel', ({detail}) => {
+        abrirPanel(detail.tipo, detail.titulo, detail.contenido);
+    });
+    document.addEventListener('click', event => {
+        const accion = event.target.closest('[data-action]')?.dataset.action;
+        if (accion === 'help' || accion === 'menu') {
+            abrirPanel(accion, accion === 'menu' ? 'Al Paso' : 'Cómo comprar',
+                document.getElementById('panel-' + accion).content.cloneNode(true));
+        } else if (accion === 'favorites') {
+            panel.close();
+            document.getElementById('favToggleBtn').click();
+        } else if (accion === 'close' || event.target.closest('#panel a') ||
+            (event.target === panel && event.clientX < panel.getBoundingClientRect().left)) {
+            panel.close();
+        }
+    });
+    function abrirSeccion() {
+        if (location.hash === '#como-pedir') document.getElementById('como-pedir').click();
+        const historia = document.getElementById('nosotros');
+        if (historia && location.hash === '#nosotros') historia.open = true;
+    }
+    window.addEventListener('hashchange', abrirSeccion);
+    abrirSeccion();
 
     // 2. Mensajes de Django (bienvenida, acceso restringido, etc.)
     document.querySelectorAll('#mensajesServidor li').forEach((li) => {

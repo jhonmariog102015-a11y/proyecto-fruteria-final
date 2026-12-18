@@ -82,11 +82,13 @@
         const favBadge = document.getElementById('favBadge');
         if (favBadge) {
             favBadge.textContent = favs.length;
+            favBadge.hidden = !favs.length;
         }
 
         // Actualizar estados visuales de los corazones en las tarjetas
         document.querySelectorAll('.btn-card-fav').forEach(btn => {
             const id = btn.dataset.id;
+            btn.setAttribute('aria-pressed', String(isFavorite(id)));
             if (id && isFavorite(id)) {
                 btn.classList.add('is-fav');
                 btn.setAttribute('aria-label', 'Quitar de favoritos');
@@ -250,28 +252,10 @@
                 return;
             }
 
-            // Popover de Usuario (Hombre)
-            const userTrigger = e.target.closest('#navUserTrigger');
-            const userWrap = document.getElementById('navUserWrap');
-            if (userTrigger && userWrap) {
-                if (userTrigger.tagName.toLowerCase() === 'button' || window.innerWidth <= 992) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    userWrap.classList.toggle('active');
-                }
-            } else if (!e.target.closest('#navUserWrap')) {
-                const uWrap = document.getElementById('navUserWrap');
-                if (uWrap) uWrap.classList.remove('active');
-            }
         });
 
-        // Cerrar con Escape
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') {
-                window.closeFavDrawer();
-                const userWrap = document.getElementById('navUserWrap');
-                if (userWrap) userWrap.classList.remove('active');
-            }
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape') window.closeFavDrawer();
         });
     });
 })();

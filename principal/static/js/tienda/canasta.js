@@ -146,6 +146,7 @@
     // Panel lateral de la canasta
     // ---------------------------------------------------------------------
     window.openCartDrawer = function () {
+        document.querySelectorAll('.toast-alert:has(.toast-action-btn)').forEach(toast => toast.remove());
         document.getElementById('cartDrawer')?.classList.add('open');
         document.getElementById('cartOverlay')?.classList.add('open');
         renderCartItems();
@@ -156,13 +157,22 @@
         document.getElementById('cartOverlay')?.classList.remove('open');
     };
 
+    const paso = unidad => String(unidad).toLowerCase() === 'kg' ? 0.5 : 1;
+
     window.addToCart = function (producto) {
         if (!producto || !producto.id) return;
 
         const id = String(producto.id);
+        const ficha = document.getElementById('producto-' + id);
+        const stock = Number(ficha?.dataset.stock);
+        const inicial = stock < 1 ? paso(producto.unidad) : 1;
         let item = cart.find(p => String(p.id) === id);
+        if (ficha && (ficha.classList.contains('card-agotada') || (item?.cantidad || 0) + inicial > stock)) {
+            window.showToast('No hay más existencias disponibles.');
+            return;
+        }
         if (item) {
-            item.cantidad = (item.cantidad || 1) + 1;
+            item.cantidad = (item.cantidad || 1) + inicial;
         } else {
             item = {
                 id: id,
@@ -170,7 +180,7 @@
                 precio: parseFloat(producto.precio) || 0,
                 unidad: producto.unidad || 'kg',
                 imagen: producto.imagen || '',
-                cantidad: 1,
+                cantidad: inicial,
             };
             cart.push(item);
         }
@@ -187,7 +197,13 @@
         const idStr = String(id);
         const item = cart.find(p => String(p.id) === idStr);
         if (!item) return;
-        item.cantidad = (item.cantidad || 1) + delta;
+        const nueva = (item.cantidad || 1) + delta * paso(item.unidad);
+        const stock = Number(document.getElementById('producto-' + idStr)?.dataset.stock);
+        if (delta > 0 && nueva > stock) {
+            window.showToast('No hay más existencias disponibles.');
+            return;
+        }
+        item.cantidad = nueva;
         if (item.cantidad <= 0) cart = cart.filter(p => String(p.id) !== idStr);
         saveCart();
     };
@@ -252,9 +268,9 @@
                     <div class="cart-item-unit">${formatearCOP(item.precio)} / ${escaparHtml(item.unidad || 'kg')}</div>
                 </div>
                 <div class="cart-item-controls">
-                    <button type="button" class="qty-btn" aria-label="Quitar uno" onclick="window.changeCartQty('${idSeguro}', -1)">-</button>
+                    <button type="button" class="qty-btn" aria-label="Quitar ${paso(item.unidad)} ${escaparHtml(item.unidad)}" onclick="window.changeCartQty('${idSeguro}', -1)">-</button>
                     <span class="qty-val">${item.cantidad || 1}</span>
-                    <button type="button" class="qty-btn" aria-label="Agregar uno" onclick="window.changeCartQty('${idSeguro}', 1)">+</button>
+                    <button type="button" class="qty-btn" aria-label="Agregar ${paso(item.unidad)} ${escaparHtml(item.unidad)}" onclick="window.changeCartQty('${idSeguro}', 1)">+</button>
                 </div>
                 <div class="cart-item-subtotal">${formatearCOP(subtotal)}</div>
                 <button type="button" class="cart-item-remove" onclick="window.removeFromCart('${idSeguro}')" title="Quitar" aria-label="Quitar de la canasta">✕</button>
@@ -269,6 +285,9 @@
 
         const badge = document.getElementById('cartBadge');
         if (badge) badge.textContent = count;
+        document.dispatchEvent(new CustomEvent('canasta:actualizada', {
+            detail: { total, cantidades: new Map(cart.map(i => [String(i.id), i.cantidad])) },
+        }));
 
         // Barra inferior fija en celulares
         const mobileBar = document.getElementById('mobileCartBar');
@@ -356,6 +375,12 @@
     function actualizarTarjeta(card, p) {
         const agotado = Boolean(p.agotado);
         card.dataset.precio = p.precio_efectivo;
+        card.dataset.stock = p.stock_actual;
+        card.dataset.oferta = p.en_oferta ? '1' : '0';
+        const etiqueta = card.querySelector('.descuento');
+        if (etiqueta) etiqueta.textContent = '-' + p.porcentaje_descuento + '%';
+        const favorito = card.querySelector('.btn-card-fav');
+        if (favorito) favorito.dataset.precio = p.precio_efectivo;
         card.classList.toggle('card-agotada', agotado);
 
         const priceVal = card.querySelector('.price-val');
@@ -374,6 +399,7 @@
             addBtn.disabled = agotado;
             addBtn.classList.toggle('add-btn-disabled', agotado);
             addBtn.textContent = agotado ? '✕' : '＋';
+            addBtn.setAttribute('aria-label', agotado ? p.nombre + ' agotado' : 'Añadir ' + p.nombre);
             addBtn.title = agotado ? 'Producto agotado temporalmente' : `Añadir ${p.nombre}`;
         }
     }
@@ -394,6 +420,7 @@
             document.querySelectorAll('.fruit-card[data-id]').forEach(card => {
                 const p = porId.get(String(card.dataset.id));
                 if (p) actualizarTarjeta(card, p);
+                else card.remove();
             });
 
             // Canasta: precios nuevos y retiro de productos agotados u ocultos.
@@ -477,15 +504,19 @@
                 window.open(url, '_blank', 'noopener');
 
                 // Confirma el pedido en el servidor y deja la canasta lista para uno nuevo.
-                await sincronizarPedidoConServidor(true);
+                const confirmado = await sincronizarPedidoConServidor(true);
+                if (!confirmado?.finalizado) {
+                    window.showToast('No se pudo confirmar el pedido. Conservamos tu canasta.', null, null, 'warning');
+                    return;
+                }
                 cart = [];
                 saveCart(false);
                 guardarPedidoActivo(null);
                 window.closeCartDrawer();
                 window.showToast(
                     idPedido
-                        ? `¡Pedido #VTA-${idPedido} enviado por WhatsApp! Tu canasta está lista para un nuevo pedido.`
-                        : '¡Pedido enviado por WhatsApp! Tu canasta está lista para un nuevo pedido.'
+                        ? `¡Pedido #VTA-${idPedido} registrado! Envía el mensaje en WhatsApp para completar tu pedido.`
+                        : '¡Pedido registrado! Envía el mensaje en WhatsApp para completar tu pedido.'
                 );
             } finally {
                 renderCartItems();

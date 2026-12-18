@@ -8,182 +8,181 @@
   <!-- MODAL 1: CREAR NUEVO PRODUCTO (CON CALCULADORA MERMA Y REDONDEO Hoja3) -->
   <!-- ====================================================================== -->
   <div class="dash-modal-overlay" id="modalNuevoProducto">
-    <div class="dash-modal dash-modal-lg">
+    <div class="dash-modal dash-modal-lg" role="dialog" aria-modal="true" aria-labelledby="modalNuevoProducto-titulo">
       <div class="dash-modal-header">
-        <h3>Registrar Producto + Cálculo de Merma y Redondeo (Hoja3)</h3>
-        <button type="button" class="dash-modal-close" onclick="cerrarModalNuevoProducto()">✕</button>
+        <div class="md-titulo"><small>Inventario</small><h3 id="modalNuevoProducto-titulo">Registrar producto</h3></div>
+        <button type="button" class="dash-modal-close" aria-label="Cerrar ventana" onclick="cerrarModalNuevoProducto()">✕</button>
       </div>
       <form action="{% url 'dashboard_crear_producto' %}" method="post">
         {% csrf_token %}
         <div class="dash-modal-body">
-          <div class="form-row-2">
-            <div class="form-group">
-              <label for="nuevo_nombre">Nombre del Producto *</label>
-              <input type="text" id="nuevo_nombre" name="nombre" class="form-input" placeholder="Ej: Manzana Royal Gala" required>
+          <section class="md-seccion" aria-labelledby="modalNuevoProducto-grupo-1">
+            <h4 id="modalNuevoProducto-grupo-1" tabindex="-1">Identificación</h4>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="nuevo_nombre">Nombre del producto *</label>
+                <input type="text" id="nuevo_nombre" name="nombre" class="form-input" placeholder="Ej: Manzana Royal Gala" required>
+              </div>
+              <div class="form-group">
+                <label for="nuevo_codigo">Código <small>Hoja DATOS</small></label>
+                <input type="text" id="nuevo_codigo" name="codigo" class="form-input" placeholder="Se asigna automáticamente">
+              </div>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="nuevo_categoria">Categoría *</label>
+                <select id="nuevo_categoria" name="categoria_id" class="form-select" required>
+                  {% for cat in categorias %}
+                    <option value="{{ cat.id_categoria }}">{{ cat.nombre }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="nuevo_tipo_item">Línea del producto <small>Hoja DATOS</small></label>
+                <select id="nuevo_tipo_item" name="tipo_item" class="form-select">
+                  <option value="P" selected>[P] Perecedero (Fruver)</option>
+                  <option value="H">[H] Hortalizas y hierbas</option>
+                  <option value="G">[G] Granos y abarrotes</option>
+                  <option value="E">[E] Empaques y bolsas</option>
+                  <option value="O">[O] Otros Campesinos</option>
+                  <option value="OC">[OC] Otros Complementarios</option>
+                  <option value="OFS">[OFS] Ofertas / Especiales</option>
+                </select>
+                <small class="form-hint">Los empaques son de uso interno. Las demás líneas se pueden mostrar en la tienda.</small>
+              </div>
             </div>
             <div class="form-group">
-              <label for="nuevo_codigo">Código (Hoja DATOS)</label>
-              <input type="text" id="nuevo_codigo" name="codigo" class="form-input" placeholder="Ej: 101 (Automático si se deja vacío)">
-            </div>
-          </div>
-
-          <div class="form-row-2">
-            <div class="form-group">
-              <label for="nuevo_categoria">Categoría *</label>
-              <select id="nuevo_categoria" name="categoria_id" class="form-select" required>
-                {% for cat in categorias %}
-                  <option value="{{ cat.id_categoria }}">{{ cat.nombre }}</option>
-                {% endfor %}
-              </select>
-            </div>
-            <div class="form-group">
-              <label for="nuevo_tipo_item">Línea de Ítem (Hoja DATOS)</label>
-              <select id="nuevo_tipo_item" name="tipo_item" class="form-select">
-                <option value="P" selected>[P] Perecedero (Fruver - Visible en tienda)</option>
-                <option value="H">[H] Hortalizas y Hierbas (Visible en tienda)</option>
-                <option value="G">[G] Granos y Abarrotes (Visible en tienda)</option>
-                <option value="E">[E] Empaques / Bolsas (Insumo interno - Oculto en tienda)</option>
-                <option value="O">[O] Otros Campesinos</option>
-                <option value="OC">[OC] Otros Complementarios</option>
-                <option value="OFS">[OFS] Ofertas / Especiales</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="form-row-2">
-            <div class="form-group">
-              <label for="nuevo_proveedor">Proveedor Asignado (Hoja DATOS)</label>
+              <label for="nuevo_proveedor">Proveedor <small>Hoja DATOS</small></label>
               <select id="nuevo_proveedor" name="proveedor_id" class="form-select">
-                <option value="">-- Sin proveedor específico (General) --</option>
+                <option value="">Sin proveedor específico</option>
                 {% for prov in proveedores %}
                   <option value="{{ prov.id_proveedor }}">{{ prov.razon_social }} (NIT: {{ prov.nit_rut }})</option>
                 {% endfor %}
               </select>
             </div>
+          </section>
+          <section class="md-seccion" aria-labelledby="modalNuevoProducto-grupo-2">
+            <h4 id="modalNuevoProducto-grupo-2" tabindex="-1">Costos y precios</h4>
             <div class="form-group">
-              <label for="nuevo_modo_redondeo">Modo de Redondeo (Hoja3)</label>
+              <label for="nuevo_modo_redondeo">Modo de redondeo <small>Hoja3</small></label>
               <select id="nuevo_modo_redondeo" name="modo_redondeo" class="form-select" onchange="calcularPrecioConMermaModal('nuevo')">
-                <option value="cercano" selected>Múltiplo $50/$100 más cercano</option>
-                <option value="arriba">Múltiplo $50/$100 hacia arriba (Techo)</option>
-                <option value="manual">Precio Fijo Manual (Columna K Hoja3)</option>
+                <option value="cercano" selected>Al múltiplo más cercano</option>
+                <option value="arriba">Hacia arriba (techo)</option>
+                <option value="manual">Precio fijo manual</option>
               </select>
+              <small class="form-hint">El redondeo usa múltiplos de $50 o $100. El precio manual corresponde a la columna K de Hoja3.</small>
             </div>
-          </div>
+            <div class="merma-calc-panel">
+              <div class="merma-calc-title">
+                <span class="md-fila-icono-sm"><img src="{% static 'assets/icons/ui/balanza.svg' %}" alt="" class="ui-icon ui-icon-green"> Cálculo por bulto o paca · Hoja3</span>
+                <label class="form-check md-check-compacto">
+                  <input type="checkbox" id="nuevo_redondeo" name="redondeo_comercial" checked onchange="calcularPrecioConMermaModal('nuevo')">
+                  Redondear ($50/$100 COP)
+                </label>
+              </div>
+              <div class="merma-grid-4">
+                <div class="form-group md-mb0">
+                  <label for="nuevo_costo_bulto">Costo del bulto (COP)</label>
+                  <input type="number" step="0.01" id="nuevo_costo_bulto" name="costo_bulto" class="form-input" placeholder="100000" oninput="calcularPrecioConMermaModal('nuevo')">
+                </div>
+                <div class="form-group md-mb0">
+                  <label for="nuevo_medida_bulto">Medida del bulto</label>
+                  <input type="number" step="0.01" id="nuevo_medida_bulto" name="medida_bulto" class="form-input" value="25" oninput="calcularPrecioConMermaModal('nuevo')">
+                </div>
+                <div class="form-group md-mb0">
+                  <label for="nuevo_merma">Merma (kg o unidades)</label>
+                  <input type="number" step="0.01" id="nuevo_merma" name="merma_kg" class="form-input" value="2" oninput="calcularPrecioConMermaModal('nuevo')">
+                </div>
+                <div class="form-group md-mb0">
+                  <label for="nuevo_factor_utilidad">Factor de utilidad</label>
+                  <input type="number" step="0.01" id="nuevo_factor_utilidad" name="factor_utilidad" class="form-input" value="1.35" oninput="calcularPrecioConMermaModal('nuevo')">
+                </div>
+              </div>
+              <div class="merma-summary-line" id="resumenMermaNuevo">
+                Unidades útiles: <strong>23.0</strong> • Digite el costo del bulto para calcular costo unitario real y precio redondeado.
+              </div>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="nuevo_costo">Costo unitario real (COP) *</label>
+                <input type="number" step="0.01" id="nuevo_costo" name="costo_compra" class="form-input" placeholder="2500" required oninput="calcularMargenNuevo()">
+              </div>
+              <div class="form-group">
+                <label for="nuevo_precio">Precio de venta redondeado (COP) *</label>
+                <input type="number" step="0.01" id="nuevo_precio" name="precio_venta_unitario" class="form-input" placeholder="4000" required oninput="calcularMargenNuevo()">
+              </div>
+            </div>
 
-          <!-- Calculadora Interactiva de Bulto, Merma y Redondeo Comercial (Hoja3) -->
-          <div class="merma-calc-panel">
-            <div class="merma-calc-title">
-              <span class="md-fila-icono-sm"><img src="{% static 'assets/icons/ui/balanza.svg' %}" alt="" class="ui-icon ui-icon-green"> Calculadora de Costo por Bulto/Paca, Merma y Redondeo Comercial (Hoja3)</span>
-              <label class="form-check md-check-compacto">
-                <input type="checkbox" id="nuevo_redondeo" name="redondeo_comercial" checked onchange="calcularPrecioConMermaModal('nuevo')">
-                Redondear ($50/$100 COP)
+            <!-- Caja de cálculo automático del margen -->
+            <div class="margin-calc-box" id="calcBoxNuevo">
+              <span class="label">Margen Bruto Proyectado:</span>
+              <span class="value" id="calcValNuevo">$0 COP (0%)</span>
+            </div>
+            <div class="oferta-config-box">
+              <label class="form-check oferta-check-label">
+                <input type="checkbox" id="nuevo_en_oferta" name="en_oferta" onchange="toggleOfertaNuevo()">
+                Activar Precio de Oferta / Promoción
               </label>
-            </div>
-            <div class="merma-grid-4">
-              <div class="form-group md-mb0">
-                <label for="nuevo_costo_bulto">Costo Bulto ($)</label>
-                <input type="number" step="0.01" id="nuevo_costo_bulto" name="costo_bulto" class="form-input" placeholder="100000" oninput="calcularPrecioConMermaModal('nuevo')">
-              </div>
-              <div class="form-group md-mb0">
-                <label for="nuevo_medida_bulto">Medida Bulto</label>
-                <input type="number" step="0.01" id="nuevo_medida_bulto" name="medida_bulto" class="form-input" value="25" oninput="calcularPrecioConMermaModal('nuevo')">
-              </div>
-              <div class="form-group md-mb0">
-                <label for="nuevo_merma">Merma (Kg/Unid)</label>
-                <input type="number" step="0.01" id="nuevo_merma" name="merma_kg" class="form-input" value="2" oninput="calcularPrecioConMermaModal('nuevo')">
-              </div>
-              <div class="form-group md-mb0">
-                <label for="nuevo_factor_utilidad">Factor Utilidad</label>
-                <input type="number" step="0.01" id="nuevo_factor_utilidad" name="factor_utilidad" class="form-input" value="1.35" oninput="calcularPrecioConMermaModal('nuevo')">
+              <div id="wrapOfertaNuevo" class="oferta-price-wrap">
+                <label for="nuevo_precio_oferta" class="oferta-price-label">Precio de Oferta ($ COP)</label>
+                <input type="number" step="0.01" id="nuevo_precio_oferta" name="precio_oferta" class="form-input" placeholder="3200" oninput="calcularMargenNuevo()">
               </div>
             </div>
-            <div class="merma-summary-line" id="resumenMermaNuevo">
-              Unidades útiles: <strong>23.0</strong> • Digite el costo del bulto para calcular costo unitario real y precio redondeado.
+          </section>
+          <section class="md-seccion" aria-labelledby="modalNuevoProducto-grupo-3">
+            <h4 id="modalNuevoProducto-grupo-3" tabindex="-1">Existencias</h4>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="nuevo_stock">Stock Inicial *</label>
+                <input type="number" step="0.01" id="nuevo_stock" name="stock_actual" class="form-input" value="50" required>
+              </div>
+              <div class="form-group">
+                <label for="nuevo_stock_min">Stock Mínimo (Alerta) *</label>
+                <input type="number" step="0.01" id="nuevo_stock_min" name="stock_minimo" class="form-input" value="5" required>
+              </div>
             </div>
-          </div>
-
-          <div class="form-row-2">
-            <div class="form-group">
-              <label for="nuevo_costo">Costo Unitario Real ($ COP) *</label>
-              <input type="number" step="0.01" id="nuevo_costo" name="costo_compra" class="form-input" placeholder="2500" required oninput="calcularMargenNuevo()">
-            </div>
-            <div class="form-group">
-              <label for="nuevo_precio">Precio Venta Redondeado ($ COP) *</label>
-              <input type="number" step="0.01" id="nuevo_precio" name="precio_venta_unitario" class="form-input" placeholder="4000" required oninput="calcularMargenNuevo()">
-            </div>
-          </div>
-
-          <!-- Caja de cálculo automático del margen -->
-          <div class="margin-calc-box" id="calcBoxNuevo">
-            <span class="label">Margen Bruto Proyectado:</span>
-            <span class="value" id="calcValNuevo">$0 COP (0%)</span>
-          </div>
-
-          <div class="oferta-config-box">
-            <label class="form-check oferta-check-label">
-              <input type="checkbox" id="nuevo_en_oferta" name="en_oferta" onchange="toggleOfertaNuevo()">
-              Activar Precio de Oferta / Promoción
-            </label>
-            <div id="wrapOfertaNuevo" class="oferta-price-wrap">
-              <label for="nuevo_precio_oferta" class="oferta-price-label">Precio de Oferta ($ COP)</label>
-              <input type="number" step="0.01" id="nuevo_precio_oferta" name="precio_oferta" class="form-input" placeholder="3200" oninput="calcularMargenNuevo()">
-            </div>
-          </div>
-
-          <div class="form-row-2">
-            <div class="form-group">
-              <label for="nuevo_stock">Stock Inicial *</label>
-              <input type="number" step="0.01" id="nuevo_stock" name="stock_actual" class="form-input" value="50" required>
-            </div>
-            <div class="form-group">
-              <label for="nuevo_stock_min">Stock Mínimo (Alerta) *</label>
-              <input type="number" step="0.01" id="nuevo_stock_min" name="stock_minimo" class="form-input" value="5" required>
-            </div>
-          </div>
-
-          <div class="form-row-2">
             <div class="form-group">
               <label for="nuevo_vida_util">Días en buen estado</label>
               <input type="number" step="1" min="0" max="365" id="nuevo_vida_util" name="vida_util_dias" class="form-input" value="5">
               <small class="form-hint">Desde que llega a la bodega. Con 0 el producto no vence (granos, empaques).</small>
             </div>
-          </div>
-
-          <div class="form-row-2">
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="nuevo_unidad">Unidad de Medida</label>
+                <select id="nuevo_unidad" name="unidad_medida" class="form-select">
+                  <option value="kg" selected>Kilogramo (kg)</option>
+                  <option value="lb">Libra (lb)</option>
+                  <option value="unidad">Unidad</option>
+                  <option value="bandeja">Bandeja</option>
+                  <option value="paquete">Paquete</option>
+                  <option value="canastilla">Canastilla</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="nuevo_estado">Estado</label>
+                <select id="nuevo_estado" name="estado" class="form-select">
+                  <option value="Disponible" selected>Disponible</option>
+                  <option value="Agotado">Agotado</option>
+                  <option value="Próximamente">Próximamente</option>
+                </select>
+              </div>
+            </div>
+          </section>
+          <section class="md-seccion" aria-labelledby="modalNuevoProducto-grupo-4">
+            <h4 id="modalNuevoProducto-grupo-4" tabindex="-1">Catálogo</h4>
             <div class="form-group">
-              <label for="nuevo_unidad">Unidad de Medida</label>
-              <select id="nuevo_unidad" name="unidad_medida" class="form-select">
-                <option value="kg" selected>Kilogramo (kg)</option>
-                <option value="lb">Libra (lb)</option>
-                <option value="unidad">Unidad</option>
-                <option value="bandeja">Bandeja</option>
-                <option value="paquete">Paquete</option>
-                <option value="canastilla">Canastilla</option>
-              </select>
+              <label for="nuevo_origen">Origen / Cosecha</label>
+              <textarea id="nuevo_origen" name="origen" class="form-textarea" rows="2" placeholder="Ej. Finca El Campo">Cosecha: Hace 1 día • Finca El Campo</textarea>
             </div>
             <div class="form-group">
-              <label for="nuevo_estado">Estado</label>
-              <select id="nuevo_estado" name="estado" class="form-select">
-                <option value="Disponible" selected>Disponible</option>
-                <option value="Agotado">Agotado</option>
-                <option value="Próximamente">Próximamente</option>
-              </select>
+              <label for="nuevo_imagen">URL de Imagen (Opcional)</label>
+              <input type="url" id="nuevo_imagen" name="imagen_url" class="form-input" placeholder="https://…">
             </div>
-          </div>
-
-          <div class="form-group">
-            <label for="nuevo_origen">Origen / Cosecha</label>
-            <input type="text" id="nuevo_origen" name="origen" class="form-input" placeholder="Cosecha: Boyacá • Finca El Campo" value="Cosecha: Hace 1 día • Finca El Campo">
-          </div>
-
-          <div class="form-group">
-            <label for="nuevo_imagen">URL de Imagen (Opcional)</label>
-            <input type="url" id="nuevo_imagen" name="imagen_url" class="form-input" placeholder="/static/img/productos/default_fruta.jpg o https://...">
-          </div>
+          </section>
         </div>
         <div class="dash-modal-footer">
           <button type="button" class="btn-secondary-dash" onclick="cerrarModalNuevoProducto()">Cancelar</button>
-          <button type="submit" class="btn-primary-dash">Guardar Producto</button>
+          <button type="submit" class="btn-primary-dash">Guardar producto</button>
         </div>
       </form>
     </div>
@@ -193,181 +192,178 @@
   <!-- MODAL 2: EDITAR PRODUCTO EXISTENTE (CON MERMA Y REDONDEO Hoja3)        -->
   <!-- ====================================================================== -->
   <div class="dash-modal-overlay" id="modalEditarProducto">
-    <div class="dash-modal dash-modal-lg">
+    <div class="dash-modal dash-modal-lg" role="dialog" aria-modal="true" aria-labelledby="modalEditarProducto-titulo">
       <div class="dash-modal-header">
-        <h3>Modificar Producto + Cálculo de Merma y Redondeo (Hoja3)</h3>
-        <button type="button" class="dash-modal-close" onclick="cerrarModalEditar()">✕</button>
+        <div class="md-titulo"><small>Inventario</small><h3 id="modalEditarProducto-titulo">Editar producto</h3></div>
+        <button type="button" class="dash-modal-close" aria-label="Cerrar ventana" onclick="cerrarModalEditar()">✕</button>
       </div>
       <form id="formEditarProducto" method="post" action="">
         {% csrf_token %}
         <div class="dash-modal-body">
-          <div class="form-row-2">
-            <div class="form-group">
-              <label for="edit_nombre">Nombre del Producto *</label>
-              <input type="text" id="edit_nombre" name="nombre" class="form-input" required>
+          <section class="md-seccion" aria-labelledby="modalEditarProducto-grupo-1">
+            <h4 id="modalEditarProducto-grupo-1" tabindex="-1">Identificación</h4>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="edit_nombre">Nombre del producto *</label>
+                <input type="text" id="edit_nombre" name="nombre" class="form-input" required>
+              </div>
+              <div class="form-group">
+                <label for="edit_codigo">Código <small>Hoja DATOS</small></label>
+                <input type="text" id="edit_codigo" name="codigo" class="form-input" placeholder="Ej: 101">
+              </div>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="edit_categoria">Categoría *</label>
+                <select id="edit_categoria" name="categoria_id" class="form-select" required>
+                  {% for cat in categorias %}
+                    <option value="{{ cat.id_categoria }}">{{ cat.nombre }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="edit_tipo_item">Línea del producto <small>Hoja DATOS</small></label>
+                <select id="edit_tipo_item" name="tipo_item" class="form-select">
+                  <option value="P">[P] Perecedero (Fruver)</option>
+                  <option value="H">[H] Hortalizas y hierbas</option>
+                  <option value="G">[G] Granos y abarrotes</option>
+                  <option value="E">[E] Empaques y bolsas</option>
+                  <option value="O">[O] Otros Campesinos</option>
+                  <option value="OC">[OC] Otros Complementarios</option>
+                  <option value="OFS">[OFS] Ofertas / Especiales</option>
+                </select>
+                <small class="form-hint">Los empaques son de uso interno. Las demás líneas se pueden mostrar en la tienda.</small>
+              </div>
             </div>
             <div class="form-group">
-              <label for="edit_codigo">Código (Hoja DATOS)</label>
-              <input type="text" id="edit_codigo" name="codigo" class="form-input" placeholder="Ej: 101">
-            </div>
-          </div>
-
-          <div class="form-row-2">
-            <div class="form-group">
-              <label for="edit_categoria">Categoría *</label>
-              <select id="edit_categoria" name="categoria_id" class="form-select" required>
-                {% for cat in categorias %}
-                  <option value="{{ cat.id_categoria }}">{{ cat.nombre }}</option>
-                {% endfor %}
-              </select>
-            </div>
-            <div class="form-group">
-              <label for="edit_tipo_item">Línea de Ítem (Hoja DATOS)</label>
-              <select id="edit_tipo_item" name="tipo_item" class="form-select">
-                <option value="P">[P] Perecedero (Fruver - Visible en tienda)</option>
-                <option value="H">[H] Hortalizas y Hierbas (Visible en tienda)</option>
-                <option value="G">[G] Granos y Abarrotes (Visible en tienda)</option>
-                <option value="E">[E] Empaques / Bolsas (Insumo interno - Oculto en tienda)</option>
-                <option value="O">[O] Otros Campesinos</option>
-                <option value="OC">[OC] Otros Complementarios</option>
-                <option value="OFS">[OFS] Ofertas / Especiales</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="form-row-2">
-            <div class="form-group">
-              <label for="edit_proveedor">Proveedor Asignado (Hoja DATOS)</label>
+              <label for="edit_proveedor">Proveedor <small>Hoja DATOS</small></label>
               <select id="edit_proveedor" name="proveedor_id" class="form-select">
-                <option value="">-- Sin proveedor específico (General) --</option>
+                <option value="">Sin proveedor específico</option>
                 {% for prov in proveedores %}
                   <option value="{{ prov.id_proveedor }}">{{ prov.razon_social }} (NIT: {{ prov.nit_rut }})</option>
                 {% endfor %}
               </select>
             </div>
+          </section>
+          <section class="md-seccion" aria-labelledby="modalEditarProducto-grupo-2">
+            <h4 id="modalEditarProducto-grupo-2" tabindex="-1">Costos y precios</h4>
             <div class="form-group">
-              <label for="edit_modo_redondeo">Modo de Redondeo (Hoja3)</label>
+              <label for="edit_modo_redondeo">Modo de redondeo <small>Hoja3</small></label>
               <select id="edit_modo_redondeo" name="modo_redondeo" class="form-select" onchange="calcularPrecioConMermaModal('edit')">
-                <option value="cercano">Múltiplo $50/$100 más cercano</option>
-                <option value="arriba">Múltiplo $50/$100 hacia arriba (Techo)</option>
-                <option value="manual">Precio Fijo Manual (Columna K Hoja3)</option>
+                <option value="cercano">Al múltiplo más cercano</option>
+                <option value="arriba">Hacia arriba (techo)</option>
+                <option value="manual">Precio fijo manual</option>
               </select>
+              <small class="form-hint">El redondeo usa múltiplos de $50 o $100. El precio manual corresponde a la columna K de Hoja3.</small>
             </div>
-          </div>
+            <div class="merma-calc-panel">
+              <div class="merma-calc-title">
+                <span class="md-fila-icono-sm"><img src="{% static 'assets/icons/ui/balanza.svg' %}" alt="" class="ui-icon ui-icon-green"> Cálculo por bulto o paca · Hoja3</span>
+                <label class="form-check md-check-compacto">
+                  <input type="checkbox" id="edit_redondeo" name="redondeo_comercial" checked onchange="calcularPrecioConMermaModal('edit')">
+                  Redondear ($50/$100 COP)
+                </label>
+              </div>
+              <div class="merma-grid-4">
+                <div class="form-group md-mb0">
+                  <label for="edit_costo_bulto">Costo del bulto (COP) <small class="md-txt-gris">(0=Base Ant)</small></label>
+                  <input type="number" step="0.01" id="edit_costo_bulto" name="costo_bulto" class="form-input" oninput="calcularPrecioConMermaModal('edit')">
+                </div>
+                <div class="form-group md-mb0">
+                  <label for="edit_medida_bulto">Medida del bulto</label>
+                  <input type="number" step="0.01" id="edit_medida_bulto" name="medida_bulto" class="form-input" oninput="calcularPrecioConMermaModal('edit')">
+                </div>
+                <div class="form-group md-mb0">
+                  <label for="edit_merma">Merma (kg o unidades)</label>
+                  <input type="number" step="0.01" id="edit_merma" name="merma_kg" class="form-input" oninput="calcularPrecioConMermaModal('edit')">
+                </div>
+                <div class="form-group md-mb0">
+                  <label for="edit_factor_utilidad">Factor de utilidad</label>
+                  <input type="number" step="0.01" id="edit_factor_utilidad" name="factor_utilidad" class="form-input" oninput="calcularPrecioConMermaModal('edit')">
+                </div>
+              </div>
+              <div class="merma-summary-line" id="resumenMermaEdit">
+                Ajuste el costo del bulto, la merma o el factor de utilidad para recalcular automáticamente el precio de venta.
+              </div>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="edit_costo">Costo unitario real (COP) *</label>
+                <input type="number" step="0.01" id="edit_costo" name="costo_compra" class="form-input" required oninput="calcularMargenEditar()">
+              </div>
+              <div class="form-group">
+                <label for="edit_precio">Precio de venta redondeado (COP) *</label>
+                <input type="number" step="0.01" id="edit_precio" name="precio_venta_unitario" class="form-input" required oninput="calcularMargenEditar()">
+              </div>
+            </div>
 
-          <!-- Calculadora Interactiva de Bulto, Merma y Redondeo Comercial (Hoja3) -->
-          <div class="merma-calc-panel">
-            <div class="merma-calc-title">
-              <span class="md-fila-icono-sm"><img src="{% static 'assets/icons/ui/balanza.svg' %}" alt="" class="ui-icon ui-icon-green"> Calculadora de Costo por Bulto/Paca, Merma y Redondeo Comercial (Hoja3)</span>
-              <label class="form-check md-check-compacto">
-                <input type="checkbox" id="edit_redondeo" name="redondeo_comercial" checked onchange="calcularPrecioConMermaModal('edit')">
-                Redondear ($50/$100 COP)
+            <!-- Caja de cálculo dinámico para el modal de edición -->
+            <div class="margin-calc-box" id="calcBoxEditar">
+              <span class="label">Margen Bruto Resultante:</span>
+              <span class="value" id="calcValEditar">$0 COP (0%)</span>
+            </div>
+            <div class="oferta-config-box">
+              <label class="form-check oferta-check-label">
+                <input type="checkbox" id="edit_en_oferta" name="en_oferta" onchange="toggleOfertaEditar()">
+                Activar Precio de Oferta / Promoción
               </label>
-            </div>
-            <div class="merma-grid-4">
-              <div class="form-group md-mb0">
-                <label for="edit_costo_bulto">Costo Bulto ($) <small class="md-txt-gris">(0=Base Ant)</small></label>
-                <input type="number" step="0.01" id="edit_costo_bulto" name="costo_bulto" class="form-input" oninput="calcularPrecioConMermaModal('edit')">
-              </div>
-              <div class="form-group md-mb0">
-                <label for="edit_medida_bulto">Medida Bulto</label>
-                <input type="number" step="0.01" id="edit_medida_bulto" name="medida_bulto" class="form-input" oninput="calcularPrecioConMermaModal('edit')">
-              </div>
-              <div class="form-group md-mb0">
-                <label for="edit_merma">Merma (Kg/Unid)</label>
-                <input type="number" step="0.01" id="edit_merma" name="merma_kg" class="form-input" oninput="calcularPrecioConMermaModal('edit')">
-              </div>
-              <div class="form-group md-mb0">
-                <label for="edit_factor_utilidad">Factor Utilidad</label>
-                <input type="number" step="0.01" id="edit_factor_utilidad" name="factor_utilidad" class="form-input" oninput="calcularPrecioConMermaModal('edit')">
+              <div id="wrapOfertaEditar" class="oferta-price-wrap">
+                <label for="edit_precio_oferta" class="oferta-price-label">Precio de Oferta ($ COP)</label>
+                <input type="number" step="0.01" id="edit_precio_oferta" name="precio_oferta" class="form-input" oninput="calcularMargenEditar()">
               </div>
             </div>
-            <div class="merma-summary-line" id="resumenMermaEdit">
-              Ajuste el costo del bulto, la merma o el factor de utilidad para recalcular automáticamente el precio de venta.
+          </section>
+          <section class="md-seccion" aria-labelledby="modalEditarProducto-grupo-3">
+            <h4 id="modalEditarProducto-grupo-3" tabindex="-1">Existencias</h4>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="edit_stock">Stock Actual *</label>
+                <input type="number" step="0.01" id="edit_stock" name="stock_actual" class="form-input" required>
+              <p class="form-hint">Si cambias el stock aquí, la diferencia queda en el kardex como ajuste. Para contar la bodega usa «Conteo» en la sección Bodega.</p>
+              </div>
+              <div class="form-group">
+                <label for="edit_stock_min">Stock Mínimo (Alerta) *</label>
+                <input type="number" step="0.01" id="edit_stock_min" name="stock_minimo" class="form-input" required>
+              </div>
             </div>
-          </div>
-
-          <div class="form-row-2">
-            <div class="form-group">
-              <label for="edit_costo">Costo Unitario Real ($ COP) *</label>
-              <input type="number" step="0.01" id="edit_costo" name="costo_compra" class="form-input" required oninput="calcularMargenEditar()">
-            </div>
-            <div class="form-group">
-              <label for="edit_precio">Precio Venta Redondeado ($ COP) *</label>
-              <input type="number" step="0.01" id="edit_precio" name="precio_venta_unitario" class="form-input" required oninput="calcularMargenEditar()">
-            </div>
-          </div>
-
-          <!-- Caja de cálculo dinámico para el modal de edición -->
-          <div class="margin-calc-box" id="calcBoxEditar">
-            <span class="label">Margen Bruto Resultante:</span>
-            <span class="value" id="calcValEditar">$0 COP (0%)</span>
-          </div>
-
-          <div class="oferta-config-box">
-            <label class="form-check oferta-check-label">
-              <input type="checkbox" id="edit_en_oferta" name="en_oferta" onchange="toggleOfertaEditar()">
-              Activar Precio de Oferta / Promoción
-            </label>
-            <div id="wrapOfertaEditar" class="oferta-price-wrap">
-              <label for="edit_precio_oferta" class="oferta-price-label">Precio de Oferta ($ COP)</label>
-              <input type="number" step="0.01" id="edit_precio_oferta" name="precio_oferta" class="form-input" oninput="calcularMargenEditar()">
-            </div>
-          </div>
-
-          <div class="form-row-2">
-            <div class="form-group">
-              <label for="edit_stock">Stock Actual *</label>
-              <input type="number" step="0.01" id="edit_stock" name="stock_actual" class="form-input" required>
-            </div>
-            <div class="form-group">
-              <label for="edit_stock_min">Stock Mínimo (Alerta) *</label>
-              <input type="number" step="0.01" id="edit_stock_min" name="stock_minimo" class="form-input" required>
-            </div>
-          </div>
-
-          <div class="form-row-2">
             <div class="form-group">
               <label for="edit_vida_util">Días en buen estado</label>
               <input type="number" step="1" min="0" max="365" id="edit_vida_util" name="vida_util_dias" class="form-input">
               <small class="form-hint">Con esto se calcula cuándo vence cada lote que llega. 0 = no vence.</small>
             </div>
-            <div class="form-group">
-              <p class="form-hint">Si cambias el stock aquí, la diferencia queda en el kardex como ajuste. Para contar la bodega usa «Conteo» en la sección Bodega.</p>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="edit_unidad">Unidad de Medida</label>
+                <select id="edit_unidad" name="unidad_medida" class="form-select">
+                  <option value="kg">Kilogramo (kg)</option>
+                  <option value="lb">Libra (lb)</option>
+                  <option value="unidad">Unidad</option>
+                  <option value="bandeja">Bandeja</option>
+                  <option value="paquete">Paquete</option>
+                  <option value="canastilla">Canastilla</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="edit_estado">Estado</label>
+                <select id="edit_estado" name="estado" class="form-select">
+                  <option value="Disponible">Disponible</option>
+                  <option value="Agotado">Agotado</option>
+                  <option value="Próximamente">Próximamente</option>
+                </select>
+              </div>
             </div>
-          </div>
-
-          <div class="form-row-2">
+          </section>
+          <section class="md-seccion" aria-labelledby="modalEditarProducto-grupo-4">
+            <h4 id="modalEditarProducto-grupo-4" tabindex="-1">Catálogo</h4>
             <div class="form-group">
-              <label for="edit_unidad">Unidad de Medida</label>
-              <select id="edit_unidad" name="unidad_medida" class="form-select">
-                <option value="kg">Kilogramo (kg)</option>
-                <option value="lb">Libra (lb)</option>
-                <option value="unidad">Unidad</option>
-                <option value="bandeja">Bandeja</option>
-                <option value="paquete">Paquete</option>
-                <option value="canastilla">Canastilla</option>
-              </select>
+              <label for="edit_origen">Origen / Cosecha</label>
+              <textarea id="edit_origen" name="origen" class="form-textarea" rows="2"></textarea>
             </div>
             <div class="form-group">
-              <label for="edit_estado">Estado</label>
-              <select id="edit_estado" name="estado" class="form-select">
-                <option value="Disponible">Disponible</option>
-                <option value="Agotado">Agotado</option>
-                <option value="Próximamente">Próximamente</option>
-              </select>
+              <label for="edit_imagen">URL de Imagen (Opcional)</label>
+              <input type="url" id="edit_imagen" name="imagen_url" class="form-input">
             </div>
-          </div>
-
-          <div class="form-group">
-            <label for="edit_origen">Origen / Cosecha</label>
-            <input type="text" id="edit_origen" name="origen" class="form-input">
-          </div>
-
-          <div class="form-group">
-            <label for="edit_imagen">URL de Imagen (Opcional)</label>
-            <input type="url" id="edit_imagen" name="imagen_url" class="form-input">
-          </div>
+          </section>
         </div>
         <div class="dash-modal-footer">
           <button type="button" class="btn-secondary-dash" onclick="cerrarModalEditar()">Cancelar</button>
@@ -381,110 +377,116 @@
   <!-- MODAL EXTRA: REGISTRAR / EDITAR PEDIDO POR SEDES (PEDIDO-PAGOS)        -->
   <!-- ====================================================================== -->
   <div class="dash-modal-overlay" id="modalPedidoProveedor">
-    <div class="dash-modal dash-modal-lg">
+    <div class="dash-modal dash-modal-lg" role="dialog" aria-modal="true" aria-labelledby="tituloModalPedidoProveedor">
       <div class="dash-modal-header">
-        <h3 id="tituloModalPedidoProveedor">Registrar Pedido por Sedes y Liquidación (PEDIDO-PAGOS)</h3>
-        <button type="button" class="dash-modal-close" onclick="cerrarModalPedidoProveedor()">✕</button>
+        <div class="md-titulo"><small>Abastecimiento</small><h3 id="tituloModalPedidoProveedor">Registrar pedido de abastecimiento</h3></div>
+        <button type="button" class="dash-modal-close" aria-label="Cerrar ventana" onclick="cerrarModalPedidoProveedor()">✕</button>
       </div>
       <form action="{% url 'dashboard_guardar_pedido_proveedor' %}" method="post">
         {% csrf_token %}
         <input type="hidden" id="ped_id_pedido" name="id_pedido" value="">
         <div class="dash-modal-body">
-          <div class="form-row-2">
+          <section class="md-seccion" aria-labelledby="modalPedidoProveedor-grupo-1">
+            <h4 id="modalPedidoProveedor-grupo-1" tabindex="-1">Pedido por sede</h4>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="ped_producto">Producto (Hoja DATOS) *</label>
+                <select id="ped_producto" name="id_producto" class="form-select" required onchange="sincronizarProductoModalPedido()">
+                  {# Opciones: dashboard.js (llenarListasProductos) #}
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="ped_proveedor">Proveedor *</label>
+                <select id="ped_proveedor" name="id_proveedor" class="form-select" required>
+                  {% for prov in proveedores %}
+                    <option value="{{ prov.id_proveedor }}">{{ prov.razon_social }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+            </div>
+            <div class="merma-calc-panel">
+              <div class="merma-calc-title">
+                <span class="md-fila-icono-sm"><img src="{% static 'assets/icons/sidebar/tienda.svg' %}" alt="" class="ui-icon ui-icon-green"> Bultos pedidos por sede · PEDIDO-PAGOS</span>
+                <span class="md-txt-verde-oscuro" id="lblTotalBultosModalPedido">Total Ped: 0 bultos</span>
+              </div>
+              <div class="md-grid-4">
+                <div class="form-group md-mb0">
+                  <label for="ped_tib">Tibasosa</label>
+                  <input type="number" step="0.5" min="0" id="ped_tib" name="cant_tibasosa" class="form-input" value="0" oninput="recalcularModalPedidoSedes()">
+                </div>
+                <div class="form-group md-mb0">
+                  <label for="ped_nob">Nobsa</label>
+                  <input type="number" step="0.5" min="0" id="ped_nob" name="cant_nobsa" class="form-input" value="0" oninput="recalcularModalPedidoSedes()">
+                </div>
+                <div class="form-group md-mb0">
+                  <label for="ped_fir">Firavitoba</label>
+                  <input type="number" step="0.5" min="0" id="ped_fir" name="cant_fira" class="form-input" value="0" oninput="recalcularModalPedidoSedes()">
+                </div>
+                <div class="form-group md-mb0">
+                  <label for="ped_aqu">Aquitania</label>
+                  <input type="number" step="0.5" min="0" id="ped_aqu" name="cant_aquitania" class="form-input" value="0" oninput="recalcularModalPedidoSedes()">
+                </div>
+                <div class="form-group md-mb0">
+                  <label for="ped_la14">La 14</label>
+                  <input type="number" step="0.5" min="0" id="ped_la14" name="cant_la14" class="form-input" value="0" oninput="recalcularModalPedidoSedes()">
+                </div>
+                <div class="form-group md-mb0">
+                  <label for="ped_la18">La 18</label>
+                  <input type="number" step="0.5" min="0" id="ped_la18" name="cant_la18" class="form-input" value="0" oninput="recalcularModalPedidoSedes()">
+                </div>
+                <div class="form-group md-mb0">
+                  <label for="ped_santarosa">Santa Rosa</label>
+                  <input type="number" step="0.5" min="0" id="ped_santarosa" name="cant_santa_rosa" class="form-input" value="0" oninput="recalcularModalPedidoSedes()">
+                </div>
+              </div>
+            </div>
+          </section>
+          <section class="md-seccion" aria-labelledby="modalPedidoProveedor-grupo-2">
+            <h4 id="modalPedidoProveedor-grupo-2" tabindex="-1">Recepción</h4>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="ped_recb">Cantidad Recibida Física (Recb - Hoja 4)</label>
+                <input type="number" step="0.5" min="0" id="ped_recb" name="cantidad_recibida" class="form-input" value="0" oninput="recalcularModalPedidoSedes()">
+              </div>
+              <div class="form-group">
+                <label for="ped_costo_bulto">Costo por Bulto ($ COP) <small class="md-txt-gris">(0 conserva base)</small></label>
+                <input type="number" step="0.01" min="0" id="ped_costo_bulto" name="costo_bulto" class="form-input" value="0" oninput="recalcularModalPedidoSedes()">
+              </div>
+            </div>
+            <div class="oferta-config-box md-columna">
+              <label class="form-check oferta-check-label">
+                <input type="checkbox" id="ped_confirmar_stock" name="confirmar_recepcion_stock">
+                <img src="{% static 'assets/icons/ui/check.svg' %}" alt="" class="ui-icon ui-icon-green">
+                <span>Confirmar la recepción ahora y sumar las unidades útiles al <strong>inventario</strong>.</span>
+              </label>
+              <label class="form-check oferta-check-label md-txt-azul">
+                <input type="checkbox" id="ped_actualizar_precio" name="actualizar_precio_venta">
+                <img src="{% static 'assets/icons/ui/refrescar.svg' %}" alt="" class="ui-icon ui-icon-blue">
+                <span>Autorizar el recálculo automático del <strong>precio de venta al público</strong> si cambió el costo del bulto (Hoja3).</span>
+              </label>
+            </div>
+          </section>
+          <section class="md-seccion" aria-labelledby="modalPedidoProveedor-grupo-3">
+            <h4 id="modalPedidoProveedor-grupo-3" tabindex="-1">Pagos</h4>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="ped_pago_ant">Pago Mercado Anterior ($ COP - Hoja4)</label>
+                <input type="number" step="0.01" min="0" id="ped_pago_ant" name="pago_mercado_anterior" class="form-input" value="0">
+              </div>
+              <div class="form-group">
+                <label for="ped_monto_abonado">Monto Abonado ($ COP)</label>
+                <input type="number" step="0.01" min="0" id="ped_monto_abonado" name="monto_abonado" class="form-input" value="0">
+              </div>
+            </div>
             <div class="form-group">
-              <label for="ped_producto">Producto (Hoja DATOS) *</label>
-              <select id="ped_producto" name="id_producto" class="form-select" required onchange="sincronizarProductoModalPedido()">
-                {# Opciones: dashboard.js (llenarListasProductos) #}
+              <label for="ped_estado_pago">Estado Liquidación</label>
+              <select id="ped_estado_pago" name="estado_pago" class="form-select">
+                <option value="Pendiente">Pendiente de Pago</option>
+                <option value="Abonado">Abonado Parcial</option>
+                <option value="Pagado">Pagado</option>
               </select>
             </div>
-            <div class="form-group">
-              <label for="ped_proveedor">Proveedor *</label>
-              <select id="ped_proveedor" name="id_proveedor" class="form-select" required>
-                {% for prov in proveedores %}
-                  <option value="{{ prov.id_proveedor }}">{{ prov.razon_social }}</option>
-                {% endfor %}
-              </select>
-            </div>
-          </div>
-
-          <div class="merma-calc-panel">
-            <div class="merma-calc-title">
-              <span class="md-fila-icono-sm"><img src="{% static 'assets/icons/sidebar/tienda.svg' %}" alt="" class="ui-icon ui-icon-green"> Cantidades Pedidas por Sedes (7 Sedes: Tibasosa, Nobsa, Fira, Aquitania, La 14, La 18, Santa Rosa)</span>
-              <span class="md-txt-verde-oscuro" id="lblTotalBultosModalPedido">Total Ped: 0 bultos</span>
-            </div>
-            <div class="md-grid-4">
-              <div class="form-group md-mb0">
-                <label for="ped_tib">Tibasosa</label>
-                <input type="number" step="0.5" min="0" id="ped_tib" name="cant_tibasosa" class="form-input" value="0" oninput="recalcularModalPedidoSedes()">
-              </div>
-              <div class="form-group md-mb0">
-                <label for="ped_nob">Nobsa</label>
-                <input type="number" step="0.5" min="0" id="ped_nob" name="cant_nobsa" class="form-input" value="0" oninput="recalcularModalPedidoSedes()">
-              </div>
-              <div class="form-group md-mb0">
-                <label for="ped_fir">Firavitoba</label>
-                <input type="number" step="0.5" min="0" id="ped_fir" name="cant_fira" class="form-input" value="0" oninput="recalcularModalPedidoSedes()">
-              </div>
-              <div class="form-group md-mb0">
-                <label for="ped_aqu">Aquitania</label>
-                <input type="number" step="0.5" min="0" id="ped_aqu" name="cant_aquitania" class="form-input" value="0" oninput="recalcularModalPedidoSedes()">
-              </div>
-              <div class="form-group md-mb0">
-                <label for="ped_la14">La 14</label>
-                <input type="number" step="0.5" min="0" id="ped_la14" name="cant_la14" class="form-input" value="0" oninput="recalcularModalPedidoSedes()">
-              </div>
-              <div class="form-group md-mb0">
-                <label for="ped_la18">La 18</label>
-                <input type="number" step="0.5" min="0" id="ped_la18" name="cant_la18" class="form-input" value="0" oninput="recalcularModalPedidoSedes()">
-              </div>
-              <div class="form-group md-mb0">
-                <label for="ped_santarosa">Santa Rosa</label>
-                <input type="number" step="0.5" min="0" id="ped_santarosa" name="cant_santa_rosa" class="form-input" value="0" oninput="recalcularModalPedidoSedes()">
-              </div>
-            </div>
-          </div>
-
-          <div class="form-row-2">
-            <div class="form-group">
-              <label for="ped_recb">Cantidad Recibida Física (Recb - Hoja 4)</label>
-              <input type="number" step="0.5" min="0" id="ped_recb" name="cantidad_recibida" class="form-input" value="0" oninput="recalcularModalPedidoSedes()">
-            </div>
-            <div class="form-group">
-              <label for="ped_costo_bulto">Costo por Bulto ($ COP) <small class="md-txt-gris">(0 conserva base)</small></label>
-              <input type="number" step="0.01" min="0" id="ped_costo_bulto" name="costo_bulto" class="form-input" value="0" oninput="recalcularModalPedidoSedes()">
-            </div>
-          </div>
-
-          <div class="form-row-2">
-            <div class="form-group">
-              <label for="ped_pago_ant">Pago Mercado Anterior ($ COP - Hoja4)</label>
-              <input type="number" step="0.01" min="0" id="ped_pago_ant" name="pago_mercado_anterior" class="form-input" value="0">
-            </div>
-            <div class="form-group">
-              <label for="ped_monto_abonado">Monto Abonado ($ COP)</label>
-              <input type="number" step="0.01" min="0" id="ped_monto_abonado" name="monto_abonado" class="form-input" value="0">
-            </div>
-          </div>
-
-          <div class="form-group">
-            <label for="ped_estado_pago">Estado Liquidación</label>
-            <select id="ped_estado_pago" name="estado_pago" class="form-select">
-              <option value="Pendiente">Pendiente de Pago</option>
-              <option value="Abonado">Abonado Parcial</option>
-              <option value="Pagado">Pagado</option>
-            </select>
-          </div>
-
-          <div class="oferta-config-box md-columna">
-            <label class="form-check oferta-check-label">
-              <input type="checkbox" id="ped_confirmar_stock" name="confirmar_recepcion_stock">
-              <img src="{% static 'assets/icons/ui/check.svg' %}" alt="" class="ui-icon ui-icon-green"> Confirmar recepción física ahora y sumar unidades útiles al stock de <strong>#inventario</strong>
-            </label>
-            <label class="form-check oferta-check-label md-txt-azul">
-              <input type="checkbox" id="ped_actualizar_precio" name="actualizar_precio_venta">
-              <img src="{% static 'assets/icons/ui/refrescar.svg' %}" alt="" class="ui-icon ui-icon-blue"> Autorizar recálculo automático del <strong>Precio de Venta al público</strong> si cambió el costo del bulto (Hoja3)
-            </label>
-          </div>
+          </section>
         </div>
         <div class="dash-modal-footer">
           <button type="button" class="btn-secondary-dash" onclick="cerrarModalPedidoProveedor()">Cancelar</button>
@@ -498,10 +500,10 @@
   <!-- MODAL 3: CONFIRMACIÓN DE ELIMINACIÓN DE PRODUCTO                       -->
   <!-- ====================================================================== -->
   <div class="dash-modal-overlay" id="modalEliminarProducto">
-    <div class="dash-modal dash-modal-sm">
+    <div class="dash-modal dash-modal-sm" role="dialog" aria-modal="true" aria-labelledby="modalEliminarProducto-titulo">
       <div class="dash-modal-header dash-modal-header-danger">
-        <h3 class="dash-modal-title-danger">Eliminar Producto</h3>
-        <button type="button" class="dash-modal-close" onclick="cerrarModalEliminar()">✕</button>
+        <div class="md-titulo"><small>Inventario</small><h3 class="dash-modal-title-danger" id="modalEliminarProducto-titulo">Eliminar Producto</h3></div>
+        <button type="button" class="dash-modal-close" aria-label="Cerrar ventana" onclick="cerrarModalEliminar()">✕</button>
       </div>
       <form id="formEliminarProducto" method="post" action="">
         {% csrf_token %}
@@ -526,17 +528,17 @@
   <!-- MODAL 4: CREAR NUEVA CATEGORÍA                                         -->
   <!-- ====================================================================== -->
   <div class="dash-modal-overlay" id="modalNuevaCategoria">
-    <div class="dash-modal dash-modal-md">
+    <div class="dash-modal dash-modal-md" role="dialog" aria-modal="true" aria-labelledby="modalNuevaCategoria-titulo">
       <div class="dash-modal-header">
-        <h3>Registrar Nueva Categoría</h3>
-        <button type="button" class="dash-modal-close" onclick="cerrarModalNuevaCategoria()">✕</button>
+        <div class="md-titulo"><small>Inventario</small><h3 id="modalNuevaCategoria-titulo">Registrar Nueva Categoría</h3></div>
+        <button type="button" class="dash-modal-close" aria-label="Cerrar ventana" onclick="cerrarModalNuevaCategoria()">✕</button>
       </div>
       <form action="{% url 'dashboard_crear_categoria' %}" method="post">
         {% csrf_token %}
         <div class="dash-modal-body">
           <div class="form-group">
             <label for="cat_nombre">Nombre de la Categoría *</label>
-            <input type="text" id="cat_nombre" name="nombre" class="form-input" placeholder="Ej: Frutas Exóticas, Verduras, Cítricos" required>
+            <input type="text" id="cat_nombre" name="nombre" class="form-input" placeholder="Ej. Cítricos" required>
           </div>
           <div class="form-group">
             <label for="cat_desc">Descripción (Opcional)</label>
@@ -555,49 +557,52 @@
   <!-- MODAL 5: REGISTRAR NUEVO PROVEEDOR AGRÍCOLA                            -->
   <!-- ====================================================================== -->
   <div class="dash-modal-overlay" id="modalNuevoProveedor">
-    <div class="dash-modal dash-modal-lg">
+    <div class="dash-modal dash-modal-lg" role="dialog" aria-modal="true" aria-labelledby="modalNuevoProveedor-titulo">
       <div class="dash-modal-header">
-        <h3>Registrar Proveedor / Finca Productora</h3>
-        <button type="button" class="dash-modal-close" onclick="cerrarModalNuevoProveedor()">✕</button>
+        <div class="md-titulo"><small>Proveedores</small><h3 id="modalNuevoProveedor-titulo">Registrar proveedor</h3></div>
+        <button type="button" class="dash-modal-close" aria-label="Cerrar ventana" onclick="cerrarModalNuevoProveedor()">✕</button>
       </div>
       <form action="{% url 'dashboard_crear_proveedor' %}" method="post">
         {% csrf_token %}
         <div class="dash-modal-body">
-          <div class="form-group">
-            <label for="nuevo_prov_razon">Finca / Razón Social *</label>
-            <input type="text" id="nuevo_prov_razon" name="razon_social" class="form-input" placeholder="Ej: Finca El Recuerdo, Frutas Boyacá S.A.S." required>
-          </div>
-
-          <div class="form-row-2">
+          <section class="md-seccion" aria-labelledby="modalNuevoProveedor-grupo-1">
+            <h4 id="modalNuevoProveedor-grupo-1" tabindex="-1">Datos del proveedor</h4>
             <div class="form-group">
-              <label for="nuevo_prov_nit">NIT / RUT *</label>
-              <input type="text" id="nuevo_prov_nit" name="nit_rut" class="form-input" placeholder="900123456-1" required>
+              <label for="nuevo_prov_razon">Finca / Razón Social *</label>
+              <input type="text" id="nuevo_prov_razon" name="razon_social" class="form-input" placeholder="Ej. Finca El Recuerdo" required>
             </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="nuevo_prov_nit">NIT / RUT *</label>
+                <input type="text" id="nuevo_prov_nit" name="nit_rut" class="form-input" placeholder="900123456-1" required>
+              </div>
+              <div class="form-group">
+                <label for="nuevo_prov_estado">Estado Operativo</label>
+                <select id="nuevo_prov_estado" name="estado" class="form-select">
+                  <option value="Activo" selected>Activo para pedidos</option>
+                  <option value="Inactivo">Inactivo (Pausado)</option>
+                </select>
+              </div>
+            </div>
+            <input type="hidden" id="nuevo_prov_calif" name="calificacion_estrellas" value="5.0">
+          </section>
+          <section class="md-seccion" aria-labelledby="modalNuevoProveedor-grupo-2">
+            <h4 id="modalNuevoProveedor-grupo-2" tabindex="-1">Contacto</h4>
             <div class="form-group">
               <label for="nuevo_prov_contacto">Persona de Contacto</label>
               <input type="text" id="nuevo_prov_contacto" name="contacto_nombre" class="form-input" placeholder="Nombre del agricultor">
             </div>
-          </div>
-
-          <div class="form-row-2">
-            <div class="form-group">
-              <label for="nuevo_prov_telefono">Teléfono (WhatsApp)</label>
-              <input type="tel" id="nuevo_prov_telefono" name="telefono" class="form-input" placeholder="3101234567">
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="nuevo_prov_telefono">Teléfono (WhatsApp)</label>
+                <input type="tel" id="nuevo_prov_telefono" name="telefono" class="form-input" placeholder="3101234567">
+              </div>
+              <div class="form-group">
+                <label for="nuevo_prov_email">Correo Electrónico</label>
+                <input type="email" id="nuevo_prov_email" name="email" class="form-input" placeholder="contacto@finca.co">
+              </div>
             </div>
-            <div class="form-group">
-              <label for="nuevo_prov_email">Correo Electrónico</label>
-              <input type="email" id="nuevo_prov_email" name="email" class="form-input" placeholder="contacto@finca.co">
-            </div>
-          </div>
-
-          <input type="hidden" id="nuevo_prov_calif" name="calificacion_estrellas" value="5.0">
-          <div class="form-group">
-            <label for="nuevo_prov_estado">Estado Operativo</label>
-            <select id="nuevo_prov_estado" name="estado" class="form-select">
-              <option value="Activo" selected>Activo (Habilitado para pedidos)</option>
-              <option value="Inactivo">Inactivo (Pausado)</option>
-            </select>
-          </div>
+          </section>
         </div>
         <div class="dash-modal-footer">
           <button type="button" class="btn-secondary-dash" onclick="cerrarModalNuevoProveedor()">Cancelar</button>
@@ -611,49 +616,52 @@
   <!-- MODAL 6: EDITAR PROVEEDOR AGRÍCOLA                                     -->
   <!-- ====================================================================== -->
   <div class="dash-modal-overlay" id="modalEditarProveedor">
-    <div class="dash-modal dash-modal-lg">
+    <div class="dash-modal dash-modal-lg" role="dialog" aria-modal="true" aria-labelledby="modalEditarProveedor-titulo">
       <div class="dash-modal-header">
-        <h3>Modificar Proveedor Agrícola</h3>
-        <button type="button" class="dash-modal-close" onclick="cerrarModalEditarProveedor()">✕</button>
+        <div class="md-titulo"><small>Proveedores</small><h3 id="modalEditarProveedor-titulo">Editar proveedor</h3></div>
+        <button type="button" class="dash-modal-close" aria-label="Cerrar ventana" onclick="cerrarModalEditarProveedor()">✕</button>
       </div>
       <form id="formEditarProveedor" method="post" action="">
         {% csrf_token %}
         <div class="dash-modal-body">
-          <div class="form-group">
-            <label for="edit_prov_razon">Finca / Razón Social *</label>
-            <input type="text" id="edit_prov_razon" name="razon_social" class="form-input" required>
-          </div>
-
-          <div class="form-row-2">
+          <section class="md-seccion" aria-labelledby="modalEditarProveedor-grupo-1">
+            <h4 id="modalEditarProveedor-grupo-1" tabindex="-1">Datos del proveedor</h4>
             <div class="form-group">
-              <label for="edit_prov_nit">NIT / RUT *</label>
-              <input type="text" id="edit_prov_nit" name="nit_rut" class="form-input" required>
+              <label for="edit_prov_razon">Finca / Razón Social *</label>
+              <input type="text" id="edit_prov_razon" name="razon_social" class="form-input" required>
             </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="edit_prov_nit">NIT / RUT *</label>
+                <input type="text" id="edit_prov_nit" name="nit_rut" class="form-input" required>
+              </div>
+              <div class="form-group">
+                <label for="edit_prov_estado">Estado Operativo</label>
+                <select id="edit_prov_estado" name="estado" class="form-select">
+                  <option value="Activo">Activo para pedidos</option>
+                  <option value="Inactivo">Inactivo (Pausado)</option>
+                </select>
+              </div>
+            </div>
+            <input type="hidden" id="edit_prov_calif" name="calificacion_estrellas" value="5.0">
+          </section>
+          <section class="md-seccion" aria-labelledby="modalEditarProveedor-grupo-2">
+            <h4 id="modalEditarProveedor-grupo-2" tabindex="-1">Contacto</h4>
             <div class="form-group">
               <label for="edit_prov_contacto">Persona de Contacto</label>
               <input type="text" id="edit_prov_contacto" name="contacto_nombre" class="form-input">
             </div>
-          </div>
-
-          <div class="form-row-2">
-            <div class="form-group">
-              <label for="edit_prov_telefono">Teléfono (WhatsApp)</label>
-              <input type="tel" id="edit_prov_telefono" name="telefono" class="form-input">
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="edit_prov_telefono">Teléfono (WhatsApp)</label>
+                <input type="tel" id="edit_prov_telefono" name="telefono" class="form-input">
+              </div>
+              <div class="form-group">
+                <label for="edit_prov_email">Correo Electrónico</label>
+                <input type="email" id="edit_prov_email" name="email" class="form-input">
+              </div>
             </div>
-            <div class="form-group">
-              <label for="edit_prov_email">Correo Electrónico</label>
-              <input type="email" id="edit_prov_email" name="email" class="form-input">
-            </div>
-          </div>
-
-          <input type="hidden" id="edit_prov_calif" name="calificacion_estrellas" value="5.0">
-          <div class="form-group">
-            <label for="edit_prov_estado">Estado Operativo</label>
-            <select id="edit_prov_estado" name="estado" class="form-select">
-              <option value="Activo">Activo (Habilitado para pedidos)</option>
-              <option value="Inactivo">Inactivo (Pausado)</option>
-            </select>
-          </div>
+          </section>
         </div>
         <div class="dash-modal-footer">
           <button type="button" class="btn-secondary-dash" onclick="cerrarModalEditarProveedor()">Cancelar</button>
@@ -667,10 +675,10 @@
   <!-- MODAL 7: ELIMINAR PROVEEDOR AGRÍCOLA                                   -->
   <!-- ====================================================================== -->
   <div class="dash-modal-overlay" id="modalEliminarProveedor">
-    <div class="dash-modal dash-modal-sm">
+    <div class="dash-modal dash-modal-sm" role="dialog" aria-modal="true" aria-labelledby="modalEliminarProveedor-titulo">
       <div class="dash-modal-header dash-modal-header-danger">
-        <h3 class="dash-modal-title-danger">Eliminar Proveedor</h3>
-        <button type="button" class="dash-modal-close" onclick="cerrarModalEliminarProveedor()">✕</button>
+        <div class="md-titulo"><small>Proveedores</small><h3 class="dash-modal-title-danger" id="modalEliminarProveedor-titulo">Eliminar Proveedor</h3></div>
+        <button type="button" class="dash-modal-close" aria-label="Cerrar ventana" onclick="cerrarModalEliminarProveedor()">✕</button>
       </div>
       <form id="formEliminarProveedor" method="post" action="">
         {% csrf_token %}
@@ -695,60 +703,62 @@
   <!-- MODAL 8: REGISTRAR NUEVO USUARIO Y ROL                                 -->
   <!-- ====================================================================== -->
   <div class="dash-modal-overlay" id="modalNuevoUsuario">
-    <div class="dash-modal dash-modal-lg">
+    <div class="dash-modal dash-modal-lg" role="dialog" aria-modal="true" aria-labelledby="modalNuevoUsuario-titulo">
       <div class="dash-modal-header">
-        <h3>Registrar Nuevo Usuario y Rol</h3>
-        <button type="button" class="dash-modal-close" onclick="cerrarModalNuevoUsuario()">✕</button>
+        <div class="md-titulo"><small>Personal</small><h3 id="modalNuevoUsuario-titulo">Registrar empleado</h3></div>
+        <button type="button" class="dash-modal-close" aria-label="Cerrar ventana" onclick="cerrarModalNuevoUsuario()">✕</button>
       </div>
       <form action="{% url 'dashboard_crear_usuario' %}" method="post">
         {% csrf_token %}
         <div class="dash-modal-body">
-          <div class="form-group">
-            <label for="nuevo_usu_username">Nombre de Usuario (Username) *</label>
-            <input type="text" id="nuevo_usu_username" name="username" class="form-input" placeholder="Ej: maria_ventas" required>
-          </div>
-
-          <div class="form-row-2">
+          <section class="md-seccion" aria-labelledby="modalNuevoUsuario-grupo-1">
+            <h4 id="modalNuevoUsuario-grupo-1" tabindex="-1">Datos del empleado</h4>
             <div class="form-group">
-              <label for="nuevo_usu_firstname">Nombres</label>
-              <input type="text" id="nuevo_usu_firstname" name="first_name" class="form-input" placeholder="Ej: María">
+              <label for="nuevo_usu_username">Nombre de Usuario (Username) *</label>
+              <input type="text" id="nuevo_usu_username" name="username" class="form-input" placeholder="Ej: maria_ventas" required>
             </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="nuevo_usu_firstname">Nombres</label>
+                <input type="text" id="nuevo_usu_firstname" name="first_name" class="form-input" placeholder="Ej: María">
+              </div>
+              <div class="form-group">
+                <label for="nuevo_usu_lastname">Apellidos</label>
+                <input type="text" id="nuevo_usu_lastname" name="last_name" class="form-input" placeholder="Ej: Gómez">
+              </div>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="nuevo_usu_email">Correo Electrónico *</label>
+                <input type="email" id="nuevo_usu_email" name="email" class="form-input" placeholder="maria@fruteria.com" required>
+              </div>
+              <div class="form-group">
+                <label for="nuevo_usu_telefono">Teléfono / Celular</label>
+                <input type="tel" id="nuevo_usu_telefono" name="telefono" class="form-input" placeholder="3101234567">
+              </div>
+            </div>
+          </section>
+          <section class="md-seccion" aria-labelledby="modalNuevoUsuario-grupo-2">
+            <h4 id="modalNuevoUsuario-grupo-2" tabindex="-1">Acceso y permisos</h4>
             <div class="form-group">
-              <label for="nuevo_usu_lastname">Apellidos</label>
-              <input type="text" id="nuevo_usu_lastname" name="last_name" class="form-input" placeholder="Ej: Gómez">
+              <label for="nuevo_usu_rol">Rol en el Sistema *</label>
+              <select id="nuevo_usu_rol" name="rol" class="form-select" required>
+                <option value="cajero" selected>Cajero (Punto de Venta / Jerarquía 3)</option>
+                <option value="bodeguero">Bodeguero (Inventario y Cosecha / Jerarquía 2)</option>
+                <option value="admin">Super Admin (Control Total / Jerarquía 1)</option>
+              </select>
             </div>
-          </div>
-
-          <div class="form-row-2">
-            <div class="form-group">
-              <label for="nuevo_usu_email">Correo Electrónico *</label>
-              <input type="email" id="nuevo_usu_email" name="email" class="form-input" placeholder="maria@fruteria.com" required>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="nuevo_usu_password">Contraseña *</label>
+                <input type="password" id="nuevo_usu_password" name="password" class="form-input" placeholder="••••••••" required>
+              </div>
+              <div class="form-group">
+                <label for="nuevo_usu_confirm">Confirmar Contraseña *</label>
+                <input type="password" id="nuevo_usu_confirm" name="confirm_password" class="form-input" placeholder="••••••••" required>
+              </div>
             </div>
-            <div class="form-group">
-              <label for="nuevo_usu_telefono">Teléfono / Celular</label>
-              <input type="tel" id="nuevo_usu_telefono" name="telefono" class="form-input" placeholder="3101234567">
-            </div>
-          </div>
-
-          <div class="form-group">
-            <label for="nuevo_usu_rol">Rol en el Sistema *</label>
-            <select id="nuevo_usu_rol" name="rol" class="form-select" required>
-              <option value="cajero" selected>Cajero (Punto de Venta / Jerarquía 3)</option>
-              <option value="bodeguero">Bodeguero (Inventario y Cosecha / Jerarquía 2)</option>
-              <option value="admin">Super Admin (Control Total / Jerarquía 1)</option>
-            </select>
-          </div>
-
-          <div class="form-row-2">
-            <div class="form-group">
-              <label for="nuevo_usu_password">Contraseña *</label>
-              <input type="password" id="nuevo_usu_password" name="password" class="form-input" placeholder="••••••••" required>
-            </div>
-            <div class="form-group">
-              <label for="nuevo_usu_confirm">Confirmar Contraseña *</label>
-              <input type="password" id="nuevo_usu_confirm" name="confirm_password" class="form-input" placeholder="••••••••" required>
-            </div>
-          </div>
+          </section>
         </div>
         <div class="dash-modal-footer">
           <button type="button" class="btn-secondary-dash" onclick="cerrarModalNuevoUsuario()">Cancelar</button>
@@ -762,63 +772,65 @@
   <!-- MODAL 9: MODIFICAR USUARIO Y ROL                                       -->
   <!-- ====================================================================== -->
   <div class="dash-modal-overlay" id="modalEditarUsuario">
-    <div class="dash-modal dash-modal-lg">
+    <div class="dash-modal dash-modal-lg" role="dialog" aria-modal="true" aria-labelledby="modalEditarUsuario-titulo">
       <div class="dash-modal-header">
-        <h3>Modificar Usuario y Rol</h3>
-        <button type="button" class="dash-modal-close" onclick="cerrarModalEditarUsuario()">✕</button>
+        <div class="md-titulo"><small>Personal</small><h3 id="modalEditarUsuario-titulo">Editar empleado</h3></div>
+        <button type="button" class="dash-modal-close" aria-label="Cerrar ventana" onclick="cerrarModalEditarUsuario()">✕</button>
       </div>
       <form id="formEditarUsuario" method="post" action="">
         {% csrf_token %}
         <div class="dash-modal-body">
-          <div class="form-group">
-            <label for="edit_usu_username">Nombre de Usuario (Username) *</label>
-            <input type="text" id="edit_usu_username" name="username" class="form-input" required>
-          </div>
-
-          <div class="form-row-2">
+          <section class="md-seccion" aria-labelledby="modalEditarUsuario-grupo-1">
+            <h4 id="modalEditarUsuario-grupo-1" tabindex="-1">Datos del empleado</h4>
             <div class="form-group">
-              <label for="edit_usu_firstname">Nombres</label>
-              <input type="text" id="edit_usu_firstname" name="first_name" class="form-input">
+              <label for="edit_usu_username">Nombre de Usuario (Username) *</label>
+              <input type="text" id="edit_usu_username" name="username" class="form-input" required>
             </div>
-            <div class="form-group">
-              <label for="edit_usu_lastname">Apellidos</label>
-              <input type="text" id="edit_usu_lastname" name="last_name" class="form-input">
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="edit_usu_firstname">Nombres</label>
+                <input type="text" id="edit_usu_firstname" name="first_name" class="form-input">
+              </div>
+              <div class="form-group">
+                <label for="edit_usu_lastname">Apellidos</label>
+                <input type="text" id="edit_usu_lastname" name="last_name" class="form-input">
+              </div>
             </div>
-          </div>
-
-          <div class="form-row-2">
-            <div class="form-group">
-              <label for="edit_usu_email">Correo Electrónico *</label>
-              <input type="email" id="edit_usu_email" name="email" class="form-input" required>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="edit_usu_email">Correo Electrónico *</label>
+                <input type="email" id="edit_usu_email" name="email" class="form-input" required>
+              </div>
+              <div class="form-group">
+                <label for="edit_usu_telefono">Teléfono / Celular</label>
+                <input type="tel" id="edit_usu_telefono" name="telefono" class="form-input">
+              </div>
             </div>
-            <div class="form-group">
-              <label for="edit_usu_telefono">Teléfono / Celular</label>
-              <input type="tel" id="edit_usu_telefono" name="telefono" class="form-input">
+          </section>
+          <section class="md-seccion" aria-labelledby="modalEditarUsuario-grupo-2">
+            <h4 id="modalEditarUsuario-grupo-2" tabindex="-1">Acceso y permisos</h4>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="edit_usu_rol">Rol en el Sistema *</label>
+                <select id="edit_usu_rol" name="rol" class="form-select" required>
+                  <option value="admin">Super Admin (Jerarquía 1)</option>
+                  <option value="bodeguero">Bodeguero (Jerarquía 2)</option>
+                  <option value="cajero">Cajero (Jerarquía 3)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="edit_usu_estado">Estado de la Cuenta *</label>
+                <select id="edit_usu_estado" name="estado" class="form-select" required>
+                  <option value="activo">Activo</option>
+                  <option value="inactivo">Inactivo</option>
+                </select>
+              </div>
             </div>
-          </div>
-
-          <div class="form-row-2">
-            <div class="form-group">
-              <label for="edit_usu_rol">Rol en el Sistema *</label>
-              <select id="edit_usu_rol" name="rol" class="form-select" required>
-                <option value="admin">Super Admin (Jerarquía 1)</option>
-                <option value="bodeguero">Bodeguero (Jerarquía 2)</option>
-                <option value="cajero">Cajero (Jerarquía 3)</option>
-              </select>
+            <div class="form-group md-mb0">
+              <label for="edit_usu_password">Nueva Contraseña <span class="md-etiqueta-ayuda">(Opcional, dejar vacío para conservar la actual)</span></label>
+              <input type="password" id="edit_usu_password" name="nueva_password" class="form-input" placeholder="Opcional">
             </div>
-            <div class="form-group">
-              <label for="edit_usu_estado">Estado de la Cuenta *</label>
-              <select id="edit_usu_estado" name="estado" class="form-select" required>
-                <option value="activo">Activo</option>
-                <option value="inactivo">Inactivo</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="form-group md-mb0">
-            <label for="edit_usu_password">Nueva Contraseña <span class="md-etiqueta-ayuda">(Opcional, dejar vacío para conservar la actual)</span></label>
-            <input type="password" id="edit_usu_password" name="nueva_password" class="form-input" placeholder="Nueva contraseña (opcional)">
-          </div>
+          </section>
         </div>
         <div class="dash-modal-footer">
           <button type="button" class="btn-secondary-dash" onclick="cerrarModalEditarUsuario()">Cancelar</button>
@@ -832,13 +844,13 @@
   <!-- MODAL 10: CONFIRMACIÓN DE ELIMINACIÓN DE USUARIO (POST)                -->
   <!-- ====================================================================== -->
   <div class="dash-modal-overlay" id="modalEliminarUsuario">
-    <div class="dash-modal dash-modal-sm">
+    <div class="dash-modal dash-modal-sm" role="dialog" aria-modal="true" aria-labelledby="modalEliminarUsuario-titulo">
       <div class="dash-modal-header dash-modal-header-danger">
-        <h3 class="dash-modal-title-danger md-titulo-icono">
+        <div class="md-titulo"><small>Personal</small><h3 class="dash-modal-title-danger md-titulo-icono" id="modalEliminarUsuario-titulo">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
           Eliminar Usuario y Rol
-        </h3>
-        <button type="button" class="dash-modal-close" onclick="cerrarModalEliminarUsuario()">✕</button>
+        </h3></div>
+        <button type="button" class="dash-modal-close" aria-label="Cerrar ventana" onclick="cerrarModalEliminarUsuario()">✕</button>
       </div>
       <form id="formEliminarUsuario" method="post" action="">
         {% csrf_token %}
@@ -866,108 +878,113 @@
   <!-- MODAL 11: REGISTRAR NUEVA VENTA (CON DETALLE DE PRODUCTOS REAL)         -->
   <!-- ====================================================================== -->
   <div class="dash-modal-overlay" id="modalNuevaVenta">
-    <div class="dash-modal dash-modal-xl">
+    <div class="dash-modal dash-modal-xl" role="dialog" aria-modal="true" aria-labelledby="modalNuevaVenta-titulo">
       <div class="dash-modal-header">
-        <h3 class="md-titulo-icono">
+        <div class="md-titulo"><small>Caja</small><h3 class="md-titulo-icono" id="modalNuevaVenta-titulo">
           <span class="md-icono-caja md-icono-caja--verde"><img src="{% static 'assets/icons/ui/carrito.svg' %}" alt="" class="ui-icon ui-icon-green"></span>
           Registrar Nueva Venta
-        </h3>
-        <button type="button" class="dash-modal-close" onclick="cerrarModalNuevaVenta()">✕</button>
+        </h3></div>
+        <button type="button" class="dash-modal-close" aria-label="Cerrar ventana" onclick="cerrarModalNuevaVenta()">✕</button>
       </div>
       <form action="{% url 'dashboard_crear_venta' %}" method="post" id="formNuevaVenta">
         {% csrf_token %}
         <input type="hidden" id="nueva_venta_items_json" name="items_json" value="[]">
         <div class="dash-modal-body">
-          <!-- Info de cajero activo -->
-          <div class="md-caja-verde">
-            <span class="md-nota-verde">
-              <img src="{% static 'assets/icons/sidebar/usuarios.svg' %}" alt="" class="ui-icon ui-icon-green"> Cajero en turno: <strong>{{ request.user.username|capfirst }}</strong>
-            </span>
-            <span class="badge-status badge-status-activo md-badge-mini">Sesión Activa</span>
-          </div>
+          <section class="md-seccion" aria-labelledby="modalNuevaVenta-grupo-1">
+            <h4 id="modalNuevaVenta-grupo-1" tabindex="-1">Datos de la venta</h4>
+            <div class="md-caja-verde">
+              <span class="md-nota-verde">
+                <img src="{% static 'assets/icons/sidebar/usuarios.svg' %}" alt="" class="ui-icon ui-icon-green"> Cajero en turno: <strong>{{ request.user.username|capfirst }}</strong>
+              </span>
+              <span class="badge-status badge-status-activo md-badge-mini">Sesión Activa</span>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="nueva_venta_origen">Origen de la Venta *</label>
+                <select id="nueva_venta_origen" name="origen_venta" class="form-select" required>
+                  <option value="Tienda Física" selected>Tienda Física (Mostrador)</option>
+                  <option value="Domicilio / WhatsApp">Domicilio / WhatsApp</option>
+                  <option value="Tienda Virtual">Tienda Virtual</option>
+                  <option value="Venta Mayorista">Venta Mayorista</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="nueva_venta_cliente">Cliente / Destinatario</label>
+                <select id="nueva_venta_cliente" name="id_cliente" class="form-select">
+                  <option value="">Consumidor Final (Ocasional)</option>
+                  {% for cli in clientes %}
+                  <option value="{{ cli.id_cliente }}">Cliente #{{ cli.id_cliente }} ({{ cli.get_tipo_cliente_display }})</option>
+                  {% endfor %}
+                </select>
+              </div>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="nueva_venta_medio">Medio de Pago *</label>
+                <select id="nueva_venta_medio" name="medio_pago" class="form-select" required>
+                  <option value="Efectivo" selected>Efectivo</option>
+                  <option value="Nequi">Nequi</option>
+                  <option value="Daviplata">Daviplata</option>
+                  <option value="Tarjeta Débito/Crédito">Tarjeta Débito / Crédito</option>
+                  <option value="Transferencia Bancaria">Transferencia Bancaria</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="nueva_venta_estado">Estado de la Venta *</label>
+                <select id="nueva_venta_estado" name="estado_venta" class="form-select" required>
+                  <option value="Completada" selected>Completada (Pagada)</option>
+                  <option value="Pendiente">Pendiente de Pago</option>
+                  <option value="Anulada">Anulada</option>
+                </select>
+              </div>
+            </div>
 
-          <div class="form-row-2">
-            <div class="form-group">
-              <label for="nueva_venta_origen">Origen de la Venta *</label>
-              <select id="nueva_venta_origen" name="origen_venta" class="form-select" required>
-                <option value="Tienda Física" selected>Tienda Física (Mostrador)</option>
-                <option value="Domicilio / WhatsApp">Domicilio / WhatsApp</option>
-                <option value="Tienda Virtual">Tienda Virtual</option>
-                <option value="Venta Mayorista">Venta Mayorista</option>
-              </select>
+            <!-- Asistente de cálculo rápido con frutas del inventario -->
+          </section>
+          <section class="md-seccion" aria-labelledby="modalNuevaVenta-grupo-2">
+            <h4 id="modalNuevaVenta-grupo-2" tabindex="-1">Productos</h4>
+            <div class="md-caja-punteada">
+              <div class="md-subtitulo-verde">
+                <img src="{% static 'assets/icons/ui/fruta.svg' %}" alt="" class="ui-icon ui-icon-green"> Agrega productos por peso o cantidad. Cada línea se registra en la venta y descuenta existencias.
+              </div>
+              <div class="md-grid-item-venta">
+                <label class="md-control-venta">Producto<select id="nv_sel_fruta" class="form-select md-select-mini">
+                  <option value="" data-precio="0">-- Elegir fruta del inventario --</option>
+                </select>
+                </label>
+              <label class="md-control-venta">Cantidad<input type="number" id="nv_cant_fruta" class="form-input md-input-mini" step="0.1" min="0.1" value="1.0" placeholder="Cant/Kg"></label>
+                <button type="button" class="btn-primary-dash md-btn-mini" onclick="sumarFrutaNuevaVenta()">
+                  + Sumar
+                </button>
+              </div>
             </div>
-            <div class="form-group">
-              <label for="nueva_venta_cliente">Cliente / Destinatario</label>
-              <select id="nueva_venta_cliente" name="id_cliente" class="form-select">
-                <option value="">Consumidor Final (Ocasional)</option>
-                {% for cli in clientes %}
-                <option value="{{ cli.id_cliente }}">Cliente #{{ cli.id_cliente }} ({{ cli.get_tipo_cliente_display }})</option>
-                {% endfor %}
-              </select>
-            </div>
-          </div>
 
-          <div class="form-row-2">
-            <div class="form-group">
-              <label for="nueva_venta_medio">Medio de Pago *</label>
-              <select id="nueva_venta_medio" name="medio_pago" class="form-select" required>
-                <option value="Efectivo" selected>Efectivo</option>
-                <option value="Nequi">Nequi</option>
-                <option value="Daviplata">Daviplata</option>
-                <option value="Tarjeta Débito/Crédito">Tarjeta Débito / Crédito</option>
-                <option value="Transferencia Bancaria">Transferencia Bancaria</option>
-              </select>
+            <!-- Total a Cobrar Banner -->
+          </section>
+          <section class="md-seccion" aria-labelledby="modalNuevaVenta-grupo-3">
+            <h4 id="modalNuevaVenta-grupo-3" tabindex="-1">Importes</h4>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="nueva_venta_subtotal">Subtotal ($ COP) *</label>
+                <input type="number" step="0.01" min="0" id="nueva_venta_subtotal" name="subtotal" class="form-input" value="0.00" oninput="recalcularTotalesNuevaVenta()" required>
+              </div>
+              <div class="form-group">
+                <label for="nueva_venta_descuento">Descuento Promocional ($ COP)</label>
+                <input type="number" step="0.01" min="0" id="nueva_venta_descuento" name="descuento" class="form-input" value="0.00" oninput="recalcularTotalesNuevaVenta()">
+              </div>
             </div>
-            <div class="form-group">
-              <label for="nueva_venta_estado">Estado de la Venta *</label>
-              <select id="nueva_venta_estado" name="estado_venta" class="form-select" required>
-                <option value="Completada" selected>Completada (Pagada)</option>
-                <option value="Pendiente">Pendiente de Pago</option>
-                <option value="Anulada">Anulada</option>
-              </select>
+            <div class="form-group md-mb0">
+              <label for="nueva_venta_total">Total Neto ($ COP) *</label>
+              <input type="number" step="0.01" min="0" id="nueva_venta_total" name="total_neto" class="form-input md-total-verde" value="0.00" readonly required>
             </div>
-          </div>
-
-          <!-- Asistente de cálculo rápido con frutas del inventario -->
-          <div class="md-caja-punteada">
-            <div class="md-subtitulo-verde">
-              <img src="{% static 'assets/icons/ui/fruta.svg' %}" alt="" class="ui-icon ui-icon-green"> Calculadora Rápida de Frutas por Peso (Registra DetalleVenta y descuenta Stock)
+            <div class="md-banda md-banda--verde">
+              <div>
+                <span class="md-rotulo-banda">Total Neto a Cobrar</span>
+                <div class="md-cifra-banda" id="nv_lbl_total">$0 COP</div>
+              </div>
+              <span class="md-chip-banda">$ COP</span>
             </div>
-            <div class="md-grid-item-venta">
-              <select id="nv_sel_fruta" class="form-select md-select-mini">
-                <option value="" data-precio="0">-- Elegir fruta del inventario --</option>
-              </select>
-              <input type="number" id="nv_cant_fruta" class="form-input md-input-mini" step="0.1" min="0.1" value="1.0" placeholder="Cant/Kg">
-              <button type="button" class="btn-primary-dash md-btn-mini" onclick="sumarFrutaNuevaVenta()">
-                + Sumar
-              </button>
-            </div>
-          </div>
-
-          <!-- Total a Cobrar Banner -->
-          <div class="md-banda md-banda--verde">
-            <div>
-              <span class="md-rotulo-banda">Total Neto a Cobrar</span>
-              <div class="md-cifra-banda" id="nv_lbl_total">$0 COP</div>
-            </div>
-            <span class="md-chip-banda">$ COP</span>
-          </div>
-
-          <div class="form-row-2">
-            <div class="form-group">
-              <label for="nueva_venta_subtotal">Subtotal ($ COP) *</label>
-              <input type="number" step="0.01" min="0" id="nueva_venta_subtotal" name="subtotal" class="form-input" value="0.00" oninput="recalcularTotalesNuevaVenta()" required>
-            </div>
-            <div class="form-group">
-              <label for="nueva_venta_descuento">Descuento Promocional ($ COP)</label>
-              <input type="number" step="0.01" min="0" id="nueva_venta_descuento" name="descuento" class="form-input" value="0.00" oninput="recalcularTotalesNuevaVenta()">
-            </div>
-          </div>
-
-          <div class="form-group md-mb0">
-            <label for="nueva_venta_total">Total Neto ($ COP) *</label>
-            <input type="number" step="0.01" min="0" id="nueva_venta_total" name="total_neto" class="form-input md-total-verde" value="0.00" readonly required>
-          </div>
+          </section>
         </div>
         <div class="dash-modal-footer">
           <button type="button" class="btn-secondary-dash" onclick="cerrarModalNuevaVenta()">Cancelar</button>
@@ -981,83 +998,86 @@
   <!-- MODAL 12: MODIFICAR VENTA                                               -->
   <!-- ====================================================================== -->
   <div class="dash-modal-overlay" id="modalEditarVenta">
-    <div class="dash-modal dash-modal-xl">
+    <div class="dash-modal dash-modal-xl" role="dialog" aria-modal="true" aria-labelledby="modalEditarVenta-titulo">
       <div class="dash-modal-header">
-        <h3 class="md-titulo-icono">
+        <div class="md-titulo"><small>Caja</small><h3 class="md-titulo-icono" id="modalEditarVenta-titulo">
           <span class="md-icono-caja md-icono-caja--azul"><img src="{% static 'assets/icons/ui/documento.svg' %}" alt="" class="ui-icon ui-icon-blue"></span>
           Modificar Registro de Venta <span class="md-txt-verde" id="lblEditarIdVenta"></span>
-        </h3>
-        <button type="button" class="dash-modal-close" onclick="cerrarModalEditarVenta()">✕</button>
+        </h3></div>
+        <button type="button" class="dash-modal-close" aria-label="Cerrar ventana" onclick="cerrarModalEditarVenta()">✕</button>
       </div>
       <form id="formEditarVenta" method="post" action="">
         {% csrf_token %}
         <div class="dash-modal-body">
-          <div class="form-row-2">
-            <div class="form-group">
-              <label for="edit_venta_origen">Origen de la Venta *</label>
-              <select id="edit_venta_origen" name="origen_venta" class="form-select" required>
-                <option value="Tienda Física">Tienda Física (Mostrador)</option>
-                <option value="Domicilio / WhatsApp">Domicilio / WhatsApp</option>
-                <option value="Tienda Virtual">Tienda Virtual</option>
-                <option value="Venta Mayorista">Venta Mayorista</option>
-              </select>
+          <section class="md-seccion" aria-labelledby="modalEditarVenta-grupo-1">
+            <h4 id="modalEditarVenta-grupo-1" tabindex="-1">Datos de la venta</h4>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="edit_venta_origen">Origen de la Venta *</label>
+                <select id="edit_venta_origen" name="origen_venta" class="form-select" required>
+                  <option value="Tienda Física">Tienda Física (Mostrador)</option>
+                  <option value="Domicilio / WhatsApp">Domicilio / WhatsApp</option>
+                  <option value="Tienda Virtual">Tienda Virtual</option>
+                  <option value="Venta Mayorista">Venta Mayorista</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="edit_venta_cliente">Cliente / Destinatario</label>
+                <select id="edit_venta_cliente" name="id_cliente" class="form-select">
+                  <option value="">Consumidor Final (Ocasional)</option>
+                  {% for cli in clientes %}
+                  <option value="{{ cli.id_cliente }}">Cliente #{{ cli.id_cliente }} ({{ cli.get_tipo_cliente_display }})</option>
+                  {% endfor %}
+                </select>
+              </div>
             </div>
-            <div class="form-group">
-              <label for="edit_venta_cliente">Cliente / Destinatario</label>
-              <select id="edit_venta_cliente" name="id_cliente" class="form-select">
-                <option value="">Consumidor Final (Ocasional)</option>
-                {% for cli in clientes %}
-                <option value="{{ cli.id_cliente }}">Cliente #{{ cli.id_cliente }} ({{ cli.get_tipo_cliente_display }})</option>
-                {% endfor %}
-              </select>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="edit_venta_medio">Medio de Pago *</label>
+                <select id="edit_venta_medio" name="medio_pago" class="form-select" required>
+                  <option value="Efectivo">Efectivo</option>
+                  <option value="Nequi">Nequi</option>
+                  <option value="Daviplata">Daviplata</option>
+                  <option value="Tarjeta Débito/Crédito">Tarjeta Débito / Crédito</option>
+                  <option value="Transferencia Bancaria">Transferencia Bancaria</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="edit_venta_estado">Estado de la Venta *</label>
+                <select id="edit_venta_estado" name="estado_venta" class="form-select" required>
+                  <option value="Completada">Completada (Pagada)</option>
+                  <option value="Pendiente">Pendiente de Pago</option>
+                  <option value="Anulada">Anulada</option>
+                </select>
+              </div>
             </div>
-          </div>
 
-          <div class="form-row-2">
-            <div class="form-group">
-              <label for="edit_venta_medio">Medio de Pago *</label>
-              <select id="edit_venta_medio" name="medio_pago" class="form-select" required>
-                <option value="Efectivo">Efectivo</option>
-                <option value="Nequi">Nequi</option>
-                <option value="Daviplata">Daviplata</option>
-                <option value="Tarjeta Débito/Crédito">Tarjeta Débito / Crédito</option>
-                <option value="Transferencia Bancaria">Transferencia Bancaria</option>
-              </select>
+            <!-- Total a Cobrar Banner -->
+          </section>
+          <section class="md-seccion" aria-labelledby="modalEditarVenta-grupo-2">
+            <h4 id="modalEditarVenta-grupo-2" tabindex="-1">Importes</h4>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="edit_venta_subtotal">Subtotal ($ COP) *</label>
+                <input type="number" step="0.01" min="0" id="edit_venta_subtotal" name="subtotal" class="form-input" oninput="recalcularTotalesEditarVenta()" required>
+              </div>
+              <div class="form-group">
+                <label for="edit_venta_descuento">Descuento Promocional ($ COP)</label>
+                <input type="number" step="0.01" min="0" id="edit_venta_descuento" name="descuento" class="form-input" oninput="recalcularTotalesEditarVenta()">
+              </div>
             </div>
-            <div class="form-group">
-              <label for="edit_venta_estado">Estado de la Venta *</label>
-              <select id="edit_venta_estado" name="estado_venta" class="form-select" required>
-                <option value="Completada">Completada (Pagada)</option>
-                <option value="Pendiente">Pendiente de Pago</option>
-                <option value="Anulada">Anulada</option>
-              </select>
+            <div class="form-group md-mb0">
+              <label for="edit_venta_total">Total Neto ($ COP) *</label>
+              <input type="number" step="0.01" min="0" id="edit_venta_total" name="total_neto" class="form-input md-total-azul" readonly required>
             </div>
-          </div>
-
-          <!-- Total a Cobrar Banner -->
-          <div class="md-banda md-banda--azul">
-            <div>
-              <span class="md-rotulo-banda">Total Neto Calculado</span>
-              <div class="md-cifra-banda" id="edit_lbl_total">$0 COP</div>
+            <div class="md-banda md-banda--azul">
+              <div>
+                <span class="md-rotulo-banda">Total Neto Calculado</span>
+                <div class="md-cifra-banda" id="edit_lbl_total">$0 COP</div>
+              </div>
+              <span class="md-chip-banda">$ COP</span>
             </div>
-            <span class="md-chip-banda">$ COP</span>
-          </div>
-
-          <div class="form-row-2">
-            <div class="form-group">
-              <label for="edit_venta_subtotal">Subtotal ($ COP) *</label>
-              <input type="number" step="0.01" min="0" id="edit_venta_subtotal" name="subtotal" class="form-input" oninput="recalcularTotalesEditarVenta()" required>
-            </div>
-            <div class="form-group">
-              <label for="edit_venta_descuento">Descuento Promocional ($ COP)</label>
-              <input type="number" step="0.01" min="0" id="edit_venta_descuento" name="descuento" class="form-input" oninput="recalcularTotalesEditarVenta()">
-            </div>
-          </div>
-
-          <div class="form-group md-mb0">
-            <label for="edit_venta_total">Total Neto ($ COP) *</label>
-            <input type="number" step="0.01" min="0" id="edit_venta_total" name="total_neto" class="form-input md-total-azul" readonly required>
-          </div>
+          </section>
         </div>
         <div class="dash-modal-footer">
           <button type="button" class="btn-secondary-dash" onclick="cerrarModalEditarVenta()">Cancelar</button>
@@ -1071,13 +1091,13 @@
   <!-- MODAL 13: CONFIRMACIÓN DE ELIMINACIÓN DE VENTA (POST)                   -->
   <!-- ====================================================================== -->
   <div class="dash-modal-overlay" id="modalEliminarVenta">
-    <div class="dash-modal dash-modal-sm">
+    <div class="dash-modal dash-modal-sm" role="dialog" aria-modal="true" aria-labelledby="modalEliminarVenta-titulo">
       <div class="dash-modal-header dash-modal-header-danger">
-        <h3 class="dash-modal-title-danger md-titulo-icono">
+        <div class="md-titulo"><small>Caja</small><h3 class="dash-modal-title-danger md-titulo-icono" id="modalEliminarVenta-titulo">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
           Eliminar Registro de Venta
-        </h3>
-        <button type="button" class="dash-modal-close" onclick="cerrarModalEliminarVenta()">✕</button>
+        </h3></div>
+        <button type="button" class="dash-modal-close" aria-label="Cerrar ventana" onclick="cerrarModalEliminarVenta()">✕</button>
       </div>
       <form id="formEliminarVenta" method="post" action="">
         {% csrf_token %}

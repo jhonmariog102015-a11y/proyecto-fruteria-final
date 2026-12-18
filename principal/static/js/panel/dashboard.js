@@ -284,7 +284,7 @@
 
   function configurarChartJs() {
     if (typeof Chart === 'undefined') return false;
-    Chart.defaults.font.family = "'Plus Jakarta Sans', system-ui, sans-serif";
+    Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
     Chart.defaults.font.size = 12;
     Chart.defaults.color = COLORES.texto;
     Chart.defaults.plugins.tooltip.backgroundColor = '#18211c';
@@ -957,7 +957,14 @@
 
     const fila = document.querySelector(`#pnTablaInventario tr.pn-row[data-id="${Number(id)}"]`);
     if (!fila) return;
-    fila.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    // Esperar a que los encabezados de las fichas estén listos antes de calcular la posición.
+    fila.tabIndex = -1;
+    fila.focus({ preventScroll: true });
+    requestAnimationFrame(() => {
+      if (!fila.isConnected) return;
+      const inmediato = matchMedia('(max-width: 760px), (prefers-reduced-motion: reduce)').matches;
+      fila.scrollIntoView({ behavior: inmediato ? 'instant' : 'smooth', block: 'center' });
+    });
     fila.classList.remove('pn-row--encontrada');
     void fila.offsetWidth; // reinicia la animación si se elige el mismo producto dos veces
     fila.classList.add('pn-row--encontrada');
@@ -980,6 +987,13 @@
     if (!input || !caja) return;
 
     input.addEventListener('input', () => {
+      if (caja.hidden && input.value.trim() && matchMedia('(max-width: 760px)').matches) {
+        // Dejar sitio para los resultados encima del teclado del teléfono.
+        const alto = window.visualViewport?.height || innerHeight;
+        if (input.getBoundingClientRect().bottom > alto / 2) {
+          input.scrollIntoView({ block: 'start', behavior: 'instant' });
+        }
+      }
       buscador.texto = input.value;
       buscador.resultados = buscarProductos(input.value);
       buscador.activo = buscador.resultados.length ? 0 : -1;
@@ -1057,9 +1071,10 @@
   function indicador(estadoSync) {
     const pill = document.getElementById('liveSyncIndicator');
     if (!pill) return;
-    const textos = { ok: 'En tiempo real', error: 'Sin conexión', sesion: 'Sesión expirada — recarga la página' };
-    pill.dataset.estado = estadoSync;
-    pill.innerHTML = `<span class="live-sync-dot"></span> ${esc(textos[estadoSync] || textos.ok)}`;
+    const avisos = { error: 'Sin conexión', sesion: 'Sesión expirada. Recarga la página.' };
+    const aviso = avisos[estadoSync] || '';
+    if (pill.textContent !== aviso) pill.textContent = aviso;
+    pill.hidden = !aviso;
   }
 
   let enCurso = false;
@@ -1157,11 +1172,37 @@
     if (el) el.textContent = texto;
   }
 
+  // Reutiliza los encabezados como etiquetas al apilar las celdas en pantallas pequeñas.
+  // Al paginar o sincronizar, solo hay que etiquetar las filas que se acaban de insertar.
+  function prepararFichas() {
+    document.querySelectorAll('.pn-table-wrap > table.pn-table').forEach(tabla => {
+      const cabecera = tabla.tHead?.rows[0];
+      if (!cabecera) return;
+      const titulos = Array.from(cabecera.cells, celda => celda.textContent.trim());
+      function etiquetar(fila) {
+        if (fila.nodeName !== 'TR' || fila.cells.length !== titulos.length) return;
+        Array.from(fila.cells).forEach((celda, i) => {
+          celda.dataset.campo = titulos[i];
+        });
+      }
+      const cambios = new MutationObserver(registros => {
+        registros.forEach(registro => registro.addedNodes.forEach(etiquetar));
+      });
+      for (const grupo of [...tabla.tBodies, tabla.tFoot]) {
+        if (!grupo) continue;
+        Array.from(grupo.rows).forEach(etiquetar);
+        cambios.observe(grupo, { childList: true });
+      }
+      tabla.classList.add('pn-fichas');
+    });
+  }
+
   // --------------------------------------------------------------------------
   // Arranque
   // --------------------------------------------------------------------------
   document.addEventListener('DOMContentLoaded', () => {
     configurarChartJs();
+    prepararFichas();
 
     document.querySelectorAll('#pnPeriodo button').forEach(b => {
       b.addEventListener('click', () => {

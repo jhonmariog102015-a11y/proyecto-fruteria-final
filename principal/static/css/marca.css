@@ -1,0 +1,16 @@
+@font-face {
+    font-family: 'Rubik';
+    src: url('../fonts/rubik-latin.woff2') format('woff2');
+    font-style: normal;
+    font-weight: 300 900;
+    font-display: swap;
+}
+:root {
+    --fuente-lectura: 'Rubik', system-ui, 'Segoe UI', sans-serif;
+    --fuente-titulos: var(--fuente-lectura);
+    --font-family-primary: var(--fuente-lectura);
+}
+
+:where(h1, h2, h3, h4, h5, h6, .receipt-company) { font-family: var(--fuente-titulos); }
+:where(table, input[type="number"]) { font-variant-numeric: tabular-nums; }
+

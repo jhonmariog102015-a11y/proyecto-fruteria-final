@@ -29,7 +29,7 @@ from django.utils import timezone
 from principal.models import Categoria, MovimientoInventario as Mov, Producto, Venta
 
 try:
-    from playwright.sync_api import Error as ErrorPlaywright, expect, sync_playwright
+    from playwright.sync_api import Error as ErrorPlaywright, Response, expect, sync_playwright
 except ImportError:  # pragma: no cover - depende de lo instalado en el equipo
     sync_playwright = None
 
@@ -360,6 +360,42 @@ class NavegadorTests(StaticLiveServerTestCase):
         self.assertEqual(descarga.value.suggested_filename, f'cierre_{timezone.localdate().isoformat()}.xlsx')
         self.assertEqual(self.errores, [])
 
+    def test_inventario_movil_fichas_y_estado_de_conexion(self) -> None:
+        pagina = self.abrir(320, 760)
+        api = '**/api/estado-tiempo-real/**'
+        pagina.route(api, lambda ruta: ruta.fulfill(json={'ok': False}), times=1)
+        self.entrar(pagina, '/dashboard/#inventario')
+        aviso = pagina.locator('#liveSyncIndicator')
+        expect(aviso).to_have_text('Sin conexión')
+        expect(aviso).to_be_visible()
+        pagina.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        expect(aviso).to_be_hidden()
+        expect(pagina.locator('body')).not_to_contain_text('En tiempo real')
+
+        colores = pagina.locator('.ap-kicon .ap-ico').evaluate_all(
+            'iconos => Array.from(new Set(iconos.map(icono => getComputedStyle(icono).color)))'
+        )
+        self.assertEqual(len(colores), 1)
+        tabla = pagina.locator('#pnTablaInventario')
+        tabla.locator('button[data-orden="precio"]').click()
+        pagina.fill('#pnBuscarInventario', 'mango')
+        opcion = pagina.locator('#pnSugerencias .pn-suggest-item').first
+        expect(opcion).to_be_in_viewport()
+        opcion.click()
+        fila = tabla.locator('tr.pn-row:focus')
+        expect(fila).to_contain_text('Mango Tommy')
+        expect(fila).to_be_in_viewport()
+        expect(fila.locator('td[data-campo="Precio venta"]')).to_be_visible()
+        fila.locator('[data-detalle]').click()
+        expect(tabla.locator('.pn-row-detail:visible')).to_have_count(1)
+        self.sin_desborde(pagina, 'Detalle del inventario a 320 px')
+        pagina.click('#btnDashboardMenu')
+        pagina.click('.pn-nav-item[data-section="bodega"]')
+        pestanas = pagina.locator('#seccion-bodega .pn-tab:visible')
+        expect(pestanas).to_have_count(4)
+        self.assertTrue(pestanas.evaluate_all('tabs => tabs.every(t => t.scrollWidth <= t.clientWidth + 1)'))
+        self.assertEqual(self.errores, [])
+
     def test_celular_sin_desborde_horizontal(self):
         pagina = self.entrar(self.abrir(390, 844))
         expect(pagina.locator('#pnTitulo')).to_be_visible()
@@ -375,4 +411,96 @@ class NavegadorTests(StaticLiveServerTestCase):
         for seccion in ('inventario', 'bodega', 'ventas'):
             pagina.evaluate(f"mostrarSeccion('{seccion}')")
             self.sin_desborde(pagina, seccion.capitalize())
+        self.assertEqual(self.errores, [])
+
+    def test_portada_perfil_registro_y_buscador(self) -> None:
+        pagina = self.abrir()
+        pagina.goto(self.live_server_url + '/')
+        expect(pagina.locator('#titular')).to_contain_text('en Sogamoso')
+        pagina.click('.acceso-admin')
+        expect(pagina.locator('#id_username')).to_be_visible()
+        pagina.fill('#id_username', self.usuario.email)
+        pagina.fill('#id_password', CLAVE)
+        pagina.click('#mostrar')
+        expect(pagina.locator('#id_password')).to_have_attribute('type', 'text')
+        pagina.click('button[type="submit"]')
+        pagina.click('.ap-perfil')
+        pagina.get_by_text('Herramientas', exact=True).click()
+        pagina.click('[data-accion="producto"]')
+        expect(pagina.locator('#nuevo_nombre')).to_be_focused()
+        pagina.fill('#nuevo_nombre', 'Papa criolla')
+        pagina.select_option('#nuevo_categoria', label='Frutas')
+        pagina.fill('#nuevo_costo', '1200')
+        pagina.fill('#nuevo_precio', '2600')
+        pagina.fill('#nuevo_vida_util', '8')
+        with pagina.expect_navigation():
+            pagina.click('#modalNuevoProducto button[type="submit"]')
+        pagina.fill('#pnBuscarInventario', 'papa')
+        pagina.locator('.pn-suggest-item', has_text='Papa criolla').click()
+        expect(pagina.locator('.pn-row--encontrada')).to_contain_text('Papa criolla')
+        self.assertEqual(Producto.objects.get(nombre='Papa criolla').vida_util_dias, 8)
+        pagina.click('.ap-perfil')
+        pagina.click('.ap-ficha button[type="submit"]')
+        pagina.goto(self.live_server_url + '/dashboard/')
+        expect(pagina.locator('#id_username')).to_be_visible()
+        self.assertEqual(self.errores, [])
+
+    def test_catalogo_favoritos_y_pedido_sin_enviar_mensajes(self) -> None:
+        pagina = self.abrir()
+        pagina.goto(self.live_server_url + '/')
+        pagina.click('.acciones .boton')
+        pagina.fill('#fruitSearch', 'mango')
+        pagina.press('#fruitSearch', 'ArrowDown')
+        pagina.press('#fruitSearch', 'Enter')
+        expect(pagina.locator('.producto:visible')).to_have_count(1)
+        pagina.click('.producto:visible .corazon')
+        pagina.click('#favToggleBtn')
+        expect(pagina.locator('#favItemsList')).to_contain_text('Mango Tommy')
+        pagina.click('#closeFavBtn')
+        pagina.click('.producto:visible .mas')
+
+        def medio_kilo(respuesta: 'Response') -> bool:
+            if not respuesta.url.endswith('/api/pedido-whatsapp/'):
+                return False
+            return respuesta.request.post_data_json['items'][0]['cantidad'] == 0.5
+
+        with pagina.expect_response(medio_kilo):
+            pagina.click('.producto:visible .qty button:first-child')
+        pagina.click('#cartToggleBtn')
+        expect(pagina.locator('#cartTotalAmount')).to_have_text('$1.750')
+        self.assertEqual(Venta.objects.get().total_neto, Decimal('1750'))
+        # Interceptar tanto el intento fallido como el exitoso. Nunca abrir WhatsApp.
+        pagina.evaluate("window.open = url => { window.urlPedido = url; }")
+        pagina.route('**/api/pedido-whatsapp/', lambda ruta: ruta.abort(), times=1)
+        pagina.click('#btnSendWhatsapp')
+        expect(pagina.locator('#toastContainer')).to_contain_text('Conservamos tu canasta')
+        expect(pagina.locator('#cartTotalAmount')).to_have_text('$1.750')
+        pagina.click('#btnSendWhatsapp')
+        expect(pagina.locator('#cartBadge')).to_have_text('0')
+        self.assertTrue(pagina.evaluate('window.urlPedido').startswith('https://wa.me/'))
+        self.assertEqual(Venta.objects.count(), 1)
+        self.assertEqual(self.errores, [])
+
+    def test_tienda_y_acceso_en_pantallas_pequenas(self) -> None:
+        pagina = self.abrir(320, 768)
+        for ruta in ('/', '/accounts/login/', '/catalogo-frutas/'):
+            pagina.goto(self.live_server_url + ruta)
+            for ancho in (320, 390, 768, 1024, 1440):
+                pagina.set_viewport_size({'width': ancho, 'height': 844})
+                self.sin_desborde(pagina, f'{ruta} a {ancho}')
+        pagina.set_viewport_size({'width': 390, 'height': 844})
+        pagina.click('[data-action="view"]')
+        pagina.click('[data-action="menu"]')
+        pagina.click('#panel [data-action="quick"]')
+        expect(pagina.locator('#panel')).to_contain_text('Arroz Blanco')
+        pagina.keyboard.press('Escape')
+        pagina.select_option('#categoriaMovil', 'granos')
+        expect(pagina.locator('.producto:visible')).to_have_count(1)
+        expect(pagina.locator('.producto:visible')).to_contain_text('Arroz Blanco')
+        pagina.set_viewport_size({'width': 1366, 'height': 844})
+        expect(pagina.locator('[data-filter="granos"]')).to_have_attribute('aria-pressed', 'true')
+        pagina.click('[data-filter="all"]')
+        expect(pagina.locator('#categoriaMovil')).to_have_value('all')
+        pagina.click('[data-filter="granos"]')
+        expect(pagina.locator('.producto:visible')).to_have_count(1)
         self.assertEqual(self.errores, [])

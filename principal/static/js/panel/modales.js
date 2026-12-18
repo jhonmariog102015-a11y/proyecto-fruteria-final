@@ -140,13 +140,120 @@ function calcularPrecioConMermaModal(prefijo) {
   }
 }
 
+let activadorDialogo = null;
+
+function mostrarDialogo(overlay) {
+  activadorDialogo = document.activeElement;
+  overlay.classList.add('open');
+  document.querySelector('.pn-shell').inert = true;
+  const cuerpo = overlay.querySelector('.dash-modal-body');
+  cuerpo.scrollTop = 0;
+  const primerCampo = cuerpo.querySelector('input:not([type="hidden"]),select,textarea') ||
+    overlay.querySelector('.dash-modal-close');
+  // Al abrir desde el perfil, esperar a que el navegador cierre el menú.
+  requestAnimationFrame(() => {
+    if (overlay.classList.contains('open')) primerCampo.focus({ preventScroll: true });
+  });
+}
+
+function ocultarDialogo(overlay) {
+  overlay.classList.remove('open');
+  document.querySelector('.pn-shell').inert = false;
+  if (activadorDialogo?.isConnected) activadorDialogo.focus({ preventScroll: true });
+  activadorDialogo = null;
+}
+
+// Los selectores nativos solo muestran una línea. Si se corta, mostrar la selección completa debajo.
+function prepararLecturaSelectores() {
+  const regla = document.createElement('canvas').getContext('2d');
+  if (!regla || !window.ResizeObserver) return;
+
+  function actualizar(campo) {
+    if (!campo.clientWidth) return;
+    const estilo = getComputedStyle(campo);
+    regla.font = estilo.fontWeight + ' ' + estilo.fontSize + ' ' + estilo.fontFamily;
+    const texto = campo.selectedOptions[0]?.text || '';
+    const ancho = campo.clientWidth - parseFloat(estilo.paddingLeft) - parseFloat(estilo.paddingRight) - 20;
+    const faltaEspacio = regla.measureText(texto).width > ancho;
+    let aviso = campo.nextElementSibling;
+    if (!aviso?.classList.contains('md-seleccion')) {
+      if (!faltaEspacio) return;
+      aviso = document.createElement('small');
+      aviso.className = 'md-seleccion';
+      aviso.setAttribute('aria-hidden', 'true');
+      campo.after(aviso);
+    }
+    aviso.textContent = faltaEspacio ? texto : '';
+    aviso.hidden = !faltaEspacio;
+  }
+
+  const observar = new ResizeObserver(entradas => entradas.forEach(({target}) => actualizar(target)));
+  document.querySelectorAll('.dash-modal select').forEach(campo => {
+    observar.observe(campo);
+    campo.addEventListener('change', () => actualizar(campo));
+  });
+  // Los formularios de edición rellenan campos al abrirse sin emitir el evento change.
+  const aperturas = new MutationObserver(cambios => {
+    for (const {target} of cambios) {
+      if (target.classList.contains('open')) target.querySelectorAll('select').forEach(actualizar);
+    }
+  });
+  document.querySelectorAll('.dash-modal-overlay').forEach(modal =>
+    aperturas.observe(modal, { attributes: true, attributeFilter: ['class'] }));
+}
+
+function prepararIndiceFormulario(overlay) {
+  const cuerpo = overlay.querySelector('.dash-modal-body');
+  const titulos = [...cuerpo.querySelectorAll('.md-seccion h4')];
+  if (titulos.length < 3) return;
+  const indice = document.createElement('nav');
+  indice.className = 'md-indice';
+  indice.setAttribute('aria-label', 'Secciones del formulario');
+  let posicionDeSalto = null;
+  function marcar(actual) {
+    botones.forEach((boton, i) => {
+      if (i === actual) boton.setAttribute('aria-current', 'location');
+      else boton.removeAttribute('aria-current');
+    });
+  }
+  const botones = titulos.map((titulo, i) => {
+    const boton = document.createElement('button');
+    boton.type = 'button';
+    boton.textContent = titulo.textContent;
+    boton.setAttribute('aria-controls', titulo.id);
+    if (!i) boton.setAttribute('aria-current', 'location');
+    boton.addEventListener('click', () => {
+      const distancia = titulo.getBoundingClientRect().top - cuerpo.getBoundingClientRect().top;
+      cuerpo.scrollBy({ top: distancia - 12, behavior: 'instant' });
+      titulo.focus({ preventScroll: true });
+      posicionDeSalto = cuerpo.scrollTop;
+      marcar(i);
+    });
+    indice.appendChild(boton);
+    return boton;
+  });
+  cuerpo.before(indice);
+  cuerpo.closest('form').classList.add('md-con-indice');
+  cuerpo.addEventListener('scroll', () => {
+    if (posicionDeSalto === cuerpo.scrollTop) return;
+    posicionDeSalto = null;
+    const borde = cuerpo.getBoundingClientRect().top + 22;
+    let actual = 0;
+    for (let i = 1; i < titulos.length; i++) {
+      if (titulos[i].getBoundingClientRect().top <= borde) actual = i;
+    }
+    if (cuerpo.scrollTop > 0 && cuerpo.scrollHeight - cuerpo.clientHeight - cuerpo.scrollTop <= 2) actual = titulos.length - 1;
+    marcar(actual);
+  }, { passive: true });
+}
+
 function abrirModalNuevoProducto() {
-  document.getElementById('modalNuevoProducto').classList.add('open');
+  mostrarDialogo(document.getElementById('modalNuevoProducto'));
   document.getElementById('nuevo_nombre').focus();
 }
 
 function cerrarModalNuevoProducto() {
-  document.getElementById('modalNuevoProducto').classList.remove('open');
+  ocultarDialogo(document.getElementById('modalNuevoProducto'));
 }
 
 function toggleOfertaNuevo() {
@@ -237,11 +344,11 @@ function abrirModalEditar(btn) {
   }
 
   calcularMargenEditar();
-  document.getElementById('modalEditarProducto').classList.add('open');
+  mostrarDialogo(document.getElementById('modalEditarProducto'));
 }
 
 function cerrarModalEditar() {
-  document.getElementById('modalEditarProducto').classList.remove('open');
+  ocultarDialogo(document.getElementById('modalEditarProducto'));
 }
 
 function toggleOfertaEditar() {
@@ -274,33 +381,33 @@ function abrirModalEliminar(btn) {
   const nombre = btn.getAttribute('data-nombre');
   document.getElementById('formEliminarProducto').action = `/dashboard/producto/${id}/eliminar/`;
   document.getElementById('eliminarNombreProducto').textContent = `"${nombre}"`;
-  document.getElementById('modalEliminarProducto').classList.add('open');
+  mostrarDialogo(document.getElementById('modalEliminarProducto'));
 }
 
 function cerrarModalEliminar() {
-  document.getElementById('modalEliminarProducto').classList.remove('open');
+  ocultarDialogo(document.getElementById('modalEliminarProducto'));
 }
 
 // ============================================================================
 // 2. MODALES DE CATEGORÍAS Y PROVEEDORES AGRÍCOLAS
 // ============================================================================
 function abrirModalNuevaCategoria() {
-  document.getElementById('modalNuevaCategoria').classList.add('open');
+  mostrarDialogo(document.getElementById('modalNuevaCategoria'));
   document.getElementById('cat_nombre').focus();
 }
 
 function cerrarModalNuevaCategoria() {
-  document.getElementById('modalNuevaCategoria').classList.remove('open');
+  ocultarDialogo(document.getElementById('modalNuevaCategoria'));
 }
 
 function abrirModalNuevoProveedor() {
-  document.getElementById('modalNuevoProveedor').classList.add('open');
+  mostrarDialogo(document.getElementById('modalNuevoProveedor'));
   const input = document.getElementById('nuevo_prov_razon');
   if (input) input.focus();
 }
 
 function cerrarModalNuevoProveedor() {
-  document.getElementById('modalNuevoProveedor').classList.remove('open');
+  ocultarDialogo(document.getElementById('modalNuevoProveedor'));
 }
 
 function abrirModalEditarProveedor(btn) {
@@ -313,22 +420,22 @@ function abrirModalEditarProveedor(btn) {
   document.getElementById('edit_prov_email').value = btn.getAttribute('data-email') || '';
   document.getElementById('edit_prov_calif').value = btn.getAttribute('data-calificacion') || '5.0';
   document.getElementById('edit_prov_estado').value = btn.getAttribute('data-estado') || 'Activo';
-  document.getElementById('modalEditarProveedor').classList.add('open');
+  mostrarDialogo(document.getElementById('modalEditarProveedor'));
 }
 
 function cerrarModalEditarProveedor() {
-  document.getElementById('modalEditarProveedor').classList.remove('open');
+  ocultarDialogo(document.getElementById('modalEditarProveedor'));
 }
 
 function abrirModalEliminarProveedor(btn) {
   const id = btn.getAttribute('data-id');
   document.getElementById('formEliminarProveedor').action = `/dashboard/proveedor/${id}/eliminar/`;
   document.getElementById('eliminarRazonProveedor').textContent = `"${btn.getAttribute('data-razon')}"`;
-  document.getElementById('modalEliminarProveedor').classList.add('open');
+  mostrarDialogo(document.getElementById('modalEliminarProveedor'));
 }
 
 function cerrarModalEliminarProveedor() {
-  document.getElementById('modalEliminarProveedor').classList.remove('open');
+  ocultarDialogo(document.getElementById('modalEliminarProveedor'));
 }
 
 // ============================================================================
@@ -337,7 +444,7 @@ function cerrarModalEliminarProveedor() {
 function abrirModalNuevoUsuario() {
   const modal = document.getElementById('modalNuevoUsuario');
   if (modal) {
-    modal.classList.add('open');
+    mostrarDialogo(modal);
     const input = document.getElementById('nuevo_usu_username');
     if (input) input.focus();
   }
@@ -345,7 +452,7 @@ function abrirModalNuevoUsuario() {
 
 function cerrarModalNuevoUsuario() {
   const modal = document.getElementById('modalNuevoUsuario');
-  if (modal) modal.classList.remove('open');
+  if (modal) ocultarDialogo(modal);
 }
 
 function abrirModalEditarUsuario(btn) {
@@ -368,12 +475,12 @@ function abrirModalEditarUsuario(btn) {
   document.getElementById('edit_usu_estado').value = estado || 'activo';
   document.getElementById('edit_usu_password').value = '';
 
-  document.getElementById('modalEditarUsuario').classList.add('open');
+  mostrarDialogo(document.getElementById('modalEditarUsuario'));
 }
 
 function cerrarModalEditarUsuario() {
   const modal = document.getElementById('modalEditarUsuario');
-  if (modal) modal.classList.remove('open');
+  if (modal) ocultarDialogo(modal);
 }
 
 function abrirModalEliminarUsuario(btn) {
@@ -385,12 +492,12 @@ function abrirModalEliminarUsuario(btn) {
   document.getElementById('eliminarNombreUsuario').textContent = `@${username}`;
   document.getElementById('eliminarRolUsuario').textContent = `Rol asignado: ${rol ? rol.toUpperCase() : 'USUARIO'}`;
 
-  document.getElementById('modalEliminarUsuario').classList.add('open');
+  mostrarDialogo(document.getElementById('modalEliminarUsuario'));
 }
 
 function cerrarModalEliminarUsuario() {
   const modal = document.getElementById('modalEliminarUsuario');
-  if (modal) modal.classList.remove('open');
+  if (modal) ocultarDialogo(modal);
 }
 
 // ============================================================================
@@ -414,14 +521,14 @@ function abrirModalNuevaVenta() {
     const desc = document.getElementById('nueva_venta_descuento');
     if (sub) { sub.value = '0'; sub.readOnly = false; }
     if (desc) desc.value = '0';
-    modal.classList.add('open');
+    mostrarDialogo(modal);
     recalcularTotalesNuevaVenta();
   }
 }
 
 function cerrarModalNuevaVenta() {
   const modal = document.getElementById('modalNuevaVenta');
-  if (modal) modal.classList.remove('open');
+  if (modal) ocultarDialogo(modal);
 }
 
 function recalcularTotalesNuevaVenta() {
@@ -460,7 +567,6 @@ function sumarFrutaNuevaVenta() {
         });
       }
       actualizarInputItemsNuevaVenta();
-      // Con productos, el subtotal lo calcula el servidor con los precios vigentes.
       document.getElementById('nueva_venta_subtotal').readOnly = true;
     }
     recalcularTotalesNuevaVenta();
@@ -503,12 +609,12 @@ function abrirModalEditarVenta(btn) {
   document.getElementById('edit_lbl_total').textContent = '$' + total.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + ' COP';
 
   const modal = document.getElementById('modalEditarVenta');
-  if (modal) modal.classList.add('open');
+  if (modal) mostrarDialogo(modal);
 }
 
 function cerrarModalEditarVenta() {
   const modal = document.getElementById('modalEditarVenta');
-  if (modal) modal.classList.remove('open');
+  if (modal) ocultarDialogo(modal);
 }
 
 function recalcularTotalesEditarVenta() {
@@ -533,12 +639,12 @@ function abrirModalEliminarVenta(btn) {
   document.getElementById('eliminarTotalVenta').textContent = `Total Neto: $${total.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} COP • Cajero: ${cajero}`;
 
   const modal = document.getElementById('modalEliminarVenta');
-  if (modal) modal.classList.add('open');
+  if (modal) mostrarDialogo(modal);
 }
 
 function cerrarModalEliminarVenta() {
   const modal = document.getElementById('modalEliminarVenta');
-  if (modal) modal.classList.remove('open');
+  if (modal) ocultarDialogo(modal);
 }
 
 // ============================================================================
@@ -591,7 +697,7 @@ function abrirModalPedidoProveedor() {
   if (!modal) return;
 
   const titulo = document.getElementById('tituloModalPedidoProveedor');
-  if (titulo) titulo.textContent = 'Registrar Pedido por Sedes y Liquidación (PEDIDO-PAGOS)';
+  if (titulo) titulo.textContent = 'Registrar pedido de abastecimiento';
 
   document.getElementById('ped_id_pedido').value = '';
   document.getElementById('ped_tib').value = '0';
@@ -611,7 +717,7 @@ function abrirModalPedidoProveedor() {
   if (chkPrecio) chkPrecio.checked = false;
 
   sincronizarProductoModalPedido();
-  modal.classList.add('open');
+  mostrarDialogo(modal);
 }
 
 function abrirModalEditarPedidoProveedor(btn) {
@@ -619,7 +725,7 @@ function abrirModalEditarPedidoProveedor(btn) {
   if (!modal) return;
 
   const titulo = document.getElementById('tituloModalPedidoProveedor');
-  if (titulo) titulo.textContent = 'Modificar Pedido por Sedes y Recepción (Ped vs Recb)';
+  if (titulo) titulo.textContent = 'Editar pedido y recepción';
 
   document.getElementById('ped_id_pedido').value = btn.getAttribute('data-id') || '';
   document.getElementById('ped_producto').value = btn.getAttribute('data-producto') || '';
@@ -647,19 +753,19 @@ function abrirModalEditarPedidoProveedor(btn) {
   if (chkPrecio) chkPrecio.checked = false;
 
   recalcularModalPedidoSedes();
-  modal.classList.add('open');
+  mostrarDialogo(modal);
 }
 
 function cerrarModalPedidoProveedor() {
   const modal = document.getElementById('modalPedidoProveedor');
-  if (modal) modal.classList.remove('open');
+  if (modal) ocultarDialogo(modal);
 }
 
 // ============================================================================
 // 6. CIERRE GLOBAL DE MODALES (TECLA ESCAPE Y CLIC EN EL FONDO)
 // ============================================================================
 function cerrarTodosLosModales() {
-  document.querySelectorAll('.dash-modal-overlay.open').forEach(m => m.classList.remove('open'));
+  document.querySelectorAll('.dash-modal-overlay.open').forEach(ocultarDialogo);
 }
 
 document.addEventListener('keydown', function (e) {
@@ -670,9 +776,11 @@ document.addEventListener('keydown', function (e) {
 });
 
 document.addEventListener('DOMContentLoaded', function () {
+  prepararLecturaSelectores();
   document.querySelectorAll('.dash-modal-overlay').forEach(overlay => {
+    prepararIndiceFormulario(overlay);
     overlay.addEventListener('click', function (e) {
-      if (e.target === this) this.classList.remove('open');
+      if (e.target === this) ocultarDialogo(this);
     });
   });
 

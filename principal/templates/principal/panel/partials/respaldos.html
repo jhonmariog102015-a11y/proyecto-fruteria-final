@@ -1,9 +1,10 @@
+{% load static %}
 {% comment %}
   Sección "Copias de seguridad" del panel (solo administradores).
   Contexto: respaldo = views.respaldos.contexto_respaldos(request)
 {% endcomment %}
 <div class="rs-aviso rs-aviso--info">
-  <span aria-hidden="true">🔒</span>
+  <svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#database"/></svg>
   <span>Todos los datos de la tienda en un archivo cifrado (AES-256). La clave de una copia <strong>no se guarda en ningún lado</strong>:
     si se olvida, ese archivo no se puede abrir. Guárdela en un gestor de contraseñas o en papel, en un lugar seguro.</span>
 </div>
@@ -28,7 +29,7 @@
     {% endfor %}
   </div>
   <div class="rs-aviso rs-aviso--peligro">
-    <span aria-hidden="true">⚠</span>
+    <svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#triangle-alert"/></svg>
     <span><strong>Esto reemplaza TODOS los datos actuales</strong> (productos, ventas, proveedores y usuarios) por los de la copia.
       Lo registrado después de esa fecha se pierde. Antes de aplicar se guarda automáticamente una copia de cómo está todo ahora,
       y al terminar tendrá que iniciar sesión de nuevo.</span>
@@ -118,7 +119,7 @@
   </dl>
   {% if not respaldo.clave_servidor_configurada %}
   <div class="rs-aviso rs-aviso--peligro">
-    <span aria-hidden="true">⚠</span>
+    <svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#triangle-alert"/></svg>
     <span>Falta <strong>RESPALDO_CLAVE</strong> en el archivo <code>.env</code>: sin ella no se pueden crear copias en el servidor ni automáticas.
       Las descargas de arriba sí funcionan.</span>
   </div>

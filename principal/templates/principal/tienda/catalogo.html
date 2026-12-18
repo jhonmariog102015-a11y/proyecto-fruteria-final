@@ -1,135 +1,71 @@
 {% extends 'principal/tienda/base.html' %}
 {% load static l10n formato %}
 
-{% block title %}Catálogo de Frutas Frescas — Al Paso Frutería{% endblock %}
-{% block meta_description %}Catálogo completo de frutas frescas cultivadas directamente en el campo. Variedades cítricas, tropicales, berries, importadas y exóticas.{% endblock %}
-
-{% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/tienda/catalogo.css' %}?v=2.5">
+{% block title %}Productos · Al Paso{% endblock %}
+{% block estilo %}catalogo{% endblock %}
+{% block destino %}#productos{% endblock %}
+{% block volver %}Volver a los productos{% endblock %}
+{% block rapida %}<button data-action="quick">Compra rápida</button>{% endblock %}
+{% block navegacion %}
+    <a href="{% url 'index' %}" class="volver"><svg class="ico" aria-hidden="true"><use href="#arrow-left"/></svg> Inicio</a>
+    <form role="search" class="busca" autocomplete="off"><svg class="ico" aria-hidden="true"><use href="#search"/></svg><input type="search" id="fruitSearch" role="combobox" aria-autocomplete="list" aria-controls="sugerencias" aria-expanded="false" aria-label="Buscar productos" placeholder="Busca un producto" maxlength="80" autocomplete="off"><button type="button" aria-label="Limpiar búsqueda" id="clearSearch" hidden><svg class="ico" aria-hidden="true"><use href="#x"/></svg></button><div id="sugerencias" class="sugerencias" role="listbox" aria-label="Productos encontrados" hidden></div></form>
+    <button type="button" data-action="quick" class="instruye" aria-haspopup="dialog"><svg class="ico" aria-hidden="true"><use href="#clipboard-list"/></svg>Compra rápida</button>
+    {% include 'principal/tienda/acciones.html' with mostrar_busqueda=False %}
 {% endblock %}
-
 {% block content %}
-<!-- ====================================================================== -->
-<!-- CABECERA DEL CATÁLOGO                                                  -->
-<!-- ====================================================================== -->
-<main class="catalog-hero">
-    <div class="catalog-breadcrumb">
-        <a href="{% url 'index' %}">Inicio</a>
-        <span>/</span>
-        <span>Catálogo de Frutas</span>
+<section class="mercado wrap" id="productos" aria-labelledby="titulo">
+<div class="linea"><h1 id="titulo">Productos</h1></div>
+<div class="opciones"><div class="filtros" role="group" aria-label="Categoría">
+  <button type="button" data-filter="all" aria-pressed="true" class="filtro filter-chip active"><svg class="ico" aria-hidden="true"><use href="#layout-grid"/></svg>Todo</button>
+  <button type="button" data-filter="ofertas" aria-pressed="false" class="filtro filter-chip">Ofertas</button>
+  {% for cat in categorias %}
+  <button type="button" data-filter="{{ cat.slug }}" aria-pressed="false" class="filtro filter-chip">{{ cat.nombre }}</button>
+  {% endfor %}
+  {% if categorias %}
+  <select id="categoriaMovil" aria-label="Filtrar por categoría">
+    <option value="all">Categorías</option>
+    {% for cat in categorias %}<option value="{{ cat.slug }}">{{ cat.nombre }}</option>{% endfor %}
+  </select>
+  {% endif %}
+</div>
+<div class="utiles"><label class="orden"><svg class="ico" aria-hidden="true"><use href="#sliders-horizontal"/></svg><select aria-label="Ordenar productos"><option value="base">Ordenar por</option><option value="low">Menor precio</option><option value="high">Mayor precio</option><option value="az">Nombre A–Z</option></select><svg class="ico" aria-hidden="true"><use href="#chevron-down"/></svg></label><button type="button" data-action="view" class="icon switch" aria-label="Ver en lista"><svg class="ico" aria-hidden="true"><use href="#list"/></svg></button></div></div>
+
+<div class="registro"><span id="contadorReferencias" role="status">{{ total_productos }} productos</span><button type="button" data-action="reset" class="link" hidden>Mostrar todo</button></div>
+<div class="productos" id="fruitsGrid">
+{% for producto in productos %}
+  <article id="producto-{{ producto.pk }}" class="producto fruit-card{% if producto.estado == 'Agotado' or producto.stock_actual <= 0 %} card-agotada{% endif %}"
+      data-id="{{ producto.pk }}" data-nombre="{{ producto.nombre }}"
+      data-precio="{{ producto.precio_efectivo|unlocalize }}" data-unidad="{{ producto.unidad_medida }}"
+      data-nombre-categoria="{{ producto.categoria.nombre }}" data-categoria="{{ producto.slug_categoria }}{% if producto.oferta_vigente %} ofertas{% endif %}"
+      data-stock="{{ producto.stock_actual|unlocalize }}" data-oferta="{{ producto.oferta_vigente|yesno:'1,0' }}">
+    <div class="imagen">
+      <img src="{{ producto.imagen_resuelta }}" alt="{{ producto.nombre }}" loading="lazy" onerror="this.onerror=null;this.src='{% static 'img/productos/default_fruta.jpg' %}';">
     </div>
-
-    <div class="catalog-header-grid">
-        <div>
-            <span class="catalog-eyebrow">
-                <span class="pulse-dot"></span> Cosecha Directa • Sogamoso &amp; Región
-            </span>
-            <h1 class="catalog-title">Nuestras <span>Frutas</span></h1>
-            <p class="catalog-desc">Seleccionadas cada mañana de nuestros productores locales en su punto óptimo de maduración. Directo del campo a tu hogar.</p>
-        </div>
-
-        <!-- Buscador en tiempo real -->
-        <div class="search-box-wrapper">
-            <input type="text" id="fruitSearch" class="search-input" placeholder="Buscar fruta o finca de origen..." autocomplete="off">
-            <button id="clearSearch" class="clear-search-btn" title="Limpiar búsqueda">✕</button>
-        </div>
+    <span class="etiqueta badge-agotado">Agotado</span>
+    <span class="descuento">-{{ producto.porcentaje_descuento }}%</span>
+    <button type="button" class="corazon btn-card-fav" aria-label="Agregar a favoritos" data-id="{{ producto.pk }}"
+        data-nombre="{{ producto.nombre }}" data-imagen="{{ producto.imagen_resuelta }}" data-unidad="{{ producto.unidad_medida }}"
+        data-origen="{{ producto.origen }}" data-precio="{{ producto.precio_efectivo|unlocalize }}">
+      <svg class="ico" aria-hidden="true"><use href="#heart"/></svg>
+    </button>
+    <div class="datos">
+      <small>{{ producto.categoria.nombre|default:"Otros" }}</small>
+      <h3><button type="button" data-action="detail">{{ producto.nombre }}</button></h3>
+      <small class="fruit-origin">{{ producto.origen|default:"" }}</small>
     </div>
-
-    <!-- FILTROS: solo categorías que tienen productos a la venta (calculadas en la vista) -->
-    <div class="filters-bar" role="tablist">
-        <span class="filter-label">Filtrar:</span>
-        <button class="filter-chip active" data-filter="all" role="tab">Todas</button>
-        <button class="filter-chip" data-filter="ofertas" role="tab">Ofertas</button>
-        {% for cat in categorias %}
-        <button class="filter-chip" data-filter="{{ cat.slug }}" role="tab">{{ cat.nombre }}</button>
-        {% endfor %}
+    <div class="compra">
+      <div>
+        <del class="price-old{% if not producto.oferta_vigente %} oculto{% endif %}">{{ producto.precio_venta_unitario|cop }}</del>
+        <div class="precio"><strong class="price-val">{{ producto.precio_efectivo|cop }}</strong><small>/ {{ producto.unidad_medida }}</small></div>
+      </div>
+      <button type="button" class="mas add-btn{% if producto.estado == 'Agotado' or producto.stock_actual <= 0 %} add-btn-disabled{% endif %}" aria-label="{% if producto.estado == 'Agotado' or producto.stock_actual <= 0 %}{{ producto.nombre }} agotado{% else %}Añadir {{ producto.nombre }}{% endif %}" {% if producto.estado == 'Agotado' or producto.stock_actual <= 0 %}disabled{% endif %}>＋</button>
     </div>
-
-    <!-- CONTADOR DE REFERENCIAS -->
-    <div class="grid-header">
-        <h2>Frutas Disponibles</h2>
-        <span class="counter-text" id="contadorReferencias">MOSTRANDO {{ total_productos }} DE {{ total_productos }} REFERENCIAS</span>
-    </div>
-
-    <!-- CUADRÍCULA DE TARJETAS DE FRUTAS -->
-    <!-- NOTA TÉCNICA PARA EL EQUIPO (GAES):
-         Sincronización visual con el inventario real: cuando producto.estado == 'Agotado'
-         o producto.stock_actual <= 0, la tarjeta muestra la insignia roja 'Agotado' y
-         deshabilita el botón '+' para impedir pedidos de productos sin existencias. -->
-    <div class="fruits-grid" id="fruitsGrid">
-
-        {% for producto in productos %}
-        <article class="fruit-card{% if producto.estado == 'Agotado' or producto.stock_actual <= 0 %} card-agotada{% endif %}"
-                 data-id="{{ producto.id_producto }}"
-                 data-nombre="{{ producto.nombre }}"
-                 data-precio="{{ producto.precio_efectivo|unlocalize }}"
-                 data-unidad="{{ producto.unidad_medida }}"
-                 data-nombre-categoria="{{ producto.categoria.nombre }}"
-                 data-categoria="{{ producto.slug_categoria }}{% if producto.oferta_vigente %} ofertas{% endif %}">
-            <div>
-                <div class="card-top">
-                    <div class="card-top-left">
-                        <div class="fruit-visual">
-                            <img src="{{ producto.imagen_resuelta }}" alt="{{ producto.nombre }}" loading="lazy" onerror="this.onerror=null;this.src='{% static 'img/productos/default_fruta.jpg' %}';">
-                        </div>
-                        <div class="card-badges-col">
-                            {% if producto.estado == 'Agotado' or producto.stock_actual <= 0 %}
-                            <span class="badge-fresco badge-agotado"><span class="dot"></span>Agotado</span>
-                            {% else %}
-                            <span class="badge-fresco"><span class="dot"></span>fresco</span>
-                            {% endif %}
-                            {% if producto.oferta_vigente %}
-                            <span class="badge-fresco badge-oferta">-{{ producto.porcentaje_descuento }}%</span>
-                            {% endif %}
-                        </div>
-                    </div>
-                    <button type="button" class="btn-card-fav" aria-label="Agregar a favoritos" title="Agregar a favoritos" data-id="{{ producto.id_producto }}" data-nombre="{{ producto.nombre }}" data-precio="{{ producto.precio_efectivo|unlocalize }}" data-imagen="{{ producto.imagen_resuelta }}" data-unidad="{{ producto.unidad_medida }}" data-origen="{{ producto.origen }}">
-                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
-                        </svg>
-                    </button>
-                </div>
-                <span class="fruit-category">{{ producto.categoria.nombre }}</span>
-                <h3>{{ producto.nombre }}</h3>
-                <p class="fruit-origin">{{ producto.origen }}</p>
-            </div>
-            <div class="fruit-price-row">
-                <div class="price-container">
-                    {% if producto.oferta_vigente %}
-                        <div class="price-offer-row">
-                            <span class="price-val price-val-oferta">{{ producto.precio_oferta|cop }}</span>
-                            <del class="price-old">{{ producto.precio_venta_unitario|cop }}</del>
-                        </div>
-                    {% else %}
-                        <span class="price-val">{{ producto.precio_venta_unitario|cop }}</span>
-                    {% endif %}
-                    <span class="price-unit">desde / {{ producto.unidad_medida }}</span>
-                </div>
-                {% if producto.estado == 'Agotado' or producto.stock_actual <= 0 %}
-                <button class="add-btn add-btn-disabled" disabled aria-label="{{ producto.nombre }} agotado" title="Producto agotado temporalmente">✕</button>
-                {% else %}
-                <button class="add-btn" aria-label="Añadir {{ producto.nombre }}">＋</button>
-                {% endif %}
-            </div>
-        </article>
-        {% endfor %}
-
-        <!-- Mensaje si no se encuentran frutas -->
-        <div id="noResultsMsg" class="no-results">
-            <div class="no-results-icon">
-                <svg width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                    <circle cx="11" cy="11" r="8"></circle>
-                    <path d="M21 21l-4.35-4.35"></path>
-                </svg>
-            </div>
-            <h3>No se encontraron frutas</h3>
-            <p>Intenta con otro término de búsqueda o selecciona otra categoría.</p>
-        </div>
-
-    </div>
-</main>
+  </article>
+{% endfor %}
+</div>
+<div class="empty" id="noResultsMsg" hidden><h2>Sin productos para esta búsqueda</h2><button data-action="reset" class="link">Mostrar todo</button></div>
+</section>
 {% endblock %}
-
 {% block extra_js %}
-<script src="{% static 'js/tienda/catalogo.js' %}?v=2.0"></script>
+<script src="{% static 'js/tienda/catalogo.js' %}?v=3.1"></script>
 {% endblock %}

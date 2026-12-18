@@ -1,0 +1,112 @@
+/* Controles de la tienda conectados al inventario y a la canasta de Al Paso. */
+body { --orange: var(--action); }
+footer .wrap, .contactos { flex-wrap: wrap; gap: 12px 24px; }
+footer .wrap :is(a,button), .contactos a { display: inline-flex; align-items: center; min-height: 44px; }
+.contactos { display: flex; margin: 12px 0; color: var(--action); }
+.contactos a:hover, footer a:hover { text-decoration: underline; }
+.whatsapp-floating-btn { z-index: 90; width: 48px; height: 48px; }
+.whatsapp-floating-btn::before { content: none; }
+:is(.fav-drawer,.cart-drawer,.mobile-floating-cart-bar,.toast-alert) * { font-family: var(--fuente); }
+:is(.fav-drawer,.cart-drawer) { max-width: 100%; }
+:is(.cart-item,.fav-item) { overflow-wrap: anywhere; }
+body:has(dialog[open]) { overflow: hidden; }
+.mercado > *, .opciones > *, .productos .producto > * { min-width: 0; }
+.opciones { gap: 16px; }
+.opciones .filtros { flex-wrap: wrap; gap: 2px 16px; padding-bottom: 4px; }
+.filtros .filtro, .utiles { flex: none; white-space: nowrap; }
+.registro { font-size: .95rem; }
+.sugerencias { max-height: min(55dvh, 410px); overflow-y: auto; }
+.sugerencias b, .datos, .veloz, .precio { overflow-wrap: anywhere; }
+.producto .imagen img { object-fit: contain; mix-blend-mode: multiply; max-height: inherit; min-height: 0; }
+.producto:nth-child(3n) { --tinte: #f0f4de; }
+.producto:nth-child(3n+1) { --tinte: #fceedf; }
+.producto:not(.card-agotada) .badge-agotado,
+.producto:not([data-oferta="1"]) .descuento,
+.card-agotada .descuento { display: none; }
+.producto:not(.card-agotada) .imagen { opacity: 1; }
+.descuento { position: absolute; top: 10px; left: 8px; background: #9a3021; color: white; padding: 4px 8px; border-radius: 6px; font-weight: 600; }
+.producto .datos .fruit-origin { display: block; margin: 4px 0; font-size: .8rem; }
+.productos:not(.lista) .compra > div:first-child { grid-row: 3; grid-column: 1; min-width: 0; }
+.producto .precio { flex-wrap: wrap; line-height: 1.25; }
+.price-old { font-size: .86rem; color: var(--grey); }
+.producto .mas { font: 600 23px/1 system-ui; }
+.producto .corazon { display: grid; place-items: center; background: white; }
+.producto .corazon .ico { height: 20px; }
+.productos:not(.lista) .producto:has(.qty) .compra .qty { grid-row: 4; grid-column: 1/-1; justify-self: start; }
+.productos:not(.lista) .producto:has(.qty) .datos { grid-column: 1/-1; }
+.qty button { min-height: 42px; width: 40px; font: 500 21px system-ui; }
+.veloz img { width: 54px; height: 54px; object-fit: contain; }
+.vacio :is(span,button:first-child) { display: none; }
+.detalle-producto { display: grid; gap: 16px; }
+.detalle-producto img { width: 100%; height: 240px; object-fit: contain; }
+.detalle-producto .qty { justify-self: start; }
+#noResultsMsg { grid-column: 1/-1; }
+@media (max-width: 735px) {
+  .opciones .filtros { gap: 12px; justify-content: start; }
+  .productos:not(.lista) .producto .precio { display: block; }
+  .producto .precio small { display: block; }
+  .catalogo .utiles { right: 0; }
+  .has-mobile-cart { padding-bottom: 90px; }
+}
+@media (max-width: 389px) {
+  .producto .qty button { width: 34px; }
+  .producto .qty span { min-width: 30px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .whatsapp-floating-btn { animation: none; }
+}
+
+/* Los paneles cerrados no deben proyectar una sombra encima de la portada. */
+:is(.cart-drawer,.fav-drawer):not(.open) { visibility: hidden; box-shadow: none; }
+.catalogo .whatsapp-floating-btn { position: relative; inset: auto; margin: 0 auto 24px; }
+@media (max-width: 735px) {
+  .bienvenida .whatsapp-floating-btn { position: relative; inset: auto; margin: 0 auto 24px; }
+}
+
+.historia { padding: 18px 0; border-top: 1px solid var(--linea); }
+.historia summary { padding: 12px 0; font-size: 1.2rem; cursor: pointer; }
+.historia p { max-width: 70ch; margin: 8px 0; }
+.cart-item { display: grid; grid-template-columns: 48px minmax(0,1fr) auto; gap: 8px 12px; }
+.cart-item-title { white-space: normal; line-height: 1.3; }
+.cart-item-visual { width: 48px; height: 48px; }
+.cart-item-remove { grid-row: 1; grid-column: 3; }
+.cart-item-controls { grid-column: 1/3; justify-self: start; }
+.cart-item-controls button { width: 38px; height: 38px; }
+.cart-item-subtotal { grid-column: 3; }
+.cart-drawer .cart-drawer-header h3 { font-weight: 550; }
+.cart-drawer .cart-live-badge { display: block; width: fit-content; margin: 4px 0 0; }
+@media (max-width:735px) {
+  .whatsapp-floating-btn .floating-tooltip { display: none; }
+  body:has(.cart-drawer.open) .toast-container { bottom: auto; top: 86px; }
+}
+
+body :is(.cart-drawer,.fav-drawer,.mobile-floating-cart-bar,.toast-alert) :is(h3,h4,strong,button,span) {
+  font-family: var(--fuente);
+  letter-spacing: normal;
+}
+.cart-drawer .btn-whatsapp-order:not(:disabled) { background: #08653c; }
+.cart-drawer .btn-whatsapp-order:not(:disabled):hover { background: #13492f; }
+.cart-drawer .cart-live-badge { color: #185b36; font-size: .83rem; }
+.cart-drawer .btn-clear-cart { min-height: 42px; color: #43594b; }
+.mobile-floating-cart-bar .cart-bar-count { text-transform: none; }
+.mobile-floating-cart-bar:not(.visible) { visibility: hidden; }
+#categoriaMovil { display: none; }
+@media (max-width: 735px) {
+  .opciones .filtros { display: flex; align-items: center; gap: 12px; }
+  .filtros:has(#categoriaMovil) .filtro:nth-of-type(n+3) { display: none; }
+  #categoriaMovil {
+    display: block; flex: 1; min-width: 0; max-width: 24rem; min-height: 44px;
+    font: inherit; font-size: 15px; color: var(--action); background: white;
+    padding: 6px 8px; border-radius: 10px; border: 1px solid #bdcfc3;
+  }
+  footer .wrap { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px 14px; }
+  footer .wrap > :is(.logo,small) { grid-column: 1/-1; }
+  footer .wrap :is(a,button) { justify-content: flex-start; text-align: left; }
+  footer .wrap small { padding-top: 10px; }
+}
+@media (max-width: 410px) {
+  .info dl div { display: grid; grid-template-columns: 1fr; gap: 3px; }
+  .info dl dd { text-align: left; }
+  .contactos { gap: 0 14px; }
+}
