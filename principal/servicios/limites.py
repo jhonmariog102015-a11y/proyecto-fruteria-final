@@ -14,6 +14,8 @@ LOGIN_POR_USUARIO = (5, 15 * 60)       # 5 contraseñas erradas para un mismo us
 LOGIN_POR_IP = (20, 15 * 60)           # 20 contraseñas erradas desde una misma IP
 PEDIDO_PETICIONES_POR_IP = (120, 10 * 60)  # la canasta sincroniza en cada cambio
 PEDIDO_NUEVOS_POR_IP = (30, 60 * 60)   # pedidos nuevos (no actualizaciones) por hora
+RECUPERAR_POR_CORREO = (3, 60 * 60)    # correos de recuperación de contraseña a una misma dirección
+RECUPERAR_POR_IP = (10, 60 * 60)       # solicitudes de recuperación desde una misma IP
 
 
 def activos():

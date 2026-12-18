@@ -19,6 +19,7 @@ from .tienda import (  # noqa: F401
 )
 from .cuentas import (  # noqa: F401
     CustomLoginView,
+    RecuperarClaveView,
     admin_login_limitado,
     logout_view,
 )

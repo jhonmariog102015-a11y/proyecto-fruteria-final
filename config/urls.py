@@ -46,6 +46,7 @@ from principal.views import (
     catalogo_tiempo_real_api,
     estado_tiempo_real_api,
     CustomLoginView,
+    RecuperarClaveView,
     admin_login_limitado,
     crear_proveedor_dashboard,
     editar_proveedor_dashboard,
@@ -177,7 +178,7 @@ urlpatterns = [
     # 5. RECUPERACIÓN DE CONTRASEÑA POR CORREO ELECTRÓNICO (SMTP)
     # -------------------------------------------------------------------------
     path('accounts/password_reset/',
-         auth_views.PasswordResetView.as_view(
+         RecuperarClaveView.as_view(
              template_name='principal/cuentas/password_reset_form.html',
              email_template_name='principal/cuentas/password_reset_email.txt',
              html_email_template_name='principal/cuentas/password_reset_email.html',

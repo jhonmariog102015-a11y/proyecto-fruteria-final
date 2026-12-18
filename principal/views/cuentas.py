@@ -62,6 +62,35 @@ class CustomLoginView(auth_views.LoginView):
         return super().form_valid(form)
 
 
+MENSAJE_RECUPERAR_BLOQUEO = (
+    'Ya se pidieron varios enlaces de recuperación. Revise su correo (también la carpeta de spam) '
+    'o espere una hora antes de pedir otro.'
+)
+
+
+class RecuperarClaveView(auth_views.PasswordResetView):
+    """
+    Recuperación de contraseña por correo con límite de envíos por IP y por dirección: evita
+    usar el formulario para llenar de correos la bandeja de alguien (o la cuota de Gmail).
+    Se cuenta cada solicitud, exista o no la cuenta, para no revelar qué correos están registrados.
+    """
+
+    def post(self, request, *args, **kwargs):
+        ip = limites.ip_cliente(request)
+        correo = (request.POST.get('email') or '').strip().lower()
+        if (limites.excedido('recuperar_ip', limites.RECUPERAR_POR_IP, ip)
+                or (correo and limites.excedido('recuperar_correo', limites.RECUPERAR_POR_CORREO, correo))):
+            form = self.get_form()
+            form.add_error('email', MENSAJE_RECUPERAR_BLOQUEO)
+            respuesta = self.render_to_response(self.get_context_data(form=form))
+            respuesta.status_code = 429
+            return respuesta
+        limites.registrar('recuperar_ip', limites.RECUPERAR_POR_IP, ip)
+        if correo:
+            limites.registrar('recuperar_correo', limites.RECUPERAR_POR_CORREO, correo)
+        return super().post(request, *args, **kwargs)
+
+
 def admin_login_limitado(request, extra_context=None):
     """
     /admin/login/ con el mismo límite de intentos que el login del panel (cuentan juntos:

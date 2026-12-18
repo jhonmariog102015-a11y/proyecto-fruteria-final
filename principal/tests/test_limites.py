@@ -124,3 +124,35 @@ class LimitePedidosPublicosTests(TestCase):
         with self.settings(LIMITES_INTENTOS_ACTIVOS=False):
             for _ in range(limites.PEDIDO_NUEVOS_POR_IP[0] + 2):
                 self.assertEqual(self._pedido(self.client).status_code, 201)
+
+
+@override_settings(LIMITES_INTENTOS_ACTIVOS=True, EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
+                   MAILERS={'default': {'BACKEND': 'django.core.mail.backends.locmem.EmailBackend'}})
+class LimiteRecuperacionTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        get_user_model().objects.create_user('cajera_rec', 'cajera.rec@fruteria.co', 'Clave#Cajera2026', is_staff=True)
+
+    def _pedir(self, correo='cajera.rec@fruteria.co', ip='10.1.0.1'):
+        return self.client.post(reverse('password_reset'), {'email': correo}, REMOTE_ADDR=ip)
+
+    def test_tres_enlaces_por_correo_y_luego_bloquea(self):
+        from django.core import mail
+        for _ in range(3):
+            self.assertRedirects(self._pedir(), reverse('password_reset_done'), fetch_redirect_response=False)
+        enviados = len(mail.outbox)
+        respuesta = self._pedir(correo='CAJERA.REC@fruteria.co', ip='10.1.0.2')
+        self.assertEqual(respuesta.status_code, 429)
+        self.assertContains(respuesta, 'varios enlaces de recuperación', status_code=429)
+        self.assertEqual(len(mail.outbox), enviados)
+
+    def test_limite_por_ip_aunque_cambie_el_correo(self):
+        for i in range(limites.RECUPERAR_POR_IP[0]):
+            self._pedir(correo=f'nadie{i}@fruteria.co')
+        self.assertEqual(self._pedir(correo='otro@fruteria.co').status_code, 429)
+        self.assertEqual(self._pedir(correo='otro@fruteria.co', ip='10.1.0.9').status_code, 302)
+
+    def test_correo_inexistente_tambien_cuenta(self):
+        for _ in range(3):
+            self._pedir(correo='no.existe@fruteria.co')
+        self.assertEqual(self._pedir(correo='no.existe@fruteria.co', ip='10.1.0.3').status_code, 429)
