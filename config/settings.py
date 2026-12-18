@@ -59,10 +59,11 @@ def _env_lista(nombre, defecto=''):
 
 
 # NOTA TÉCNICA PARA EL EQUIPO:
-# Se usa 'DJANGO_DEBUG' (por defecto True, para desarrollo) en lugar de 'DEBUG' porque en
-# Windows/VS Code la variable del sistema DEBUG suele valer 'release'.
-# En producción SIEMPRE se define DJANGO_DEBUG=False (la documentación de Django lo exige).
-DEBUG = _env_bool('DJANGO_DEBUG', True)
+# Se usa 'DJANGO_DEBUG' en lugar de 'DEBUG' porque en Windows/VS Code la variable del sistema
+# DEBUG suele valer 'release'. Por defecto es False: si alguien publica sin .env, el sitio no
+# muestra el detalle de los errores. Para desarrollar, ponga DJANGO_DEBUG=True en el .env.
+# Las pruebas ('manage.py test') sí arrancan en modo desarrollo para no exigir SECRET_KEY ni HTTPS.
+DEBUG = _env_bool('DJANGO_DEBUG', 'test' in sys.argv)
 
 # La clave secreta de producción viene del entorno (.env o variable del servidor).
 # La clave de respaldo solo sirve en desarrollo: con DEBUG=False el servidor no arranca sin una propia.

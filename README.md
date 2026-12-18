@@ -130,7 +130,15 @@ python -m venv venv
 pip install -r requirements.txt
 ```
 
-### 4. Base de Datos
+### 4. Variables de entorno
+Copie `.env.example` como `.env`. Para trabajar en su computador deje `DJANGO_DEBUG=True`: si la
+variable no existe, el proyecto arranca en **modo producción** (`DEBUG=False`) y entonces exige una
+`SECRET_KEY` propia y HTTPS.
+```bash
+copy .env.example .env
+```
+
+### 5. Base de Datos
 La base de datos local (`db_prueba.sqlite3`) no se sube al repositorio. Créela y cargue los datos de ejemplo:
 ```bash
 python manage.py migrate
@@ -138,7 +146,7 @@ python manage.py loaddata datos_iniciales
 python manage.py createsuperuser
 ```
 
-### 5. Iniciar el Servidor de Desarrollo
+### 6. Iniciar el Servidor de Desarrollo
 ```bash
 python manage.py runserver
 ```
@@ -147,7 +155,7 @@ El aplicativo estará disponible en: **`http://127.0.0.1:8000/`**
 
 > `runserver` es solo para desarrollo. Para publicar el sitio siga la sección siguiente.
 
-### 6. Pruebas automáticas y cobertura
+### 7. Pruebas automáticas y cobertura
 
 Instale las herramientas de desarrollo (una sola vez):
 ```bash
@@ -174,7 +182,7 @@ venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 Sigue la [lista de despliegue de Django](https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/).
 
 1. **Configurar `.env`** (copiar desde `.env.example`):
-   * `DJANGO_DEBUG=False`
+   * `DJANGO_DEBUG=False` (también es el valor por defecto si la variable no existe)
    * `SECRET_KEY=` una clave nueva y larga (el servidor no arranca sin ella en producción).
    * `DJANGO_ALLOWED_HOSTS=` el dominio del sitio.
    * `EMAIL_HOST_PASSWORD=` la contraseña de aplicación del correo (si falta, los correos se imprimen en la terminal).
