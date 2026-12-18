@@ -14,7 +14,7 @@ from django.urls import reverse_lazy
 from django.views.generic import CreateView, DeleteView, ListView, UpdateView
 from ..forms import CategoriaForm, ProductoForm
 from ..models import Categoria, Producto
-from ..permisos import PersonalRequeridoMixin, personal_requerido
+from ..permisos import AdminRequeridoMixin, PersonalRequeridoMixin, admin_requerido, personal_requerido
 from ..servicios import inventario
 from .panel import _eliminar_categoria_vacia
 
@@ -73,7 +73,7 @@ def producto_editar(request, pk):
     )
 
 
-@personal_requerido
+@admin_requerido
 def producto_eliminar(request, pk):
     producto = get_object_or_404(Producto, pk=pk)
     if request.method == "POST":
@@ -134,7 +134,7 @@ class CategoriaEditarView(PersonalRequeridoMixin, SuccessMessageMixin, UpdateVie
         return contexto
 
 
-class CategoriaEliminarView(PersonalRequeridoMixin, DeleteView):
+class CategoriaEliminarView(AdminRequeridoMixin, DeleteView):
     model = Categoria
     template_name = "principal/gestion/categorias/confirmar_eliminar.html"
     success_url = reverse_lazy("principal:categoria_listar")

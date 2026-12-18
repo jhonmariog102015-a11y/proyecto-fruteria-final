@@ -91,3 +91,17 @@ class PersonalRequeridoMixin(LoginRequiredMixin, UserPassesTestMixin):
             "Acceso restringido: esta sección es exclusiva para el personal operativo de Al Paso Frutería."
         )
         return redirect('index')
+
+
+class AdminRequeridoMixin(PersonalRequeridoMixin):
+    """Como admin_requerido, para CBV: el personal que no es administrador vuelve al panel con un aviso."""
+
+    def test_func(self):
+        return es_administrador(self.request.user)
+
+    def handle_no_permission(self):
+        if self.request.user.is_authenticated and es_personal_operativo(self.request.user):
+            messages.error(self.request, "Solo un administrador puede realizar esta acción.")
+            from .servicios.navegacion import redirigir_dashboard
+            return redirigir_dashboard(self.request)
+        return super().handle_no_permission()

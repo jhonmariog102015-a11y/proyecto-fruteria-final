@@ -75,6 +75,7 @@ class CrudProductoFbvTests(TestCase):
 
     def test_get_eliminar_solo_confirma_y_post_elimina(self):
         url = reverse("principal:producto_eliminar", args=[self.producto.pk])
+        self.client.force_login(get_user_model().objects.create_superuser("jefe", password="Clave-segura-123"))
 
         respuesta_get = self.client.get(url)
         self.assertEqual(respuesta_get.status_code, 200)
@@ -122,6 +123,7 @@ class CrudCategoriaCbvTests(TestCase):
 
     def test_eliminacion_categoria_requiere_post(self):
         url = reverse("principal:categoria_eliminar", args=[self.categoria.pk])
+        self.client.force_login(get_user_model().objects.create_superuser("jefe", password="Clave-segura-123"))
 
         respuesta_get = self.client.get(url)
         self.assertEqual(respuesta_get.status_code, 200)
@@ -130,6 +132,48 @@ class CrudCategoriaCbvTests(TestCase):
         respuesta_post = self.client.post(url)
         self.assertRedirects(respuesta_post, reverse("principal:categoria_listar"))
         self.assertFalse(Categoria.objects.filter(pk=self.categoria.pk).exists())
+
+
+class SoloAdminEliminaTests(TestCase):
+    """Cajeros y bodegueros pueden ver y editar en /gestion/, pero solo un administrador borra."""
+
+    def setUp(self):
+        from principal.models import PerfilUsuario
+        self.categoria = Categoria.objects.create(nombre="Granos")
+        self.producto = Producto.objects.create(
+            categoria=Categoria.objects.create(nombre="Frutas"), nombre="Pera",
+            precio_venta_unitario=Decimal("2000"), costo_compra=Decimal("1000"),
+        )
+        self.usuarios = {}
+        for rol in ("cajero", "bodeguero", "admin"):
+            usuario = get_user_model().objects.create_user(username=rol, password="Clave-segura-123", is_staff=True)
+            PerfilUsuario.objects.update_or_create(usuario=usuario, defaults={"rol": rol})
+            self.usuarios[rol] = get_user_model().objects.get(pk=usuario.pk)
+
+    def test_cajero_y_bodeguero_no_eliminan(self):
+        for rol in ("cajero", "bodeguero"):
+            with self.subTest(rol=rol):
+                self.client.force_login(self.usuarios[rol])
+                for url in (reverse("principal:producto_eliminar", args=[self.producto.pk]),
+                            reverse("principal:categoria_eliminar", args=[self.categoria.pk])):
+                    for metodo in (self.client.get, self.client.post):
+                        respuesta = metodo(url)
+                        self.assertRedirects(respuesta, "/dashboard/", fetch_redirect_response=False)
+                self.assertTrue(Producto.objects.filter(pk=self.producto.pk).exists())
+                self.assertTrue(Categoria.objects.filter(pk=self.categoria.pk).exists())
+                # Ver la lista sí puede.
+                self.assertEqual(self.client.get(reverse("principal:producto_listar")).status_code, 200)
+
+    def test_rol_admin_elimina(self):
+        self.client.force_login(self.usuarios["admin"])
+        self.client.post(reverse("principal:producto_eliminar", args=[self.producto.pk]))
+        self.client.post(reverse("principal:categoria_eliminar", args=[self.categoria.pk]))
+        self.assertFalse(Producto.objects.filter(pk=self.producto.pk).exists())
+        self.assertFalse(Categoria.objects.filter(pk=self.categoria.pk).exists())
+
+    def test_anonimo_va_al_login(self):
+        respuesta = self.client.post(reverse("principal:categoria_eliminar", args=[self.categoria.pk]))
+        self.assertIn("/accounts/login/", respuesta.url)
 
 
 class SeguridadCrudTests(TestCase):
