@@ -25,7 +25,7 @@ from ..models import (
     DetalleVenta,
     limpiar_telefono_whatsapp,
     LoteProducto,
-    MovimientoInventario,
+    Merma,
 )
 from .inventario import conteo_alertas_vencimiento
 
@@ -53,6 +53,7 @@ for _modelo_auditado in (
     Venta,
     DetalleVenta,
     LoteProducto,
+    Merma,
 ):
     post_save.connect(invalidar_cache_metricas, sender=_modelo_auditado)
     post_delete.connect(invalidar_cache_metricas, sender=_modelo_auditado)

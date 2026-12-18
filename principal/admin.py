@@ -19,7 +19,7 @@ from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 from .models import (
     Categoria, Proveedor, Producto, PedidoProveedor, HistorialMercadoProveedor,
-    Cliente, RegistroLogin, PerfilUsuario, Venta, DetalleVenta, LoteProducto, MovimientoInventario
+    Cliente, RegistroLogin, PerfilUsuario, Venta, DetalleVenta, LoteProducto, Merma
 )
 from .servicios import inventario
 
@@ -115,7 +115,7 @@ class ProductoAdmin(FruteriaAdminMediaMixin, admin.ModelAdmin):
 
 
     def save_model(self, request, obj, form, change):
-        # El stock editado aquí también queda en el kardex (y mueve los lotes si baja).
+        # Si el stock baja aquí, sale de los lotes que vencen primero.
         anterior = (Producto.objects.filter(pk=obj.pk).values_list('stock_actual', flat=True).first()
                     if change else None)
         super().save_model(request, obj, form, change)
@@ -134,11 +134,11 @@ class LoteProductoAdmin(FruteriaAdminMediaMixin, admin.ModelAdmin):
     raw_id_fields = ('producto', 'proveedor', 'pedido')
 
 
-@admin.register(MovimientoInventario)
-class MovimientoInventarioAdmin(FruteriaAdminMediaMixin, admin.ModelAdmin):
-    """El kardex es un registro histórico: se consulta, no se edita."""
-    list_display = ('fecha', 'producto', 'tipo', 'motivo', 'cantidad', 'saldo', 'lote', 'venta', 'usuario', 'nota')
-    list_filter = ('tipo', 'motivo')
+@admin.register(Merma)
+class MermaAdmin(FruteriaAdminMediaMixin, admin.ModelAdmin):
+    """Las mermas son un registro histórico: se consultan, no se editan (se registran en Bodega)."""
+    list_display = ('fecha', 'producto', 'motivo', 'cantidad', 'costo_unitario', 'lote', 'usuario', 'nota')
+    list_filter = ('motivo',)
     search_fields = ('producto__nombre', 'producto__codigo', 'nota')
     date_hierarchy = 'fecha'
 

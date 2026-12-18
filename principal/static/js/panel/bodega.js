@@ -1,7 +1,7 @@
 /* ============================================================================
  * BODEGA (principal/static/js/panel/bodega.js)
- * Pestañas de la sección Bodega: vencimientos por lote, qué pedir, mermas y
- * kardex. Cada pestaña pide sus datos a /dashboard/bodega/… al abrirse y se
+ * Pestañas de la sección Bodega: vencimientos por lote, qué pedir y mermas.
+ * Cada pestaña pide sus datos a /dashboard/bodega/… al abrirse y se
  * vuelve a pedir cuando el panel recibe datos nuevos (evento
  * «panel:datos-actualizados» de dashboard.js). Usa escaparHtml y formatearCOP
  * de modales.js.
@@ -29,7 +29,6 @@
     filtroLotes: 'todos',
     reab: null,
     diasMermas: 30,
-    kardex: { producto: '', tipo: '', pagina: 1 },
     accion: null,
     cargando: {},
     repetir: {},
@@ -142,7 +141,6 @@
           <button type="button" class="pn-icon-btn" data-lote-merma="${l.id}" data-producto="${l.producto_id}">Merma</button>
           <button type="button" class="pn-icon-btn" data-lote-fecha="${l.id}" data-vence="${esc(l.vence_iso)}">Cambiar fecha</button>
           <button type="button" class="pn-icon-btn pn-icon-btn--danger" data-lote-baja="${l.id}" data-texto="${esc(`${num(l.disponible)} ${l.unidad} de ${l.producto} (${l.codigo})`)}">Dar de baja</button>
-          <button type="button" class="pn-icon-btn" data-kardex="${l.producto_id}">Kardex</button>
         </td>
       </tr>`).join('');
   }
@@ -260,76 +258,11 @@
           <td>${esc(m.fecha)}</td>
           <td><strong>${esc(m.producto)}</strong>${m.lote ? `<small class="pn-muted pn-block">${esc(m.lote)}</small>` : ''}</td>
           <td>${esc(m.motivo_texto)}${m.nota ? `<small class="pn-muted pn-block">${esc(m.nota)}</small>` : ''}</td>
-          <td class="num">${num(-m.cantidad)} ${esc(m.unidad)}</td>
+          <td class="num">${num(m.cantidad)} ${esc(m.unidad)}</td>
           <td class="num">${cop(m.valor)}</td>
           <td>${esc(m.usuario || '—')}</td>
         </tr>`).join('');
     }
-  }
-
-  // --------------------------------------------------------------------------
-  // Kardex
-  // --------------------------------------------------------------------------
-  async function cargarKardex() {
-    const k = estado.kardex;
-    const resumen = $('bdKardexResumen');
-    const csv = document.querySelector('[data-bd-csv]');
-    if (csv) csv.href = '/dashboard/bodega/kardex/exportar/' + (k.producto ? `?producto=${encodeURIComponent(k.producto)}` : '');
-    if (!k.producto) {
-      filaVacia('bdTablaKardex', 8, 'Elige un producto para ver su kardex.');
-      $('bdKardexPager').innerHTML = '';
-      if (resumen) resumen.hidden = true;
-      return;
-    }
-    const d = await pedir(`/dashboard/bodega/kardex/${encodeURIComponent(k.producto)}/?pagina=${k.pagina}&tipo=${encodeURIComponent(k.tipo)}`);
-    const p = d.producto;
-    if (resumen) {
-      const sinLote = Math.max(0, p.stock - d.stock_en_lotes);
-      resumen.innerHTML = `Stock: <strong>${num(p.stock)} ${esc(p.unidad)}</strong> · en ${d.lotes.length} lote(s): ${num(d.stock_en_lotes)}` +
-        (sinLote > 0.0005 ? ` · sin lote: ${num(sinLote)}` : '') +
-        ` · ${p.vida_util_dias ? `dura ${p.vida_util_dias} días` : 'no vence'}`;
-      resumen.hidden = false;
-    }
-    if (!d.movimientos.length) {
-      filaVacia('bdTablaKardex', 8, 'Este producto aún no tiene movimientos.');
-    } else {
-      document.querySelector('#bdTablaKardex tbody').innerHTML = d.movimientos.map(m => `
-        <tr class="pn-row bd-mov-${esc(m.tipo)}">
-          <td>${esc(m.fecha)}</td>
-          <td>${esc(m.tipo_texto)}${m.motivo_texto ? `<small class="pn-muted pn-block">${esc(m.motivo_texto)}</small>` : ''}${m.venta_id ? `<small class="pn-muted pn-block">VTA-${Number(m.venta_id)}</small>` : ''}</td>
-          <td class="num">${m.cantidad > 0 ? `<span class="pn-text-ok">+${num(m.cantidad)}</span>` : ''}</td>
-          <td class="num">${m.cantidad < 0 ? `<span class="pn-text-danger">${num(m.cantidad)}</span>` : ''}</td>
-          <td class="num"><strong>${num(m.saldo)}</strong></td>
-          <td>${esc(m.lote || '—')}</td>
-          <td>${esc(m.usuario || '—')}</td>
-          <td>${esc(m.nota)}</td>
-        </tr>`).join('');
-    }
-    const pager = $('bdKardexPager');
-    if (pager) {
-      pager.innerHTML = d.paginas > 1 ? `
-        <span>Página ${d.pagina} de ${d.paginas} · ${d.total} movimientos</span>
-        <span class="pn-pager-btns">
-          <button type="button" data-p="${d.pagina - 1}" ${d.pagina <= 1 ? 'disabled' : ''}>‹ Más recientes</button>
-          <button type="button" data-p="${d.pagina + 1}" ${d.pagina >= d.paginas ? 'disabled' : ''}>Más antiguos ›</button>
-        </span>` : `<span>${d.total} ${d.total === 1 ? 'movimiento' : 'movimientos'}</span>`;
-      pager.querySelectorAll('button[data-p]').forEach(b => b.addEventListener('click', () => {
-        estado.kardex.pagina = Number(b.dataset.p);
-        cargar('kardex');
-      }));
-    }
-  }
-
-  function abrirKardex(idProducto) {
-    window.mostrarSeccion('bodega');
-    activarPestana('kardex');
-    estado.kardex = { producto: String(idProducto), tipo: '', pagina: 1 };
-    const sel = $('bdKardexProducto');
-    if (sel) sel.value = String(idProducto);
-    const tipo = $('bdKardexTipo');
-    if (tipo) tipo.value = '';
-    estado.cargadoAlgunaVez = true;
-    recargar(true);
   }
 
   // --------------------------------------------------------------------------
@@ -363,7 +296,7 @@
       sel.innerHTML = '<option value="">El que vence primero</option>';
       if (!p) return;
       try {
-        const d = await pedir(`/dashboard/bodega/kardex/${p.id}/?pagina=1`);
+        const d = await pedir(`/dashboard/bodega/lotes/${p.id}/`);
         sel.innerHTML += d.lotes.map(l => `<option value="${l.id}">${esc(l.codigo)} · quedan ${num(l.disponible)} · ${l.vence ? 'vence ' + esc(l.vence) : 'sin fecha'}</option>`).join('');
         if (estado.loteElegido) sel.value = String(estado.loteElegido);
       } catch (e) { /* sin lotes: se usa el que vence primero */ }
@@ -383,7 +316,7 @@
     sel.innerHTML = '<option value="">Elige un producto…</option>' + estado.productos
       .slice().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'))
       .map(p => `<option value="${Number(p.id)}">${esc(p.nombre)} (#${esc(p.codigo)})</option>`).join('');
-    sel.value = opciones.producto ? String(opciones.producto) : (estado.kardex.producto || '');
+    sel.value = opciones.producto ? String(opciones.producto) : '';
     ['bdCampoCantidad', 'bdCampoNota', 'bdCampoCosto'].forEach(id => { const el = $(id); if (el) el.value = ''; });
     $('bdCampoMotivo').value = opciones.motivo || 'danado';
     $('bdFormError').hidden = true;
@@ -438,7 +371,6 @@
     vencimientos: cargarVencimientos,
     reabastecer: cargarReabastecer,
     mermas: cargarMermas,
-    kardex: cargarKardex,
   };
 
   async function cargar(pestana) {
@@ -483,17 +415,7 @@
     if (el) el.textContent = valor;
   }
 
-  function llenarSelectKardex() {
-    const sel = $('bdKardexProducto');
-    if (!sel) return;
-    const actual = sel.value || estado.kardex.producto;
-    sel.innerHTML = '<option value="">Elige un producto…</option>' + estado.productos
-      .slice().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'))
-      .map(p => `<option value="${Number(p.id)}">${esc(p.nombre)} · ${num(p.stock_actual)} ${esc(p.unidad_medida || '')}</option>`).join('');
-    sel.value = actual;
-  }
-
-  // Desde Resumen («Necesita atención») o desde el botón Kardex de Inventario.
+  // Desde Resumen («Necesita atención»).
   window.bodegaIr = function (filtro) {
     activarPestana('vencimientos');
     estado.filtroLotes = ['rojo', 'amarillo', 'ok'].includes(filtro) ? filtro : 'todos';
@@ -502,13 +424,11 @@
     estado.cargadoAlgunaVez = true;
     recargar(true);
   };
-  window.abrirKardexProducto = abrirKardex;
 
   document.addEventListener('DOMContentLoaded', () => {
     const sec = $('seccion-bodega');
     if (!sec) return;
     try { estado.productos = JSON.parse($('data-inventario')?.textContent || '[]'); } catch (e) { estado.productos = []; }
-    llenarSelectKardex();
 
     sec.querySelectorAll('.pn-tab').forEach(t => t.addEventListener('click', () => {
       activarPestana(t.dataset.tab);
@@ -527,15 +447,6 @@
     $('bdDias')?.addEventListener('change', () => cargar('reabastecer'));
     $('bdCobertura')?.addEventListener('change', () => cargar('reabastecer'));
     $('bdCopiarPedido')?.addEventListener('click', copiarPedido);
-    $('bdKardexProducto')?.addEventListener('change', (e) => {
-      estado.kardex = { producto: e.target.value, tipo: $('bdKardexTipo').value, pagina: 1 };
-      cargar('kardex');
-    });
-    $('bdKardexTipo')?.addEventListener('change', (e) => {
-      estado.kardex.tipo = e.target.value;
-      estado.kardex.pagina = 1;
-      cargar('kardex');
-    });
 
     document.querySelectorAll('[data-bd-accion]').forEach(b => b.addEventListener('click', () => abrirFormulario(b.dataset.bdAccion)));
     document.querySelectorAll('[data-bd-cerrar]').forEach(b => b.addEventListener('click', cerrarFormulario));
@@ -551,7 +462,6 @@
       if (b.dataset.loteBaja) darDeBaja(b.dataset.loteBaja, b.dataset.texto);
       else if (b.dataset.loteFecha) cambiarFecha(b.dataset.loteFecha, b.dataset.vence);
       else if (b.dataset.loteMerma) abrirFormulario('merma', { producto: b.dataset.producto, lote: b.dataset.loteMerma, motivo: 'vencido' });
-      else if (b.dataset.kardex) abrirKardex(b.dataset.kardex);
     });
 
     // Al abrir la sección por primera vez se cargan sus datos; luego, con cada cambio del panel.
@@ -566,7 +476,6 @@
     document.addEventListener('panel:datos-actualizados', (e) => {
       if (e.detail && Array.isArray(e.detail.productos)) {
         estado.productos = e.detail.productos;
-        llenarSelectKardex();
       }
       if (seccionVisible()) recargar();
     });

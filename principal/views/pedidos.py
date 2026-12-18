@@ -127,7 +127,7 @@ def guardar_pedido_proveedor_dashboard(request):
 
             pedido.save()
             if unidades_ingreso > 0:
-                # Entra como un lote nuevo (con su vencimiento) y queda en el kardex.
+                # Entra como un lote nuevo (con su vencimiento).
                 inventario.registrar_entrada(
                     producto, unidades_ingreso, request.user, pedido=pedido, proveedor=proveedor,
                     costo_unitario=_costo_unitario_pedido(producto, costo_bulto_nuevo),

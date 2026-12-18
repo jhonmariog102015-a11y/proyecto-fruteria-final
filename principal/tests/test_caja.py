@@ -11,7 +11,7 @@ from django.urls import reverse
 from django.utils import timezone
 from openpyxl import load_workbook
 
-from principal.models import Categoria, DetalleVenta, MovimientoInventario as Mov, Producto, Venta
+from principal.models import Categoria, DetalleVenta, LoteProducto, Producto, Venta
 from principal.servicios import inventario
 
 REF = 'cj-0f1e2d3c4b5a69788796a5b4'
@@ -38,7 +38,7 @@ class CajaBase(TestCase):
 
 
 class CobrarTests(CajaBase):
-    def test_cobra_con_precio_de_la_base_de_datos_baja_stock_y_deja_kardex(self):
+    def test_cobra_con_precio_de_la_base_de_datos_y_baja_stock(self):
         respuesta = self.cobrar({
             'ref_caja': REF, 'items': [{'id': self.mango.pk, 'cantidad': '1.5', 'precio': '1'}],
             'medio_pago': 'Efectivo', 'recibido': '10000',
@@ -57,9 +57,9 @@ class CobrarTests(CajaBase):
         self.assertEqual(DetalleVenta.objects.get(venta=venta).precio_unitario, Decimal('3500'))
         self.mango.refresh_from_db()
         self.assertEqual(self.mango.stock_actual, Decimal('8.5'))
-        mov = Mov.objects.get(venta=venta, tipo=Mov.VENTA)
-        self.assertEqual(mov.cantidad, Decimal('-1.5'))
-        self.assertEqual(mov.saldo, Decimal('8.5'))
+        # Sin lotes en bodega la venta sale "sin lote": no hay nada que anotar en la línea.
+        self.assertEqual(DetalleVenta.objects.get(venta=venta).lotes_salida, [])
+        self.assertFalse(LoteProducto.objects.exists())
 
     def test_misma_referencia_dos_veces_es_una_sola_venta(self):
         datos = {'ref_caja': REF, 'items': [{'id': self.mango.pk, 'cantidad': 2}], 'medio_pago': 'Nequi'}
@@ -72,7 +72,7 @@ class CobrarTests(CajaBase):
         self.assertEqual(segunda['total'], primera['total'])
         self.assertEqual(set(segunda) - {'repetida'}, set(primera))
         self.assertEqual(Venta.objects.count(), 1)
-        self.assertEqual(Mov.objects.filter(tipo=Mov.VENTA).count(), 1)
+        self.assertEqual(DetalleVenta.objects.count(), 1)
         self.mango.refresh_from_db()
         self.assertEqual(self.mango.stock_actual, Decimal('8'))
 

@@ -40,7 +40,7 @@
    * Resumen con alertas accionables (agotados, stock bajo, pedidos por recibir), indicadores por período (hoy, mes, año) comparados con el período anterior y gráficas de ventas y productos más rentables.
    * Inventario, ventas, proveedores y usuarios con tablas filtrables, ordenables y paginadas; datos actualizados automáticamente cada 10 segundos.
    * **Caja** con lector de código de barras, etiquetas de balanza, cambio, ticket de 58/80 mm y ventas sin conexión que se envían solas sin duplicarse.
-   * **Bodega** con lotes y fechas de vencimiento, mermas, conteo físico, sugerencia de qué pedir y kardex por producto.
+   * **Bodega** con lotes y fechas de vencimiento, mermas, conteo físico y sugerencia de qué pedir.
    * **Cierre del día** en pantalla, PDF y Excel.
 6. **Panel Administrativo Django Nativo (`/admin/`):**
    * Registro completo de modelos con `list_display`, filtros por categoría y edición rápida en línea (`list_editable`).

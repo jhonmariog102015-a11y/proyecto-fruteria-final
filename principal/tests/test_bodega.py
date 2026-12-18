@@ -1,4 +1,4 @@
-"""Bodega: kardex, lotes con vencimiento (FEFO), mermas, conteos y reabastecimiento."""
+"""Bodega: lotes con vencimiento (FEFO), mermas, conteos y reabastecimiento."""
 
 import json
 from datetime import datetime, time, timedelta
@@ -11,7 +11,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from principal.models import (
-    Categoria, DetalleVenta, LoteProducto, MovimientoInventario as Mov, PedidoProveedor, Producto, Proveedor, Venta,
+    Categoria, DetalleVenta, LoteProducto, Merma, PedidoProveedor, Producto, Proveedor, Venta,
 )
 from principal.servicios import inventario
 
@@ -42,17 +42,16 @@ class ServicioInventarioTests(TestCase):
         self.prod.refresh_from_db()
         return LoteProducto.objects.filter(producto=self.prod).order_by('-pk').first()
 
-    def test_entrada_crea_lote_con_vencimiento_sugerido_y_kardex(self):
+    def test_entrada_crea_lote_con_vencimiento_sugerido(self):
         with transaction.atomic():
-            inventario.registrar_entrada(_bloqueado(self.prod), Decimal('10'), self.user)
+            creado = inventario.registrar_entrada(_bloqueado(self.prod), Decimal('10'), self.user)
         self.prod.refresh_from_db()
         self.assertEqual(self.prod.stock_actual, Decimal('10.000'))
         lote = LoteProducto.objects.get(producto=self.prod)
+        self.assertEqual(creado, lote)
         self.assertEqual(lote.fecha_vencimiento, self.hoy + timedelta(days=5))
-        self.assertEqual(lote.cantidad_disponible, Decimal('10.000'))
-        mov = Mov.objects.get(producto=self.prod)
-        self.assertEqual((mov.tipo, mov.cantidad, mov.saldo, mov.lote_id, mov.usuario_id),
-                         (Mov.ENTRADA, Decimal('10.000'), Decimal('10.000'), lote.pk, self.user.pk))
+        self.assertEqual((lote.cantidad_inicial, lote.cantidad_disponible), (Decimal('10.000'), Decimal('10.000')))
+        self.assertEqual(lote.costo_unitario, Decimal('1500.00'))
 
     def test_producto_sin_vida_util_no_vence(self):
         self.prod.vida_util_dias = 0
@@ -64,23 +63,57 @@ class ServicioInventarioTests(TestCase):
         tardio = self._entrada(Decimal('5'), vence_en=6)
         pronto = self._entrada(Decimal('3'), vence_en=1)
         with transaction.atomic():
-            movs = inventario.mover(_bloqueado(self.prod), Decimal('-4'), Mov.AJUSTE, usuario=self.user)
+            self.assertEqual(inventario.ajustar_por_conteo(_bloqueado(self.prod), Decimal('4'), self.user),
+                             Decimal('-4.000'))
         pronto.refresh_from_db()
         tardio.refresh_from_db()
+        self.prod.refresh_from_db()
+        self.assertEqual(self.prod.stock_actual, Decimal('4.000'))
         self.assertEqual(pronto.cantidad_disponible, Decimal('0.000'))
         self.assertEqual(tardio.cantidad_disponible, Decimal('4.000'))
-        self.assertEqual([(m.lote_id, m.cantidad, m.saldo) for m in movs],
-                         [(pronto.pk, Decimal('-3.000'), Decimal('5.000')), (tardio.pk, Decimal('-1.000'), Decimal('4.000'))])
 
-    def test_salida_mayor_que_los_lotes_queda_sin_lote(self):
-        self._entrada(Decimal('2'), vence_en=3)
+    def test_venta_mayor_que_los_lotes_queda_sin_lote(self):
+        lote = self._entrada(Decimal('2'), vence_en=3)
+        venta = Venta.objects.create(id_usuario_cajero=self.user, subtotal=Decimal('1'), total_neto=Decimal('1'),
+                                     estado_venta='Completada')
+        detalle = DetalleVenta.objects.create(venta=venta, producto=self.prod, cantidad=Decimal('5'),
+                                              precio_unitario=Decimal('3000'))
         with transaction.atomic():
-            movs = inventario.mover(_bloqueado(self.prod), Decimal('-5'), Mov.VENTA)
+            inventario.descontar_detalle(detalle, _bloqueado(self.prod))
         self.prod.refresh_from_db()
+        detalle.refresh_from_db()
         self.assertEqual(self.prod.stock_actual, Decimal('-3.000'))
         self.assertEqual(self.prod.estado, 'Agotado')
-        self.assertEqual([m.lote_id is None for m in movs], [False, True])
-        self.assertEqual(movs[-1].saldo, Decimal('-3.000'))
+        # Solo se anota lo que salió de un lote; los 3 que faltaron salieron "sin lote".
+        self.assertEqual(detalle.lotes_salida, [{'lote': lote.pk, 'cantidad': '2.000'}])
+
+        with transaction.atomic():
+            inventario.reintegrar_detalle(detalle, _bloqueado(self.prod))
+        self.prod.refresh_from_db()
+        lote.refresh_from_db()
+        detalle.refresh_from_db()
+        self.assertEqual((self.prod.stock_actual, self.prod.estado), (Decimal('2.000'), 'Disponible'))
+        self.assertEqual(lote.cantidad_disponible, Decimal('2.000'))
+        self.assertEqual(detalle.lotes_salida, [])
+
+    def test_reintegrar_ignora_anotaciones_danadas_o_de_otro_producto(self):
+        lote = self._entrada(Decimal('4'), vence_en=3)
+        ajeno = _producto('Mango')
+        with transaction.atomic():
+            inventario.registrar_entrada(_bloqueado(ajeno), Decimal('4'), self.user)
+        lote_ajeno = LoteProducto.objects.get(producto=ajeno)
+        venta = Venta.objects.create(id_usuario_cajero=self.user, subtotal=Decimal('1'), total_neto=Decimal('1'),
+                                     estado_venta='Completada')
+        detalle = DetalleVenta.objects.create(
+            venta=venta, producto=self.prod, cantidad=Decimal('1'), precio_unitario=Decimal('3000'),
+            lotes_salida=[{'lote': 'x'}, {'cantidad': '1'}, {'lote': lote_ajeno.pk, 'cantidad': '1'}])
+        with transaction.atomic():
+            inventario.reintegrar_detalle(detalle, _bloqueado(self.prod))
+        lote.refresh_from_db()
+        lote_ajeno.refresh_from_db()
+        self.prod.refresh_from_db()
+        self.assertEqual((lote.cantidad_disponible, lote_ajeno.cantidad_disponible), (Decimal('4.000'), Decimal('4.000')))
+        self.assertEqual(self.prod.stock_actual, Decimal('5.000'))
 
     def test_merma_valida_motivo_cantidad_y_lote(self):
         lote = self._entrada(Decimal('5'), vence_en=2)
@@ -102,14 +135,24 @@ class ServicioInventarioTests(TestCase):
         lote.refresh_from_db()
         self.assertEqual(self.prod.stock_actual, Decimal('3.500'))
         self.assertEqual(lote.cantidad_disponible, Decimal('3.500'))
-        merma = Mov.objects.get(tipo=Mov.MERMA)
-        self.assertEqual((merma.motivo, merma.cantidad, merma.valor), ('danado', Decimal('-1.500'), Decimal('2250.00')))
+        merma = Merma.objects.get()
+        self.assertEqual((merma.motivo, merma.cantidad, merma.valor, merma.lote, merma.usuario, merma.nota),
+                         ('danado', Decimal('1.500'), Decimal('2250.00'), lote, self.user, 'Se cayó la caja'))
+
+    def test_merma_que_pasa_de_un_lote_a_otro_queda_por_lote(self):
+        pronto = self._entrada(Decimal('1'), vence_en=1, costo=Decimal('1000'))
+        tardio = self._entrada(Decimal('5'), vence_en=4, costo=Decimal('2000'))
+        with transaction.atomic():
+            inventario.registrar_merma(_bloqueado(self.prod), Decimal('3'), 'maduro')
+        self.assertEqual(
+            list(Merma.objects.order_by('pk').values_list('lote_id', 'cantidad', 'costo_unitario', 'usuario')),
+            [(pronto.pk, Decimal('1.000'), Decimal('1000.00'), None), (tardio.pk, Decimal('2.000'), Decimal('2000.00'), None)])
 
     def test_conteo_y_cambio_directo(self):
         self._entrada(Decimal('8'), vence_en=4)
         with transaction.atomic():
             p = _bloqueado(self.prod)
-            self.assertEqual(inventario.ajustar_por_conteo(p, p.stock_actual, self.user), [])
+            self.assertEqual(inventario.ajustar_por_conteo(p, p.stock_actual, self.user), Decimal('0.000'))
             inventario.ajustar_por_conteo(p, Decimal('6'), self.user)
             with self.assertRaises(inventario.ErrorInventario):
                 inventario.ajustar_por_conteo(p, Decimal('-1'), self.user)
@@ -117,18 +160,28 @@ class ServicioInventarioTests(TestCase):
         self.assertEqual(self.prod.stock_actual, Decimal('6.000'))
         self.assertEqual(LoteProducto.objects.get(producto=self.prod).cantidad_disponible, Decimal('6.000'))
 
-        # Un formulario que ya guardó el stock: solo se registra el kardex.
+        # Un formulario que ya guardó el stock: lo que sube queda sin lote, el stock no se toca.
         self.prod.stock_actual = Decimal('9')
         self.prod.save()
-        movs = inventario.registrar_cambio_directo(self.prod, Decimal('6'), self.user)
-        self.assertEqual((movs[0].tipo, movs[0].cantidad, movs[0].saldo), (Mov.AJUSTE, Decimal('3.000'), Decimal('9.000')))
-        self.assertEqual(inventario.registrar_cambio_directo(self.prod, Decimal('9'), self.user), [])
+        self.assertEqual(inventario.registrar_cambio_directo(self.prod, Decimal('6'), self.user), Decimal('3.000'))
+        self.prod.refresh_from_db()
+        self.assertEqual(self.prod.stock_actual, Decimal('9.000'))
+        self.assertEqual(LoteProducto.objects.get(producto=self.prod).cantidad_disponible, Decimal('6.000'))
+        self.assertEqual(inventario.registrar_cambio_directo(self.prod, Decimal('9'), self.user), Decimal('0.000'))
+
+        # Lo que baja sale del lote.
+        self.prod.stock_actual = Decimal('4')
+        self.prod.save()
+        inventario.registrar_cambio_directo(self.prod, Decimal('9'), self.user)
+        self.assertEqual(LoteProducto.objects.get(producto=self.prod).cantidad_disponible, Decimal('1.000'))
 
     def test_producto_nuevo_con_stock_abre_lote_inicial(self):
         p = _producto('Fresa', stock='7', vida=3)
-        movs = inventario.registrar_cambio_directo(p, Decimal('0'), self.user, creado=True)
-        self.assertEqual(movs[0].tipo, Mov.INICIAL)
-        self.assertEqual(movs[0].lote.fecha_vencimiento, self.hoy + timedelta(days=3))
+        inventario.registrar_cambio_directo(p, Decimal('0'), self.user, creado=True)
+        lote = LoteProducto.objects.get(producto=p)
+        self.assertEqual((lote.cantidad_disponible, lote.fecha_vencimiento), (Decimal('7.000'), self.hoy + timedelta(days=3)))
+        p.refresh_from_db()
+        self.assertEqual(p.stock_actual, Decimal('7.000'))
 
     def test_niveles_de_vencimiento(self):
         self.assertIsNone(inventario.nivel_vencimiento(None, self.hoy))
@@ -149,7 +202,7 @@ class ServicioInventarioTests(TestCase):
         self.assertEqual(inventario.conteo_alertas_vencimiento(self.hoy), {'rojo': 2, 'amarillo': 2})
 
 
-class VentasYKardexTests(TestCase):
+class VentasYLotesTests(TestCase):
     """Las ventas del panel descuentan de los lotes y al anularlas el stock vuelve a los mismos lotes."""
 
     def setUp(self):
@@ -180,23 +233,18 @@ class VentasYKardexTests(TestCase):
     def test_vender_anular_y_volver_a_completar(self):
         venta = self._venta(5)
         self.assertEqual(self._disponibles(), (Decimal('8.000'), Decimal('0.000'), Decimal('8.000')))
-        salidas = Mov.objects.filter(venta=venta, tipo=Mov.VENTA)
-        self.assertEqual(salidas.count(), 2)
-        self.assertEqual(salidas.first().usuario, self.user)
+        self.assertEqual(venta.detalles.get().lotes_salida,
+                         [{'lote': self.pronto.pk, 'cantidad': '3.000'}, {'lote': self.tardio.pk, 'cantidad': '2.000'}])
 
         datos = {'origen_venta': 'Tienda Física', 'medio_pago': 'Efectivo', 'estado_venta': 'Anulada',
                  'subtotal': '0', 'descuento': '0'}
         self.client.post(reverse('dashboard_editar_venta', args=[venta.pk]), datos)
         self.assertEqual(self._disponibles(), (Decimal('13.000'), Decimal('3.000'), Decimal('10.000')))
-        self.assertEqual(Mov.objects.filter(venta=venta, tipo=Mov.DEVOLUCION).count(), 2)
+        self.assertEqual(venta.detalles.get().lotes_salida, [])
 
         datos['estado_venta'] = 'Completada'
         self.client.post(reverse('dashboard_editar_venta', args=[venta.pk]), datos)
         self.assertEqual(self._disponibles(), (Decimal('8.000'), Decimal('0.000'), Decimal('8.000')))
-
-        # El saldo del último movimiento siempre coincide con el stock.
-        self.assertEqual(Mov.objects.filter(producto=self.prod).order_by('-fecha', '-pk').first().saldo,
-                         self.prod.stock_actual)
 
     def test_editar_las_lineas_devuelve_y_vuelve_a_descontar(self):
         venta = self._venta(2)
@@ -214,7 +262,7 @@ class VentasYKardexTests(TestCase):
         self.client.post(reverse('dashboard_eliminar_venta', args=[venta.pk]))
         self.assertEqual(self._disponibles(), (Decimal('13.000'), Decimal('3.000'), Decimal('10.000')))
 
-    def test_venta_antigua_sin_kardex_se_devuelve_sin_lote(self):
+    def test_venta_antigua_sin_lotes_anotados_se_devuelve_sin_lote(self):
         venta = Venta.objects.create(id_usuario_cajero=self.user, subtotal=Decimal('6000'), total_neto=Decimal('6000'),
                                      estado_venta='Completada', stock_descontado=True)
         DetalleVenta.objects.create(venta=venta, producto=self.prod, cantidad=Decimal('2'),
@@ -224,7 +272,6 @@ class VentasYKardexTests(TestCase):
             'subtotal': '0', 'descuento': '0',
         })
         self.assertEqual(self._disponibles(), (Decimal('15.000'), Decimal('3.000'), Decimal('10.000')))
-        self.assertIsNone(Mov.objects.get(venta=venta).lote)
 
 
 class RecepcionPedidoTests(TestCase):
@@ -244,8 +291,8 @@ class RecepcionPedidoTests(TestCase):
         self.assertEqual((lote.cantidad_inicial, lote.proveedor, lote.pedido, lote.fecha_vencimiento),
                          (Decimal('40.000'), self.prov, pedido, vence))
         self.assertEqual(lote.costo_unitario, Decimal('2000.00'))
-        mov = Mov.objects.get(producto=self.prod)
-        self.assertEqual((mov.tipo, mov.pedido), (Mov.ENTRADA, pedido))
+        self.prod.refresh_from_db()
+        self.assertEqual(self.prod.stock_actual, Decimal('40.000'))
         # Confirmar otra vez no suma de nuevo.
         self.client.post(reverse('dashboard_confirmar_recepcion_pedido', args=[pedido.pk]), {'cantidad_recibida': '2'})
         self.assertEqual(LoteProducto.objects.filter(producto=self.prod).count(), 1)
@@ -263,11 +310,14 @@ class RecepcionPedidoTests(TestCase):
         self.assertEqual(lote.proveedor, self.prov)
 
 
-class FormulariosDejanKardexTests(TestCase):
+class FormulariosMuevenLotesTests(TestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user('jefe', password='x', is_staff=True, is_superuser=True)
         self.client.login(username='jefe', password='x')
-        self.prod = _producto(stock='5')
+        self.prod = _producto(stock='0')
+        with transaction.atomic():
+            inventario.registrar_entrada(_bloqueado(self.prod), Decimal('5'), self.user)
+        self.prod.refresh_from_db()
 
     def test_editar_stock_en_el_panel(self):
         from principal.forms import ProductoForm
@@ -276,8 +326,7 @@ class FormulariosDejanKardexTests(TestCase):
         self.client.post(reverse('dashboard_editar_producto', args=[self.prod.pk]), datos)
         self.prod.refresh_from_db()
         self.assertEqual(self.prod.stock_actual, Decimal('2.000'))
-        mov = Mov.objects.get(producto=self.prod)
-        self.assertEqual((mov.tipo, mov.cantidad, mov.saldo), (Mov.AJUSTE, Decimal('-3.000'), Decimal('2.000')))
+        self.assertEqual(LoteProducto.objects.get(producto=self.prod).cantidad_disponible, Decimal('2.000'))
 
     def test_admin_tecnico_registra_el_cambio(self):
         from django.contrib.admin.sites import site
@@ -285,13 +334,13 @@ class FormulariosDejanKardexTests(TestCase):
         admin_producto = site._registry[Producto]
         request = RequestFactory().post('/admin/')
         request.user = self.user
-        self.prod.stock_actual = Decimal('11')
+        self.prod.stock_actual = Decimal('1')
         admin_producto.save_model(request, self.prod, None, True)
-        self.assertEqual(Mov.objects.get(producto=self.prod).cantidad, Decimal('6.000'))
-        # El kardex del admin es de solo lectura.
-        self.assertFalse(site._registry[Mov].has_change_permission(request))
-        self.assertFalse(site._registry[Mov].has_delete_permission(request))
-        self.assertFalse(site._registry[Mov].has_add_permission(request))
+        self.assertEqual(LoteProducto.objects.get(producto=self.prod).cantidad_disponible, Decimal('1.000'))
+        # Las mermas en el admin son de solo lectura.
+        self.assertFalse(site._registry[Merma].has_change_permission(request))
+        self.assertFalse(site._registry[Merma].has_delete_permission(request))
+        self.assertFalse(site._registry[Merma].has_add_permission(request))
 
 
 class ReabastecimientoTests(TestCase):
@@ -337,10 +386,10 @@ class ReabastecimientoTests(TestCase):
         self._vender(1, '1')
         with transaction.atomic():
             p = _bloqueado(self.prod)
-            inventario.mover(p, Decimal('-4'), Mov.AJUSTE)
+            inventario.ajustar_por_conteo(p, Decimal('0'))
             inventario.registrar_entrada(p, Decimal('3'), fecha_vencimiento=self.hoy - timedelta(days=1))
-        Mov.objects.create(producto=self.prod, tipo=Mov.MERMA, motivo='danado', cantidad=Decimal('-1'),
-                           saldo=Decimal('2'), fecha=timezone.now() - timedelta(days=1))
+        Merma.objects.create(producto=self.prod, motivo='danado', cantidad=Decimal('1'),
+                             fecha=timezone.now() - timedelta(days=1))
         fila = next(f for f in inventario.sugerencias_reabastecimiento(7, 2, self.hoy)['productos']
                     if f['producto_id'] == self.prod.pk)
         self.assertEqual(fila['stock_util'], 0.0)
@@ -394,6 +443,8 @@ class BodegaApiTests(TestCase):
         self.client.logout()
         for nombre in ('bodega_vencimientos', 'bodega_mermas', 'bodega_reabastecer'):
             self.assertEqual(self.client.get(reverse(nombre)).status_code, 302)
+        self.assertEqual(self.client.get(reverse('bodega_lotes_producto', args=[self.prod.pk])).status_code, 302)
+        self.assertEqual(self.client.get('/dashboard/bodega/kardex/exportar/').status_code, 404)
         self.assertEqual(self.client.post(reverse('bodega_merma'), '{}', content_type='application/json').status_code, 302)
 
     def test_entrada_merma_conteo_y_consultas(self):
@@ -425,12 +476,14 @@ class BodegaApiTests(TestCase):
         self.assertEqual(m['por_motivo'][0]['texto'], 'Se pasó de maduro')
         self.assertIsNone(m['porcentaje_sobre_vendido'])
 
-        k = self.client.get(reverse('bodega_kardex', args=[self.prod.pk])).json()
-        self.assertEqual(k['total'], 3)
-        self.assertEqual([x['tipo'] for x in k['movimientos']], [Mov.AJUSTE, Mov.MERMA, Mov.ENTRADA])
-        self.assertEqual(k['stock_en_lotes'], 9.0)
-        k = self.client.get(reverse('bodega_kardex', args=[self.prod.pk]) + '?tipo=merma').json()
-        self.assertEqual(k['total'], 1)
+        self.assertEqual(m['recientes'][0]['cantidad'], 2.5)
+        self.assertEqual(m['recientes'][0]['lote'], lote.codigo)
+        self.assertEqual(m['por_producto'][0]['cantidad'], 2.5)
+
+        k = self.client.get(reverse('bodega_lotes_producto', args=[self.prod.pk])).json()
+        self.assertEqual([x['id'] for x in k['lotes']], [lote.pk])
+        self.assertEqual((k['stock_en_lotes'], k['producto']['stock']), (9.0, 9.0))
+        self.assertEqual(self.client.get(reverse('bodega_lotes_producto', args=[999])).status_code, 404)
 
         r = self.client.get(reverse('bodega_reabastecer') + '?dias=99&cobertura=500').json()
         self.assertEqual((r['dias'], r['cobertura']), (14, 14))
@@ -465,7 +518,7 @@ class BodegaApiTests(TestCase):
 
         codigo, r = self._post('bodega_lote_baja', {}, lote.pk)
         self.assertEqual((codigo, r['producto']['stock']), (200, 0.0))
-        self.assertEqual(Mov.objects.get(tipo=Mov.MERMA).motivo, 'vencido')
+        self.assertEqual(Merma.objects.get().motivo, 'vencido')
         self.assertEqual(self._post('bodega_lote_baja', {}, lote.pk)[0], 400)
 
     def test_baja_de_lote_cuando_el_sistema_ya_no_tiene_stock(self):
@@ -476,18 +529,6 @@ class BodegaApiTests(TestCase):
         self.assertIn('cerrado', r['mensaje'])
         lote.refresh_from_db()
         self.assertEqual(lote.cantidad_disponible, 0)
-
-    def test_exportar_kardex_csv(self):
-        self._post('bodega_entrada', {'producto': self.prod.pk, 'cantidad': '4'})
-        resp = self.client.get(reverse('bodega_kardex_csv') + f'?producto={self.prod.pk}')
-        self.assertEqual(resp.status_code, 200)
-        texto = resp.content.decode('utf-8-sig')
-        self.assertIn('Entrada de mercancía', texto)
-        self.assertIn('4,000', texto)
-        hoy = timezone.localdate()
-        resp = self.client.get(reverse('bodega_kardex_csv') + f'?desde={hoy}&hasta={hoy - timedelta(days=3)}')
-        self.assertEqual(resp.status_code, 200)
-        self.assertEqual(self.client.get(reverse('bodega_kardex_csv') + '?desde=ayer').status_code, 400)
 
     def test_alertas_de_lotes_llegan_al_panel_en_vivo(self):
         self._post('bodega_entrada', {'producto': self.prod.pk, 'cantidad': '4',
@@ -500,16 +541,3 @@ class BodegaApiTests(TestCase):
         PedidoProveedor.objects.create(producto=self.prod, proveedor=prov, cant_fira=Decimal('1'))
         data = self.client.get(reverse('api_estado_tiempo_real')).json()
         self.assertNotEqual(data['pendientes']['firma_pedidos'], firma)
-
-
-class MigracionKardexTests(TestCase):
-    def test_abrir_kardex_registra_saldo_inicial(self):
-        from importlib import import_module
-        from django.apps import apps
-        modulo = import_module('principal.migrations.0016_bodega_lotes_kardex')
-        p = _producto('Granadilla', stock='7', vida=0, tipo_item='P')
-        modulo.abrir_kardex(apps, None)
-        mov = Mov.objects.get(producto=p)
-        self.assertEqual((mov.tipo, mov.saldo), (Mov.INICIAL, Decimal('7.000')))
-        p.refresh_from_db()
-        self.assertEqual(p.vida_util_dias, 5)

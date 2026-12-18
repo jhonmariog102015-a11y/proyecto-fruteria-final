@@ -39,7 +39,8 @@ class DiagramaErTests(SimpleTestCase):
         self.assertIn('detalles_venta }o--|| ventas : "venta"', texto)
         self.assertIn('detalles_venta }o--o| productos : "producto"', texto)       # opcional
         self.assertIn('perfiles_usuario |o--|| auth_user : "usuario"', texto)      # uno a uno
-        self.assertIn('movimientos_inventario }o--o| lotes_productos : "lote"', texto)
+        self.assertIn('mermas }o--o| lotes_productos : "lote"', texto)
+        self.assertNotIn('movimientos_inventario', texto)
         self.assertIn('varchar40 ref_caja UK "opcional"', texto)
 
     def test_no_muestra_contrasenas(self):

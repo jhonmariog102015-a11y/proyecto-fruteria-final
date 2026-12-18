@@ -87,8 +87,8 @@ def _extraer_items_post_venta(post_data):
 def _sincronizar_stock_venta(venta, revertir=False, usuario=None):
     """
     Aplica o revierte de forma atómica el descuento de stock de los productos asociados
-    a una Venta a través de sus registros DetalleVenta. Cada cambio queda en el kardex y
-    sale de los lotes que vencen primero; al revertir, regresa a esos mismos lotes.
+    a una Venta a través de sus registros DetalleVenta. Lo vendido sale de los lotes que
+    vencen primero y cada línea anota de cuáles salió; al revertir, regresa a esos mismos lotes.
     """
     detalles = list(venta.detalles.all())
     if not detalles:
@@ -103,7 +103,7 @@ def _sincronizar_stock_venta(venta, revertir=False, usuario=None):
                 if prod:
                     # Descuento exacto (sin recortar en 0) para que la reversión sea simétrica
                     # y anular/eliminar la venta devuelva exactamente lo descontado.
-                    inventario.descontar_venta(venta, prod, d.cantidad, usuario)
+                    inventario.descontar_detalle(d, prod)
         venta.stock_descontado = True
         venta.save(update_fields=['stock_descontado'])
 
@@ -112,7 +112,7 @@ def _sincronizar_stock_venta(venta, revertir=False, usuario=None):
             if d.producto_id:
                 prod = Producto.objects.select_for_update().filter(pk=d.producto_id).first()
                 if prod:
-                    inventario.reintegrar_venta(venta, prod, d.cantidad, usuario)
+                    inventario.reintegrar_detalle(d, prod)
         venta.stock_descontado = False
         if not revertir:
             venta.save(update_fields=['stock_descontado'])

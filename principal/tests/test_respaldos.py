@@ -210,3 +210,46 @@ class EnlaceRecuperacionTests(BaseRespaldoTests):
 
     def test_pagina_de_recuperacion_carga(self):
         self.assertEqual(self.client.get(reverse('password_reset')).status_code, 200)
+
+
+class CopiaConKardexTests(BaseRespaldoTests):
+    """Las copias hechas antes de quitar el kardex se siguen pudiendo restaurar."""
+
+    def test_copia_antigua_pasa_mermas_y_lotes_de_venta(self):
+        from principal.models import LoteProducto, Merma
+        lote = LoteProducto.objects.create(producto=self.naranja, cantidad_inicial=Decimal('10'),
+                                           cantidad_disponible=Decimal('8'), costo_unitario=Decimal('800'))
+        paquete = respaldos.leer_respaldo(respaldos.crear_respaldo(CLAVE), CLAVE)
+        base = {'producto': self.naranja.pk, 'lote': lote.pk, 'fecha': '2026-11-30T12:00:00Z', 'motivo': '',
+                'saldo': '0', 'costo_unitario': '800.00', 'venta': None, 'pedido': None, 'usuario': None, 'nota': ''}
+        paquete['datos'] += [
+            {'model': 'principal.movimientoinventario', 'pk': 1,
+             'fields': {**base, 'tipo': 'merma', 'cantidad': '-1.500', 'usuario': self.admin.pk, 'nota': 'Golpe'}},
+            {'model': 'principal.movimientoinventario', 'pk': 2,
+             'fields': {**base, 'tipo': 'venta', 'cantidad': '-2.000', 'venta': self.venta.pk}},
+            {'model': 'principal.movimientoinventario', 'pk': 3,
+             'fields': {**base, 'tipo': 'entrada', 'cantidad': '10.000'}},
+        ]
+
+        respaldos.restaurar_respaldo(paquete)
+
+        merma = Merma.objects.get()
+        self.assertEqual((merma.cantidad, merma.motivo, merma.lote_id, merma.usuario, merma.nota),
+                         (Decimal('1.500'), 'otro', lote.pk, self.admin, 'Golpe'))
+        self.assertEqual(DetalleVenta.objects.get().lotes_salida, [{'lote': lote.pk, 'cantidad': '2.000'}])
+
+    def test_copia_sin_kardex_no_cambia(self):
+        datos = [{'model': 'principal.categoria', 'pk': 1, 'fields': {'nombre': 'X'}}]
+        self.assertIs(respaldos.convertir_kardex_antiguo(datos), datos)
+
+    def test_venta_devuelta_en_el_kardex_no_se_anota(self):
+        datos = [
+            {'model': 'principal.detalleventa', 'pk': 5, 'fields': {'venta': 9, 'producto': 3, 'cantidad': '2.000'}},
+            {'model': 'principal.movimientoinventario', 'pk': 1,
+             'fields': {'tipo': 'venta', 'venta': 9, 'producto': 3, 'lote': 4, 'cantidad': '-2.000'}},
+            {'model': 'principal.movimientoinventario', 'pk': 2,
+             'fields': {'tipo': 'devolucion', 'venta': 9, 'producto': 3, 'lote': 4, 'cantidad': '2.000'}},
+        ]
+        resultado = respaldos.convertir_kardex_antiguo(datos)
+        self.assertEqual([f['model'] for f in resultado], ['principal.detalleventa'])
+        self.assertNotIn('lotes_salida', resultado[0]['fields'])

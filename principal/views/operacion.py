@@ -5,7 +5,7 @@
 #                 Cada cobro trae una referencia (ref_caja): si la misma venta llega dos
 #                 veces (reintento sin conexión, doble clic) se devuelve la que ya existe.
 #   - Impresión:  habladores (etiquetas de precio) y cierre del día (pantalla, PDF y Excel).
-# Reutiliza la lógica de stock de views/ventas.py (descuento por lotes y kardex).
+# Reutiliza la lógica de stock de views/ventas.py (descuento por lotes).
 # ==============================================================================
 
 import json
@@ -25,7 +25,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_GET, require_POST
 
-from ..models import DetalleVenta, MovimientoInventario as Mov, Producto, Venta
+from ..models import DetalleVenta, Merma, Producto, Venta
 from ..permisos import personal_requerido
 from ..servicios.numeros import decimal_finito
 from .ventas import _guardar_detalles_venta, _sincronizar_stock_venta
@@ -267,7 +267,7 @@ def _datos_cierre(fecha):
             costo += d.costo_total
 
     mermas = list(
-        Mov.objects.filter(tipo=Mov.MERMA, fecha__gte=_inicio_dia(fecha), fecha__lt=_inicio_dia(fecha + timedelta(days=1)))
+        Merma.objects.filter(fecha__gte=_inicio_dia(fecha), fecha__lt=_inicio_dia(fecha + timedelta(days=1)))
         .select_related('producto', 'usuario').order_by('fecha')
     )
     efectivo = por_medio.get('Efectivo', [0, Decimal('0')])[1]

@@ -42,7 +42,7 @@
     resumen: ['Resumen', 'Cómo va el negocio y qué necesita atención'],
     caja: ['Caja', 'Cobra en el mostrador: busca o pasa el lector, suma y calcula el cambio'],
     inventario: ['Inventario', 'Productos, existencias, costos y precios'],
-    bodega: ['Bodega', 'Vencimientos por lote, mermas, qué pedir y kardex de cada producto'],
+    bodega: ['Bodega', 'Vencimientos por lote, mermas y qué pedir'],
     ventas: ['Ventas', 'Historial de ventas y cómo pagan los clientes'],
     proveedores: ['Proveedores', 'Pedido del día, recepción de mercancía y pagos'],
     usuarios: ['Usuarios', 'Personal con acceso al panel y sus roles'],
@@ -640,7 +640,6 @@
         <td>${cambio}</td>
         <td class="acciones">
           <button type="button" class="pn-icon-btn" data-detalle aria-expanded="${abierto}" title="Ver bulto y merma">Detalle</button>
-          <button type="button" class="pn-icon-btn" data-id="${Number(p.id)}" onclick="abrirKardexProducto(${Number(p.id)})" title="Entradas, salidas, lotes y mermas de este producto">Kardex</button>
           <button type="button" class="pn-icon-btn"
             data-id="${Number(p.id)}" data-codigo="${esc(p.codigo_original)}" data-tipo="${esc(p.tipo_item || 'P')}"
             data-proveedor="${p.proveedor_id ?? ''}" data-nombre="${esc(p.nombre)}" data-categoria="${p.categoria_id ?? ''}"
@@ -1149,7 +1148,7 @@
       renderConteosInventario();
       llenarListasProductos();
 
-      // La sección Bodega vuelve a pedir su pestaña abierta (vencimientos, kardex…).
+      // La sección Bodega vuelve a pedir su pestaña abierta (vencimientos, mermas…).
       document.dispatchEvent(new CustomEvent('panel:datos-actualizados', { detail: { productos: data.productos_resumen, pendientes: data.pendientes } }));
 
       if (firma !== estado.firmaOperacion) {

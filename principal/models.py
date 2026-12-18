@@ -884,6 +884,9 @@ class DetalleVenta(models.Model):
     precio_unitario = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"), verbose_name="Precio Unitario")
     costo_unitario = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"), verbose_name="Costo Unitario Real")
     subtotal = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"), verbose_name="Subtotal Línea")
+    # De qué lotes salió lo vendido: [{"lote": 12, "cantidad": "1.500"}, ...]. Al anular la venta,
+    # lo vendido regresa a esos mismos lotes. Lo escribe servicios/inventario.py.
+    lotes_salida = models.JSONField(default=list, blank=True, verbose_name="Lotes de donde salió")
 
     class Meta:
         verbose_name = "Detalle de Venta"
@@ -910,10 +913,10 @@ class DetalleVenta(models.Model):
 
 
 # ==============================================================================
-# 6. BODEGA: LOTES Y KARDEX
-# Cada entrada de mercancía crea un lote con su fecha de vencimiento; cada cambio
-# de stock (venta, devolución, compra, merma o conteo) deja un movimiento en el
-# kardex con el saldo que quedó. Se escriben solo desde servicios/inventario.py.
+# 6. BODEGA: LOTES Y MERMAS
+# Cada entrada de mercancía crea un lote con su fecha de vencimiento; las salidas
+# (venta, merma, conteo a la baja) se toman del lote que vence primero. Se escriben
+# solo desde servicios/inventario.py.
 # ==============================================================================
 class LoteProducto(models.Model):
     id_lote = models.BigAutoField(primary_key=True)
@@ -955,22 +958,9 @@ class LoteProducto(models.Model):
         return f"{self.codigo} {self.producto.nombre}: {self.cantidad_disponible} (vence {vence})"
 
 
-class MovimientoInventario(models.Model):
-    ENTRADA = "entrada"
-    INICIAL = "inicial"
-    VENTA = "venta"
-    DEVOLUCION = "devolucion"
-    MERMA = "merma"
-    AJUSTE = "ajuste"
-    TIPO_CHOICES = [
-        (ENTRADA, "Entrada de mercancía"),
-        (INICIAL, "Stock inicial"),
-        (VENTA, "Venta"),
-        (DEVOLUCION, "Venta anulada (regresa al stock)"),
-        (MERMA, "Merma"),
-        (AJUSTE, "Ajuste por conteo"),
-    ]
-    MOTIVO_MERMA_CHOICES = [
+class Merma(models.Model):
+    """Mercancía que se pierde (se venció, se dañó, se pasó de madura…). Resta stock del lote."""
+    MOTIVO_CHOICES = [
         ("vencido", "Se venció"),
         ("danado", "Golpeado o dañado"),
         ("maduro", "Se pasó de maduro"),
@@ -979,56 +969,43 @@ class MovimientoInventario(models.Model):
         ("otro", "Otro motivo"),
     ]
 
-    id_movimiento = models.BigAutoField(primary_key=True)
+    id_merma = models.BigAutoField(primary_key=True)
     producto = models.ForeignKey(
-        Producto, on_delete=models.CASCADE, related_name="movimientos", verbose_name="Producto"
+        Producto, on_delete=models.PROTECT, related_name="mermas", verbose_name="Producto"
     )
     lote = models.ForeignKey(
-        LoteProducto, on_delete=models.SET_NULL, null=True, blank=True, related_name="movimientos",
+        LoteProducto, on_delete=models.SET_NULL, null=True, blank=True, related_name="mermas",
         verbose_name="Lote",
     )
     fecha = models.DateTimeField(default=timezone.now, verbose_name="Fecha")
-    tipo = models.CharField(max_length=12, choices=TIPO_CHOICES, verbose_name="Tipo")
-    motivo = models.CharField(
-        max_length=12, choices=MOTIVO_MERMA_CHOICES, blank=True, default="", verbose_name="Motivo de la merma"
-    )
-    cantidad = models.DecimalField(
-        max_digits=12, decimal_places=3, verbose_name="Cantidad", help_text="Positiva si entra, negativa si sale."
-    )
-    saldo = models.DecimalField(max_digits=12, decimal_places=3, verbose_name="Stock después del movimiento")
+    motivo = models.CharField(max_length=12, choices=MOTIVO_CHOICES, verbose_name="Motivo")
+    cantidad = models.DecimalField(max_digits=12, decimal_places=3, verbose_name="Cantidad perdida")
     costo_unitario = models.DecimalField(
         max_digits=12, decimal_places=2, default=Decimal("0.00"), verbose_name="Costo unitario"
     )
-    venta = models.ForeignKey(
-        Venta, on_delete=models.SET_NULL, null=True, blank=True, related_name="movimientos", verbose_name="Venta"
-    )
-    pedido = models.ForeignKey(
-        "PedidoProveedor", on_delete=models.SET_NULL, null=True, blank=True, related_name="movimientos",
-        verbose_name="Pedido a proveedor",
-    )
     usuario = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
-        related_name="movimientos_inventario", verbose_name="Registrado por",
+        related_name="mermas_registradas", verbose_name="Registrada por",
     )
     nota = models.CharField(max_length=200, blank=True, default="", verbose_name="Nota")
 
     class Meta:
-        verbose_name = "Movimiento de inventario (kardex)"
-        verbose_name_plural = "Kardex de inventario"
-        db_table = "movimientos_inventario"
-        ordering = ["-fecha", "-id_movimiento"]
+        verbose_name = "Merma"
+        verbose_name_plural = "Mermas"
+        db_table = "mermas"
+        ordering = ["-fecha", "-id_merma"]
         indexes = [
-            models.Index(fields=["producto", "fecha"], name="mov_prod_fecha_idx"),
-            models.Index(fields=["tipo", "fecha"], name="mov_tipo_fecha_idx"),
+            models.Index(fields=["fecha"], name="mermas_fecha_idx"),
+            models.Index(fields=["producto", "fecha"], name="mermas_prod_fecha_idx"),
         ]
 
     @property
     def valor(self):
-        """Valor a costo del movimiento (positivo), p. ej. lo que se perdió en una merma."""
-        return round(abs(self.cantidad) * self.costo_unitario, 2)
+        """Lo que se perdió, a costo."""
+        return round(self.cantidad * self.costo_unitario, 2)
 
     def __str__(self):
-        return f"{self.get_tipo_display()} {self.producto.nombre}: {self.cantidad:+} → {self.saldo}"
+        return f"Merma {self.producto.nombre}: {self.cantidad} ({self.get_motivo_display()})"
 
 
 # ==============================================================================

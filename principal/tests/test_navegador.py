@@ -26,7 +26,7 @@ from django.test import tag
 from django.test.testcases import LiveServerThread
 from django.utils import timezone
 
-from principal.models import Categoria, MovimientoInventario as Mov, Producto, Venta
+from principal.models import Categoria, DetalleVenta, Merma, Producto, Venta
 
 try:
     from playwright.sync_api import Error as ErrorPlaywright, Response, expect, sync_playwright
@@ -231,7 +231,7 @@ class NavegadorTests(StaticLiveServerTestCase):
         self.mango.refresh_from_db()
         self.arroz.refresh_from_db()
         self.assertEqual((self.mango.stock_actual, self.arroz.stock_actual), (Decimal('18'), Decimal('29')))
-        self.assertEqual(Mov.objects.filter(venta=venta, tipo=Mov.VENTA).count(), 2)
+        self.assertEqual(DetalleVenta.objects.filter(venta=venta).count(), 2)
 
         # La venta aparece en el historial de Ventas sin recargar la página (datos en vivo).
         pagina.click('.pn-nav-item[data-section="ventas"]')
@@ -286,7 +286,7 @@ class NavegadorTests(StaticLiveServerTestCase):
         self.captura(pagina, 'recibo_58mm')
         self.assertEqual(self.errores, [])
 
-    def test_bodega_entrada_lote_merma_y_kardex(self):
+    def test_bodega_entrada_lote_y_merma(self):
         pagina = self.entrar(self.abrir(), '/dashboard/#bodega')
         expect(pagina.locator('#seccion-bodega')).to_be_visible()
 
@@ -306,24 +306,21 @@ class NavegadorTests(StaticLiveServerTestCase):
         # Merma de ese producto (sale del lote que vence primero).
         pagina.click('[data-bd-accion="merma"]')
         pagina.select_option('#bdCampoProducto', str(self.mango.pk))
+        # El formulario ofrece los lotes del producto (consulta /dashboard/bodega/lotes/<id>/).
+        expect(pagina.locator('#bdCampoLote option')).to_have_count(2)
         pagina.fill('#bdCampoCantidad', '1.5')
         pagina.select_option('#bdCampoMotivo', 'maduro')
         pagina.click('#bdFormGuardar')
         expect(pagina.locator('#modalBodega')).not_to_have_class(re.compile('open'))
         pagina.click('.pn-tab[data-tab="mermas"]')
-        expect(pagina.locator('#bdTablaMermas tbody')).to_contain_text('Mango Tommy')
+        fila_merma = pagina.locator('#bdTablaMermas tbody tr', has_text='Mango Tommy')
+        expect(fila_merma).to_contain_text('1,5')
+        expect(pagina.locator('.pn-tab[data-tab="kardex"]')).to_have_count(0)
         self.captura(pagina, 'bodega_mermas')
-
-        pagina.click('.pn-tab[data-tab="kardex"]')
-        pagina.select_option('#bdKardexProducto', str(self.mango.pk))
-        tabla = pagina.locator('#bdTablaKardex tbody')
-        expect(tabla).to_contain_text('Merma')
-        expect(tabla).to_contain_text('Entrada')
-        self.captura(pagina, 'bodega_kardex')
 
         self.mango.refresh_from_db()
         self.assertEqual(self.mango.stock_actual, Decimal('24.5'))
-        self.assertEqual(Mov.objects.filter(producto=self.mango, tipo=Mov.MERMA).count(), 1)
+        self.assertEqual(Merma.objects.filter(producto=self.mango).count(), 1)
         self.assertEqual(self.errores, [])
 
     def test_inventario_editar_dias_en_buen_estado(self):
@@ -392,7 +389,7 @@ class NavegadorTests(StaticLiveServerTestCase):
         pagina.click('#btnDashboardMenu')
         pagina.click('.pn-nav-item[data-section="bodega"]')
         pestanas = pagina.locator('#seccion-bodega .pn-tab:visible')
-        expect(pestanas).to_have_count(4)
+        expect(pestanas).to_have_count(3)
         self.assertTrue(pestanas.evaluate_all('tabs => tabs.every(t => t.scrollWidth <= t.clientWidth + 1)'))
         self.assertEqual(self.errores, [])
 

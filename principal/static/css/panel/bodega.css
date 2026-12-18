@@ -25,7 +25,6 @@
   border: 1px solid var(--pn-border-strong); border-radius: 9px; background: var(--pn-surface);
   font: inherit; font-weight: 600; color: var(--pn-text);
 }
-#bdKardexProducto { min-width: 220px; max-width: 340px; }
 .bd-nota { margin: -4px 0 12px; font-size: 13px; }
 .bd-h3 { margin: 18px 0 10px; font-size: 13px; font-weight: 750; color: var(--pn-text-2); text-transform: uppercase; letter-spacing: 0.03em; }
 
@@ -60,6 +59,5 @@
 @media (max-width: 760px) {
   .bd-grid { grid-template-columns: minmax(0, 1fr); }
   .bd-campo { white-space: normal; }
-  #bdKardexProducto { min-width: 0; max-width: 100%; }
   .bd-acciones .pn-btn { flex: 1 1 calc(50% - 8px); justify-content: center; }
 }

@@ -147,12 +147,11 @@ Menú **Inventario**: todos los productos con su stock, costo, precio y margen.
 
 * **Precio de venta:** se calcula desde el costo del bulto descontando la merma y redondeando a $100. Si cambia, el producto aparece en *Precios que cambiaron*.
 * **Imprimir habladores:** el botón de arriba abre las etiquetas de precio (3 × 3 por hoja carta) de los productos cuyo precio cambió, listas para imprimir y poner en la vitrina.
-* **Kardex** (en cada fila): todas las entradas y salidas de ese producto.
 * **Descargar Excel (CSV)** baja el inventario completo.
 
 ## 6. Bodega
 
-Menú **Bodega**: vencimientos por lote, qué pedir, mermas y kardex.
+Menú **Bodega**: vencimientos por lote, qué pedir y mermas.
 
 ### Colores de vencimiento
 
@@ -168,12 +167,11 @@ Las ventas y mermas **salen primero del lote que vence antes**.
 
 * **+ Entrada de mercancía:** elija el producto, la cantidad que llegó, la **fecha de vencimiento** (se propone sola con los días en buen estado) y, si quiere, el costo. Crea un lote nuevo y suma al stock.
 * **Registrar merma:** producto, cantidad perdida, **motivo** (se venció, golpeado o dañado, se pasó de maduro, pérdida o robo, consumo interno o muestra, otro) y, si quiere, de qué lote sale.
-* **Conteo físico:** escriba lo que contó en la bodega; el sistema ajusta el stock y deja la diferencia en el kardex.
+* **Conteo físico:** escriba lo que contó en la bodega; el sistema deja el stock igual a lo contado. Si contó menos, la diferencia sale del lote que vence primero.
 * En cada lote de la tabla:
   * **Merma:** registra una pérdida de ese lote.
   * **Cambiar fecha:** corrige la fecha de vencimiento (déjela vacía si el lote no vence).
   * **Dar de baja:** saca todo lo que queda del lote como merma por vencimiento (pide confirmación).
-  * **Kardex:** muestra los movimientos del producto.
 
 ### Qué pedir
 
@@ -187,14 +185,6 @@ Pestaña **Qué pedir**: sugiere cuánto pedir según lo que se vende cada día 
 Pestaña **Mermas**: lo que se perdió en 7, 14 o 30 días, valorado a costo, por motivo y por producto, con las mermas recientes.
 
 ![Mermas](img/bodega_mermas.png)
-
-### Kardex
-
-Pestaña **Kardex**: elija un producto y verá cada movimiento (entrada, venta, venta anulada, merma, ajuste por conteo) con la cantidad, el **saldo** que quedó, quién lo hizo y cuándo. Es como el extracto de una cuenta bancaria, pero en kilos o unidades.
-
-* **Descargar kardex (CSV, 30 días)** baja todos los movimientos del último mes.
-
-![Kardex de un producto](img/bodega_kardex.png)
 
 ## 7. Proveedores y recepción de pedidos
 
@@ -276,6 +266,6 @@ Rojo: vencido o vence hoy o mañana. Amarillo: vence en los próximos 3 días.
 | No deja **iniciar sesión** | Revise mayúsculas y el usuario. Tras 5 intentos fallidos espere 15 minutos. Si no recuerda la contraseña, pida un enlace de clave al administrador. |
 | El lector de barras **no agrega nada** | Haga clic en el buscador de la caja (o pulse F2) antes de pasar el lector. Revise que el código del producto sea igual al del código de barras. |
 | El **ticket no se imprime** al cobrar | Permita las ventanas emergentes para esta página en el navegador, o use **Imprimir recibo**. |
-| Un número del panel **no cuadra** | Espere unos segundos (el panel se actualiza solo) o recargue la página. Si sigue mal, revise el kardex del producto. |
+| Un número del panel **no cuadra** | Espere unos segundos (el panel se actualiza solo) o recargue la página. Si sigue mal, haga un **conteo físico** del producto en Bodega. |
 | Aparece la página de error **«Interrupción en la cosecha»** (error 500) | Anote qué estaba haciendo y la hora, y avise al administrador. No repita la acción varias veces. |
 | Se borró algo por error | El administrador puede **restaurar una copia de seguridad** (se pierde lo hecho después de esa copia). |

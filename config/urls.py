@@ -66,8 +66,7 @@ from principal.views import (
     vencimientos_api,
     mermas_api,
     reabastecer_api,
-    kardex_api,
-    exportar_kardex_csv,
+    lotes_producto_api,
     registrar_merma_api,
     registrar_entrada_api,
     registrar_conteo_api,
@@ -146,12 +145,11 @@ urlpatterns = [
     path('dashboard/venta/<int:id_venta>/eliminar/', eliminar_venta_dashboard, name='dashboard_eliminar_venta'),
     path('dashboard/venta/<int:id_venta>/recibo/', recibo_venta_view, name='dashboard_recibo_venta'),
 
-    # --- Bodega: vencimientos, mermas, reabastecimiento y kardex (JSON para bodega.js) ---
+    # --- Bodega: vencimientos, mermas y reabastecimiento (JSON para bodega.js) ---
     path('dashboard/bodega/vencimientos/', vencimientos_api, name='bodega_vencimientos'),
     path('dashboard/bodega/mermas/', mermas_api, name='bodega_mermas'),
     path('dashboard/bodega/reabastecer/', reabastecer_api, name='bodega_reabastecer'),
-    path('dashboard/bodega/kardex/<int:id_producto>/', kardex_api, name='bodega_kardex'),
-    path('dashboard/bodega/kardex/exportar/', exportar_kardex_csv, name='bodega_kardex_csv'),
+    path('dashboard/bodega/lotes/<int:id_producto>/', lotes_producto_api, name='bodega_lotes_producto'),
     path('dashboard/bodega/merma/', registrar_merma_api, name='bodega_merma'),
     path('dashboard/bodega/entrada/', registrar_entrada_api, name='bodega_entrada'),
     path('dashboard/bodega/conteo/', registrar_conteo_api, name='bodega_conteo'),

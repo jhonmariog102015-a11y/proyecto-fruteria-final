@@ -165,6 +165,7 @@ erDiagram
         decimal precio_unitario
         decimal costo_unitario
         decimal subtotal
+        jsonfield lotes_salida
     }
     lotes_productos {
         bigint id_lote PK
@@ -178,18 +179,14 @@ erDiagram
         decimal costo_unitario
         varchar200 nota
     }
-    movimientos_inventario {
-        bigint id_movimiento PK
+    mermas {
+        bigint id_merma PK
         bigint producto_id FK "→ productos"
         bigint lote_id FK "opcional, → lotes_productos"
         datetime fecha
-        varchar12 tipo
         varchar12 motivo
         decimal cantidad
-        decimal saldo
         decimal costo_unitario
-        int venta_id FK "opcional, → ventas"
-        bigint pedido_id FK "opcional, → pedidos_proveedores"
         int usuario_id FK "opcional, → auth_user"
         varchar200 nota
     }
@@ -208,11 +205,9 @@ erDiagram
     lotes_productos }o--|| productos : "producto"
     lotes_productos }o--o| proveedores : "proveedor"
     lotes_productos }o--o| pedidos_proveedores : "pedido"
-    movimientos_inventario }o--|| productos : "producto"
-    movimientos_inventario }o--o| lotes_productos : "lote"
-    movimientos_inventario }o--o| ventas : "venta"
-    movimientos_inventario }o--o| pedidos_proveedores : "pedido"
-    movimientos_inventario }o--o| auth_user : "usuario"
+    mermas }o--|| productos : "producto"
+    mermas }o--o| lotes_productos : "lote"
+    mermas }o--o| auth_user : "usuario"
 ```
 <!-- fin diagrama -->
 
@@ -230,16 +225,14 @@ erDiagram
 | `historial_mercados_proveedores` | Copia del pedido de cada mercado (precio, cantidades, pagos) para comparar proveedores y precios entre mercados. |
 | `clientes` | Clientes registrados. Las ventas los guardan en `ventas.id_cliente` como un número sin llave foránea (la venta de mostrador es «Consumidor final»). |
 | `ventas` | Cada venta: cajero (`id_usuario_cajero`), canal, medio de pago, subtotal, descuento, total, estado (Completada, Pendiente o Anulada), si ya descontó el stock, el efectivo recibido y la referencia de la caja (`ref_caja`, única: evita que una venta enviada dos veces sin conexión se registre dos veces). |
-| `detalles_venta` | Las líneas de cada venta: producto, cantidad, precio y costo del momento. Guardan el nombre del producto para que la venta no cambie si el producto se renombra. |
+| `detalles_venta` | Las líneas de cada venta: producto, cantidad, precio y costo del momento. Guardan el nombre del producto para que la venta no cambie si el producto se renombra, y en `lotes_salida` de qué lotes salió lo vendido. |
 | `lotes_productos` | Cada entrada de mercancía con su fecha de vencimiento y lo que queda de ella. Puede venir de un pedido a proveedor. |
-| `movimientos_inventario` | El **kardex**: cada cambio de stock (entrada, stock inicial, venta, venta anulada, merma o ajuste por conteo) con la cantidad, el saldo que quedó, el costo, quién lo hizo y, si aplica, el lote, la venta o el pedido de origen. |
+| `mermas` | Lo que se perdió (se venció, se dañó, se pasó de maduro…): producto, lote de donde salió, cantidad, costo, motivo y quién la registró. Alimenta el informe de mermas, el cierre del día y la sugerencia de qué pedir. |
 
-## Cómo se relacionan el kardex, los lotes y las ventas
+## Cómo se relacionan los lotes, las ventas y las mermas
 
-1. **Entra mercancía** (recepción de un pedido o «Entrada de mercancía» en Bodega): se crea un registro en `lotes_productos` con la cantidad y la fecha de vencimiento, y un movimiento `entrada` en `movimientos_inventario` que apunta a ese lote (y al pedido, si lo hay). `productos.stock_actual` sube.
-2. **Se vende** (Caja o Ventas): la venta crea sus `detalles_venta` y, al quedar *Completada*, un movimiento `venta` por cada producto que apunta a la venta. Las unidades salen primero del lote que vence antes (`lotes_productos.cantidad_disponible` baja) y `productos.stock_actual` baja.
-3. **Se anula la venta**: un movimiento `devolucion` devuelve las mismas cantidades a los mismos lotes.
-4. **Se pierde mercancía** (merma) o **se cuenta la bodega** (conteo físico): movimientos `merma` o `ajuste`, con el motivo de la merma y su valor a costo.
-5. En cada movimiento, `saldo` es el stock que quedó después; así el kardex de un producto se puede leer como un extracto bancario.
-
-Por eso `movimientos_inventario` tiene llaves opcionales a `lotes_productos`, `ventas`, `pedidos_proveedores` y `auth_user`: cada movimiento usa solo las que corresponden a su tipo.
+1. **Entra mercancía** (recepción de un pedido o «Entrada de mercancía» en Bodega): se crea un registro en `lotes_productos` con la cantidad y la fecha de vencimiento (y el pedido de origen, si lo hay). `productos.stock_actual` sube.
+2. **Se vende** (Caja o Ventas): la venta crea sus `detalles_venta` y, al quedar *Completada*, las unidades salen primero del lote que vence antes (`lotes_productos.cantidad_disponible` baja) y `productos.stock_actual` baja. Cada línea anota en `lotes_salida` de qué lotes salió.
+3. **Se anula la venta**: lo vendido regresa a los mismos lotes que dice `lotes_salida`.
+4. **Se pierde mercancía** (merma): se registra en `mermas` con el motivo y su valor a costo, y sale del lote que vence primero (o del lote elegido).
+5. **Se cuenta la bodega** (conteo físico): el stock queda igual a lo contado; si falta, la diferencia sale de los lotes que vencen primero.

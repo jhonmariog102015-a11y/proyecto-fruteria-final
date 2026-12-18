@@ -14,7 +14,9 @@
 import gzip
 import json
 import os
+from collections import defaultdict
 from datetime import datetime
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from cryptography.exceptions import InvalidTag
@@ -28,7 +30,7 @@ from django.db import connection, transaction
 from django.utils import timezone
 
 from ..models import (
-    Categoria, Cliente, DetalleVenta, HistorialMercadoProveedor, LoteProducto, MovimientoInventario,
+    Categoria, Cliente, DetalleVenta, HistorialMercadoProveedor, LoteProducto, Merma,
     PedidoProveedor, PerfilUsuario, Producto, Proveedor, RegistroLogin, Venta, recalcular_resumen_ventas,
 )
 from .metricas import invalidar_cache_metricas
@@ -43,7 +45,7 @@ TAMANO_MAXIMO_ARCHIVO = 50 * 1024 * 1024  # 50 MB
 # Orden en que se guardan y se cargan los datos (primero lo que otros referencian).
 MODELOS_RESPALDO = [
     Group, User, PerfilUsuario, RegistroLogin, Cliente, Categoria, Proveedor, Producto,
-    PedidoProveedor, HistorialMercadoProveedor, Venta, DetalleVenta, LoteProducto, MovimientoInventario,
+    PedidoProveedor, HistorialMercadoProveedor, Venta, DetalleVenta, LoteProducto, Merma,
 ]
 
 # Nombres legibles para el resumen que ve el administrador antes de restaurar.
@@ -59,7 +61,7 @@ NOMBRES_RESUMEN = {
     'principal.cliente': 'Clientes',
     'principal.registrologin': 'Registros de acceso',
     'principal.loteproducto': 'Lotes de bodega',
-    'principal.movimientoinventario': 'Movimientos del kardex',
+    'principal.merma': 'Mermas',
 }
 
 
@@ -157,13 +159,76 @@ def resumen(paquete):
     }
 
 
+def _decimal(valor):
+    try:
+        return Decimal(str(valor))
+    except (InvalidOperation, TypeError, ValueError):
+        return Decimal('0')
+
+
+def convertir_kardex_antiguo(datos):
+    """
+    Las copias hechas antes de quitar el kardex traen filas 'principal.movimientoinventario'.
+    Se convierten al formato actual: las mermas pasan a 'principal.merma' y las salidas por
+    venta se anotan en cada línea de venta (lotes_salida), para que anular esas ventas
+    devuelva lo vendido a sus lotes. El resto de movimientos se descarta.
+    """
+    if not any(isinstance(f, dict) and f.get('model') == 'principal.movimientoinventario' for f in datos):
+        return datos
+
+    resultado = []
+    netos = defaultdict(Decimal)  # (venta, producto, lote) -> cantidad neta (negativa = salió)
+    for fila in datos:
+        if not isinstance(fila, dict) or fila.get('model') != 'principal.movimientoinventario':
+            resultado.append(fila)
+            continue
+        campos = fila.get('fields') or {}
+        if campos.get('tipo') == 'merma':
+            resultado.append({'model': 'principal.merma', 'pk': fila.get('pk'), 'fields': {
+                'producto': campos.get('producto'),
+                'lote': campos.get('lote'),
+                'fecha': campos.get('fecha'),
+                'motivo': campos.get('motivo') or 'otro',
+                'cantidad': str(abs(_decimal(campos.get('cantidad')))),
+                'costo_unitario': campos.get('costo_unitario') or '0.00',
+                'usuario': campos.get('usuario'),
+                'nota': campos.get('nota') or '',
+            }})
+        elif campos.get('tipo') in ('venta', 'devolucion') and campos.get('venta') and campos.get('lote'):
+            netos[(campos['venta'], campos.get('producto'), campos['lote'])] += _decimal(campos.get('cantidad'))
+
+    salidas = defaultdict(list)  # (venta, producto) -> [[lote, cantidad que salió], ...]
+    for (venta, producto, lote), neto in sorted(netos.items(), key=lambda x: str(x[0])):
+        if neto < 0:
+            salidas[(venta, producto)].append([lote, -neto])
+    detalles = sorted((f for f in resultado if isinstance(f, dict) and f.get('model') == 'principal.detalleventa'),
+                      key=lambda f: f.get('pk') or 0)
+    for detalle in detalles:
+        campos = detalle.setdefault('fields', {})
+        pendientes = salidas.get((campos.get('venta'), campos.get('producto')))
+        if not pendientes:
+            continue
+        falta, asignados = _decimal(campos.get('cantidad')), []
+        for par in pendientes:
+            if falta <= 0:
+                break
+            tomar = min(falta, par[1])
+            if tomar > 0:
+                asignados.append({'lote': par[0], 'cantidad': str(tomar.quantize(Decimal('0.001')))})
+                par[1] -= tomar
+                falta -= tomar
+        campos['lotes_salida'] = asignados
+    return resultado
+
+
 @transaction.atomic
 def restaurar_respaldo(paquete):
     """
     Reemplaza TODOS los datos de la tienda por los de la copia, en una sola transacción:
     si algo falla no se cambia nada. Conserva los mismos números (ventas #VTA-, productos).
     """
-    objetos = list(serializers.deserialize('json', json.dumps(paquete['datos']), handle_forward_references=True))
+    datos = convertir_kardex_antiguo(paquete['datos'])
+    objetos = list(serializers.deserialize('json', json.dumps(datos), handle_forward_references=True))
     modelos_permitidos = set(MODELOS_RESPALDO)
     if any(type(o.object) not in modelos_permitidos for o in objetos):
         raise ErrorRespaldo('La copia contiene datos que no pertenecen a la tienda.')

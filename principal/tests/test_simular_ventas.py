@@ -38,14 +38,14 @@ class SimularVentasTests(TestCase):
         m = _calcular_metricas_reales()
         self.assertGreater(m['periodos_comparados']['general']['ganancia'], 0)
         # La bodega queda con lotes en distintos colores y mermas, sin cambiar el stock.
-        from principal.models import LoteProducto, MovimientoInventario
+        from principal.models import LoteProducto, Merma
         from principal.servicios.inventario import nivel_vencimiento
         self.assertIn('lotes en bodega', salida)
         niveles = {nivel_vencimiento(l.fecha_vencimiento) for l in LoteProducto.objects.all()}
         self.assertGreaterEqual(len(niveles), 2)
         for p in Producto.objects.filter(lotes__isnull=False).distinct():
             self.assertEqual(sum(l.cantidad_disponible for l in p.lotes.all()), p.stock_actual)
-        self.assertTrue(MovimientoInventario.objects.filter(tipo='merma').exists())
+        self.assertTrue(Merma.objects.filter(cantidad__gt=0).exists())
         # Volver a simular no duplica los lotes.
         antes = LoteProducto.objects.count()
         self._simular('--dias', '2', '--semilla', '4')

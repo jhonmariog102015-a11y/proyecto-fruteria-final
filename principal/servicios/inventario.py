@@ -1,12 +1,13 @@
 # ==============================================================================
 # SERVICIO DE BODEGA - principal/servicios/inventario.py
-# Único lugar que cambia el stock: cada cambio queda en el kardex
-# (MovimientoInventario) y mueve los lotes que correspondan.
+# Único lugar que cambia el stock y mueve los lotes que correspondan.
 #
 #   - Las entradas de mercancía crean un lote con su fecha de vencimiento.
 #   - Las salidas (venta, merma, conteo a la baja) se toman de los lotes que
 #     vencen primero (FEFO). Lo que no alcance a cubrir un lote queda "sin lote".
-#   - Al anular una venta, lo vendido regresa a los mismos lotes de donde salió.
+#   - Cada línea de venta guarda de qué lotes salió (DetalleVenta.lotes_salida):
+#     al anular la venta, lo vendido regresa a esos mismos lotes.
+#   - Las mermas quedan registradas (modelo Merma) para el informe de pérdidas.
 #
 # Quien llama debe estar dentro de transaction.atomic() y haber bloqueado el
 # producto con select_for_update().
@@ -25,7 +26,7 @@ from django.utils import timezone
 from ..models import (
     DetalleVenta,
     LoteProducto,
-    MovimientoInventario as Mov,
+    Merma,
     PedidoProveedor,
     Producto,
 )
@@ -33,7 +34,7 @@ from ..models import (
 TRES_DECIMALES = Decimal('0.001')
 CERO = Decimal('0.000')
 
-MOTIVOS_MERMA = dict(Mov.MOTIVO_MERMA_CHOICES)
+MOTIVOS_MERMA = dict(Merma.MOTIVO_CHOICES)
 # Unidades que se pueden pedir en fracciones; el resto (und, bandeja…) se redondea hacia arriba.
 UNIDADES_FRACCIONABLES = {'kg', 'kilo', 'kilos', 'lb', 'libra', 'libras', 'g', 'gr', 'l', 'lt', 'litro', 'litros'}
 
@@ -68,6 +69,13 @@ def _actualizar_estado(producto):
         producto.estado = 'Disponible'
 
 
+def _guardar_stock(producto, cantidad):
+    """Suma `cantidad` (positiva o negativa) al stock del producto y lo guarda."""
+    producto.stock_actual = _q(_q(producto.stock_actual) + cantidad)
+    _actualizar_estado(producto)
+    producto.save(update_fields=['stock_actual', 'estado'])
+
+
 def vencimiento_sugerido(producto, desde=None):
     """Fecha de vencimiento de un lote que llega hoy, según los días en buen estado del producto."""
     dias = int(producto.vida_util_dias or 0)
@@ -77,7 +85,10 @@ def vencimiento_sugerido(producto, desde=None):
 
 
 def _consumir_lotes(producto, cantidad, lote_preferido=None):
-    """Descuenta `cantidad` de los lotes con existencias (vence primero, sale primero)."""
+    """
+    Descuenta `cantidad` (positiva) de los lotes con existencias (vence primero, sale primero).
+    Devuelve [(lote, cantidad_tomada), ...]; lo que ningún lote cubre va como (None, resto).
+    """
     lotes = list(
         LoteProducto.objects.select_for_update()
         .filter(producto=producto, cantidad_disponible__gt=0)
@@ -86,7 +97,7 @@ def _consumir_lotes(producto, cantidad, lote_preferido=None):
     if lote_preferido is not None:
         lotes.sort(key=lambda lote: lote.pk != lote_preferido.pk)
 
-    partes, restante = [], cantidad
+    partes, restante = [], _q(cantidad)
     for lote in lotes:
         if restante <= CERO:
             break
@@ -100,110 +111,82 @@ def _consumir_lotes(producto, cantidad, lote_preferido=None):
     return partes
 
 
-def mover(producto, cantidad, tipo, *, usuario=None, venta=None, pedido=None, nota='', motivo='',
-          lote=None, fecha_vencimiento=None, costo_unitario=None, proveedor=None, ya_aplicado=False):
-    """
-    Registra un movimiento de `cantidad` (positiva entra, negativa sale) y actualiza el stock.
-
-    - ya_aplicado=True: el stock del producto ya trae el cambio (p. ej. lo guardó un formulario);
-      solo se registra el kardex y los lotes, y quien llama guarda el producto.
-    - lote: en una salida, el lote del que se toma primero; en una devolución, el lote al que regresa.
-    Devuelve la lista de movimientos creados (uno por lote tocado).
-    """
-    cantidad = _q(cantidad)
-    if cantidad == CERO:
-        return []
-    usuario = usuario if getattr(usuario, 'is_authenticated', False) else None
+def _crear_lote(producto, cantidad, *, costo_unitario=None, fecha_vencimiento=None, proveedor=None,
+                pedido=None, nota=''):
+    if fecha_vencimiento is None:
+        fecha_vencimiento = vencimiento_sugerido(producto)
     costo = Decimal(str(costo_unitario if costo_unitario is not None else (producto.costo_compra or 0)))
-    stock_antes = _q(producto.stock_actual) - (cantidad if ya_aplicado else CERO)
-
-    if cantidad > CERO:
-        if tipo in (Mov.ENTRADA, Mov.INICIAL):
-            if fecha_vencimiento is None:
-                fecha_vencimiento = vencimiento_sugerido(producto)
-            lote = LoteProducto.objects.create(
-                producto=producto,
-                proveedor=proveedor or getattr(pedido, 'proveedor', None),
-                pedido=pedido,
-                fecha_vencimiento=fecha_vencimiento,
-                cantidad_inicial=cantidad,
-                cantidad_disponible=cantidad,
-                costo_unitario=costo,
-                nota=nota[:200],
-            )
-            partes = [(lote, cantidad)]
-        elif tipo == Mov.DEVOLUCION and lote is not None:
-            lote.cantidad_disponible = _q(lote.cantidad_disponible + cantidad)
-            lote.save(update_fields=['cantidad_disponible'])
-            partes = [(lote, cantidad)]
-        else:
-            partes = [(None, cantidad)]
-    else:
-        partes = [(l, -c) for l, c in _consumir_lotes(producto, -cantidad, lote)]
-
-    ahora = timezone.now()
-    saldo = stock_antes
-    movimientos = []
-    for lote_mov, parte in partes:
-        saldo = _q(saldo + parte)
-        movimientos.append(Mov(
-            producto=producto, lote=lote_mov, fecha=ahora, tipo=tipo, motivo=motivo,
-            cantidad=parte, saldo=saldo,
-            costo_unitario=lote_mov.costo_unitario if (lote_mov and lote_mov.costo_unitario) else costo,
-            venta=venta, pedido=pedido, usuario=usuario, nota=nota[:200],
-        ))
-    Mov.objects.bulk_create(movimientos)
-
-    if not ya_aplicado:
-        producto.stock_actual = _q(stock_antes + cantidad)
-        _actualizar_estado(producto)
-        producto.save(update_fields=['stock_actual', 'estado'])
-    return movimientos
+    return LoteProducto.objects.create(
+        producto=producto,
+        proveedor=proveedor or getattr(pedido, 'proveedor', None),
+        pedido=pedido,
+        fecha_vencimiento=fecha_vencimiento,
+        cantidad_inicial=cantidad,
+        cantidad_disponible=cantidad,
+        costo_unitario=costo,
+        nota=nota[:200],
+    )
 
 
 # ------------------------------------------------------------------------------
 # Operaciones con nombre (lo que usan las vistas)
 # ------------------------------------------------------------------------------
-def descontar_venta(venta, producto, cantidad, usuario=None):
-    return mover(producto, -_q(cantidad), Mov.VENTA, venta=venta, usuario=usuario,
-                 nota=f'VTA-{venta.pk}', costo_unitario=producto.costo_compra)
+def descontar_detalle(detalle, producto):
+    """
+    Saca del stock lo vendido en una línea de venta (FEFO) y anota en la línea de qué
+    lotes salió, para poder devolverlo a esos mismos lotes si la venta se anula.
+    """
+    cantidad = _q(detalle.cantidad)
+    if cantidad <= CERO:
+        return
+    partes = _consumir_lotes(producto, cantidad)
+    detalle.lotes_salida = [
+        {'lote': lote.pk, 'cantidad': str(tomado)} for lote, tomado in partes if lote is not None
+    ]
+    detalle.save(update_fields=['lotes_salida'])
+    _guardar_stock(producto, -cantidad)
 
 
-def reintegrar_venta(venta, producto, cantidad, usuario=None):
-    """Devuelve lo vendido a los lotes de donde salió; lo que falte entra sin lote."""
-    restante = _q(cantidad)
-    netos = (
-        Mov.objects.filter(venta=venta, producto=producto, tipo__in=(Mov.VENTA, Mov.DEVOLUCION),
-                           lote__isnull=False)
-        .values('lote').annotate(neto=Sum('cantidad')).order_by('lote')
-    )
-    lotes = {lote.pk: lote for lote in LoteProducto.objects.select_for_update().filter(
-        pk__in=[fila['lote'] for fila in netos if fila['neto'] < 0])}
-    movimientos = []
-    for fila in netos:
-        lote = lotes.get(fila['lote'])
-        if restante <= CERO or lote is None:
+def reintegrar_detalle(detalle, producto):
+    """Devuelve lo vendido en la línea a los lotes de donde salió; lo que falte entra sin lote."""
+    restante = _q(detalle.cantidad)
+    if restante <= CERO:
+        return
+    salidas = []
+    for fila in detalle.lotes_salida or []:
+        try:
+            salidas.append((int(fila['lote']), _q(fila['cantidad'])))
+        except (KeyError, TypeError, ValueError, ArithmeticError):
             continue
-        porcion = min(restante, -fila['neto'])
-        movimientos += mover(producto, porcion, Mov.DEVOLUCION, venta=venta, usuario=usuario, lote=lote,
-                             nota=f'VTA-{venta.pk} anulada o editada')
+    lotes = {lote.pk: lote for lote in LoteProducto.objects.select_for_update().filter(
+        producto=producto, pk__in=[pk for pk, _ in salidas])}
+    for pk, cantidad in salidas:
+        lote = lotes.get(pk)
+        if lote is None or restante <= CERO or cantidad <= CERO:
+            continue
+        porcion = min(restante, cantidad)
+        lote.cantidad_disponible = _q(lote.cantidad_disponible + porcion)
+        lote.save(update_fields=['cantidad_disponible'])
         restante -= porcion
-    if restante > CERO:
-        movimientos += mover(producto, restante, Mov.DEVOLUCION, venta=venta, usuario=usuario,
-                             nota=f'VTA-{venta.pk} anulada o editada')
-    return movimientos
+    detalle.lotes_salida = []
+    detalle.save(update_fields=['lotes_salida'])
+    _guardar_stock(producto, _q(detalle.cantidad))
 
 
 def registrar_entrada(producto, cantidad, usuario=None, *, costo_unitario=None, fecha_vencimiento=None,
                       proveedor=None, pedido=None, nota=''):
+    """Mercancía que llega: crea un lote con su vencimiento y suma al stock. Devuelve el lote."""
     cantidad = _q(cantidad)
     if cantidad <= CERO:
         raise ErrorInventario('La cantidad que entra debe ser mayor que cero.')
-    return mover(producto, cantidad, Mov.ENTRADA, usuario=usuario, costo_unitario=costo_unitario,
-                 fecha_vencimiento=fecha_vencimiento, proveedor=proveedor, pedido=pedido, nota=nota)
+    lote = _crear_lote(producto, cantidad, costo_unitario=costo_unitario, fecha_vencimiento=fecha_vencimiento,
+                       proveedor=proveedor, pedido=pedido, nota=nota)
+    _guardar_stock(producto, cantidad)
+    return lote
 
 
 def registrar_merma(producto, cantidad, motivo, usuario=None, *, lote=None, nota=''):
+    """Saca la merma del stock (primero del lote indicado) y la deja registrada. Devuelve las mermas."""
     cantidad = _q(cantidad)
     if motivo not in MOTIVOS_MERMA:
         raise ErrorInventario('Elija el motivo de la merma.')
@@ -218,29 +201,53 @@ def registrar_merma(producto, cantidad, motivo, usuario=None, *, lote=None, nota
     elif cantidad > max(_q(producto.stock_actual), CERO):
         raise ErrorInventario(
             f'No hay tanto en bodega: el stock de {producto.nombre} es {texto_cantidad(producto.stock_actual)} {producto.unidad_medida}.')
-    return mover(producto, -cantidad, Mov.MERMA, usuario=usuario, motivo=motivo, lote=lote, nota=nota)
+
+    usuario = usuario if getattr(usuario, 'is_authenticated', False) else None
+    ahora = timezone.now()
+    mermas = [
+        Merma(
+            producto=producto, lote=lote_merma, fecha=ahora, motivo=motivo, cantidad=parte,
+            costo_unitario=(lote_merma.costo_unitario if (lote_merma and lote_merma.costo_unitario)
+                            else (producto.costo_compra or Decimal('0'))),
+            usuario=usuario, nota=nota[:200],
+        )
+        for lote_merma, parte in _consumir_lotes(producto, cantidad, lote)
+    ]
+    Merma.objects.bulk_create(mermas)
+    _guardar_stock(producto, -cantidad)
+    return mermas
 
 
 def ajustar_por_conteo(producto, existencia_real, usuario=None, nota=''):
-    """Deja el stock igual al conteo físico y registra la diferencia."""
+    """Deja el stock igual al conteo físico. Si sobra, entra sin lote; si falta, sale de los lotes."""
     existencia_real = _q(existencia_real)
     if existencia_real < CERO:
         raise ErrorInventario('El conteo no puede ser negativo.')
-    return mover(producto, existencia_real - _q(producto.stock_actual), Mov.AJUSTE, usuario=usuario,
-                 nota=nota or 'Conteo físico')
+    diferencia = existencia_real - _q(producto.stock_actual)
+    if diferencia == CERO:
+        return diferencia
+    if diferencia < CERO:
+        _consumir_lotes(producto, -diferencia)
+    _guardar_stock(producto, diferencia)
+    return diferencia
 
 
 def registrar_cambio_directo(producto, stock_anterior, usuario=None, nota='', creado=False):
     """
-    Kardex de un cambio de stock que ya hizo un formulario (panel, /gestion/ o /admin/).
-    Llamar después de producto.save().
+    Acomoda los lotes a un cambio de stock que ya guardó un formulario (panel, /gestion/ o /admin/).
+    Llamar después de producto.save(): el stock no se vuelve a tocar.
+      - Producto nuevo con stock: ese stock entra como su primer lote.
+      - Stock que baja: sale de los lotes que vencen primero.
+      - Stock que sube: queda sin lote (como en un conteo).
     """
     delta = _q(producto.stock_actual) - _q(stock_anterior)
     if delta == CERO:
-        return []
-    tipo = Mov.INICIAL if creado and delta > CERO else Mov.AJUSTE
-    return mover(producto, delta, tipo, usuario=usuario, ya_aplicado=True,
-                 nota=nota or ('Stock al crear el producto' if creado else 'Editado en el formulario del producto'))
+        return delta
+    if delta > CERO and creado:
+        _crear_lote(producto, delta, nota=nota or 'Stock al crear el producto')
+    elif delta < CERO:
+        _consumir_lotes(producto, -delta)
+    return delta
 
 
 # ------------------------------------------------------------------------------
@@ -288,9 +295,9 @@ def _rango_dias(dias, hoy):
     return inicio, fin
 
 
-def _valor_mov():
-    """Valor a costo de una salida (positivo). Una expresión nueva por consulta."""
-    return ExpressionWrapper(-F('cantidad') * F('costo_unitario'),
+def _valor_merma():
+    """Valor a costo de una merma. Una expresión nueva por consulta."""
+    return ExpressionWrapper(F('cantidad') * F('costo_unitario'),
                              output_field=DecimalField(max_digits=18, decimal_places=5))
 
 
@@ -298,9 +305,9 @@ def resumen_mermas(dias=30, hoy=None):
     """Mermas de los últimos `dias` días (incluido hoy): totales por motivo y por producto."""
     hoy = hoy or timezone.localdate()
     inicio, _ = _rango_dias(dias - 1, hoy)
-    mermas = Mov.objects.filter(tipo=Mov.MERMA, fecha__gte=inicio)
+    mermas = Merma.objects.filter(fecha__gte=inicio)
 
-    total = mermas.aggregate(valor=Sum(_valor_mov()), registros=Count('pk'))
+    total = mermas.aggregate(valor=Sum(_valor_merma()), registros=Count('pk'))
     valor_total = Decimal(str(total['valor'] or 0))
     costo_vendido = DetalleVenta.objects.filter(
         venta__estado_venta='Completada', venta__fecha_venta__gte=inicio,
@@ -311,16 +318,16 @@ def resumen_mermas(dias=30, hoy=None):
     por_motivo = [
         {'motivo': f['motivo'], 'texto': MOTIVOS_MERMA.get(f['motivo'], f['motivo'] or 'Sin motivo'),
          'valor': float(round(f['valor'] or 0, 2)), 'registros': f['registros']}
-        for f in mermas.values('motivo').annotate(valor=Sum(_valor_mov()), registros=Count('pk')).order_by('-valor')
+        for f in mermas.values('motivo').annotate(valor=Sum(_valor_merma()), registros=Count('pk')).order_by('-valor')
     ]
     por_producto = [
         {'producto_id': f['producto_id'], 'nombre': f['producto__nombre'], 'unidad': f['producto__unidad_medida'],
-         'cantidad': float(-(f['total'] or 0)), 'valor': float(round(f['valor'] or 0, 2))}
+         'cantidad': float(f['total'] or 0), 'valor': float(round(f['valor'] or 0, 2))}
         for f in mermas.values('producto_id', 'producto__nombre', 'producto__unidad_medida')
-        .annotate(valor=Sum(_valor_mov()), total=Sum('cantidad')).order_by('-valor')[:15]
+        .annotate(valor=Sum(_valor_merma()), total=Sum('cantidad')).order_by('-valor')[:15]
     ]
     recientes = [
-        _movimiento_json(m) for m in mermas.select_related('producto', 'lote', 'usuario').order_by('-fecha', '-pk')[:100]
+        merma_json(m) for m in mermas.select_related('producto', 'lote', 'usuario').order_by('-fecha', '-pk')[:100]
     ]
     return {
         'dias': dias,
@@ -335,32 +342,24 @@ def resumen_mermas(dias=30, hoy=None):
     }
 
 
-def _movimiento_json(m):
+def merma_json(m):
     local = timezone.localtime(m.fecha)
     return {
         'id': m.pk,
         'fecha': local.strftime('%d/%m/%Y %H:%M'),
         'fecha_iso': local.isoformat(),
-        'tipo': m.tipo,
-        'tipo_texto': m.get_tipo_display(),
         'motivo': m.motivo,
-        'motivo_texto': MOTIVOS_MERMA.get(m.motivo, '') if m.motivo else '',
+        'motivo_texto': MOTIVOS_MERMA.get(m.motivo, ''),
         'producto_id': m.producto_id,
         'producto': m.producto.nombre,
         'unidad': m.producto.unidad_medida,
         'cantidad': float(m.cantidad),
-        'saldo': float(m.saldo),
         'costo_unitario': float(m.costo_unitario),
         'valor': float(m.valor),
         'lote': m.lote.codigo if m.lote_id and m.lote else '',
-        'venta_id': m.venta_id,
         'usuario': (m.usuario.get_full_name() or m.usuario.username) if m.usuario_id and m.usuario else '',
         'nota': m.nota,
     }
-
-
-def movimiento_json(m):
-    return _movimiento_json(m)
 
 
 def lote_json(lote, hoy=None):
@@ -437,9 +436,9 @@ def sugerencias_reabastecimiento(dias=14, cobertura=3, hoy=None, incluir_todos=F
 
     merma_total = defaultdict(Decimal)
     if n_dias:
-        for fila in (Mov.objects.filter(tipo=Mov.MERMA, fecha__gte=inicio, fecha__lt=fin)
+        for fila in (Merma.objects.filter(fecha__gte=inicio, fecha__lt=fin)
                      .values('producto_id').annotate(q=Sum('cantidad')).order_by()):
-            merma_total[fila['producto_id']] = -(fila['q'] or 0)
+            merma_total[fila['producto_id']] = fila['q'] or 0
 
     vencido = defaultdict(Decimal)
     for fila in (lotes_con_vencimiento().filter(fecha_vencimiento__lt=hoy)

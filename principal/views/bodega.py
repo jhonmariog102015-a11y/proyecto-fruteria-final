@@ -1,24 +1,22 @@
 # ==============================================================================
 # principal/views/bodega.py
-# Sección «Bodega» del panel: vencimientos por lote, mermas, reabastecimiento y kardex.
+# Sección «Bodega» del panel: vencimientos por lote, mermas y reabastecimiento.
 # Responde JSON (lo dibuja static/js/panel/bodega.js) y solo se consulta al abrir cada
 # pestaña, así el panel no carga estos datos si nadie los mira.
 # ==============================================================================
 
-import csv
 import json
 import logging
-from datetime import date, datetime, time, timedelta
+from datetime import date
 from decimal import Decimal
 
-from django.core.paginator import Paginator
 from django.db import transaction
-from django.http import HttpResponse, JsonResponse
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
-from ..models import LoteProducto, MovimientoInventario as Mov, Producto
+from ..models import LoteProducto, Producto
 from ..permisos import personal_requerido
 from ..servicios import inventario
 from ..servicios.numeros import decimal_finito
@@ -26,9 +24,7 @@ from ..servicios.numeros import decimal_finito
 logger = logging.getLogger('principal.bodega')
 
 MAX_CANTIDAD = Decimal('999999')
-MOVIMIENTOS_POR_PAGINA = 50
 DIAS_HISTORIA = (7, 14, 30)
-MAX_DIAS_EXPORTAR = 366
 
 
 def _error(mensaje, estado=400):
@@ -127,13 +123,9 @@ def reabastecer_api(request):
 
 @personal_requerido
 @require_GET
-def kardex_api(request, id_producto):
+def lotes_producto_api(request, id_producto):
+    """Lotes con existencias de un producto (para elegir de cuál sale una merma)."""
     producto = get_object_or_404(Producto, pk=id_producto)
-    movimientos = Mov.objects.filter(producto=producto).select_related('producto', 'lote', 'usuario')
-    tipo = request.GET.get('tipo') or ''
-    if tipo in dict(Mov.TIPO_CHOICES):
-        movimientos = movimientos.filter(tipo=tipo)
-    pagina = Paginator(movimientos.order_by('-fecha', '-pk'), MOVIMIENTOS_POR_PAGINA).get_page(request.GET.get('pagina'))
     hoy = timezone.localdate()
     lotes = [
         inventario.lote_json(lote, hoy)
@@ -144,54 +136,7 @@ def kardex_api(request, id_producto):
         'producto': _producto_json(producto),
         'lotes': lotes,
         'stock_en_lotes': round(sum(l['disponible'] for l in lotes), 3),
-        'movimientos': [inventario.movimiento_json(m) for m in pagina],
-        'pagina': pagina.number,
-        'paginas': pagina.paginator.num_pages,
-        'total': pagina.paginator.count,
     })
-
-
-@personal_requerido
-@require_GET
-def exportar_kardex_csv(request):
-    """Kardex de todos los productos (o de uno) entre dos fechas, para abrir en Excel."""
-    hoy = timezone.localdate()
-    desde, hasta = _fecha(request.GET.get('desde')), _fecha(request.GET.get('hasta'))
-    if desde is False or hasta is False:
-        return HttpResponse('Fecha no válida.', status=400)
-    desde = desde or (hoy - timedelta(days=30))
-    hasta = hasta or hoy
-    if hasta < desde:
-        desde, hasta = hasta, desde
-    desde = max(desde, hasta - timedelta(days=MAX_DIAS_EXPORTAR))
-
-    tz = timezone.get_current_timezone()
-    inicio = timezone.make_aware(datetime.combine(desde, time.min), tz)
-    fin = timezone.make_aware(datetime.combine(hasta + timedelta(days=1), time.min), tz)
-    movimientos = (Mov.objects.filter(fecha__gte=inicio, fecha__lt=fin)
-                   .select_related('producto', 'lote', 'usuario').order_by('producto__nombre', 'fecha', 'pk'))
-    producto_id = request.GET.get('producto')
-    if producto_id and str(producto_id).isdigit():
-        movimientos = movimientos.filter(producto_id=int(producto_id))
-
-    respuesta = HttpResponse(content_type='text/csv; charset=utf-8')
-    respuesta['Content-Disposition'] = f'attachment; filename="kardex_{desde:%Y%m%d}_{hasta:%Y%m%d}.csv"'
-    respuesta.write('﻿')
-    escritor = csv.writer(respuesta, delimiter=';')
-    escritor.writerow(['Fecha', 'Código', 'Producto', 'Unidad', 'Movimiento', 'Motivo', 'Entra', 'Sale', 'Saldo',
-                       'Costo unitario', 'Valor', 'Lote', 'Venta', 'Registró', 'Nota'])
-    for m in movimientos.iterator(chunk_size=1000):
-        fila = inventario.movimiento_json(m)
-        escritor.writerow([
-            fila['fecha'], m.producto.codigo_mostrar, fila['producto'], fila['unidad'], fila['tipo_texto'],
-            fila['motivo_texto'],
-            f"{m.cantidad:.3f}".replace('.', ',') if m.cantidad > 0 else '',
-            f"{-m.cantidad:.3f}".replace('.', ',') if m.cantidad < 0 else '',
-            f"{m.saldo:.3f}".replace('.', ','), f"{m.costo_unitario:.2f}".replace('.', ','),
-            f"{m.valor:.2f}".replace('.', ','), fila['lote'],
-            f"VTA-{m.venta_id}" if m.venta_id else '', fila['usuario'], m.nota,
-        ])
-    return respuesta
 
 
 # ------------------------------------------------------------------------------
@@ -268,7 +213,7 @@ def registrar_entrada_api(request):
 @personal_requerido
 @require_POST
 def registrar_conteo_api(request):
-    """Conteo físico: el stock queda igual a lo contado y la diferencia va al kardex."""
+    """Conteo físico: el stock queda igual a lo contado (si falta, sale de los lotes que vencen primero)."""
     datos = _leer_json(request)
     if datos is None:
         return _error('Solicitud no válida.')

@@ -32,7 +32,6 @@ a /dashboard/bodega/… solo cuando se abre la pestaña.
     <button type="button" class="pn-btn pn-btn--primary" data-bd-accion="entrada">+ Entrada de mercancía</button>
     <button type="button" class="pn-btn" data-bd-accion="merma">Registrar merma</button>
     <button type="button" class="pn-btn" data-bd-accion="conteo">Conteo físico</button>
-    <a class="pn-btn" href="{% url 'bodega_kardex_csv' %}" data-bd-csv>Descargar kardex (CSV, 30 días)</a>
   </div>
   <p class="bd-aviso" id="bdAviso" role="status" aria-live="polite" hidden></p>
 
@@ -40,7 +39,6 @@ a /dashboard/bodega/… solo cuando se abre la pestaña.
     <button type="button" role="tab" class="pn-tab active" aria-selected="true" data-tab="vencimientos">Vencimientos</button>
     <button type="button" role="tab" class="pn-tab" aria-selected="false" data-tab="reabastecer">Qué pedir</button>
     <button type="button" role="tab" class="pn-tab" aria-selected="false" data-tab="mermas">Mermas</button>
-    <button type="button" role="tab" class="pn-tab" aria-selected="false" data-tab="kardex">Kardex</button>
   </div>
 
   <!-- Vencimientos -->
@@ -153,45 +151,6 @@ a /dashboard/bodega/… solo cuando se abre la pestaña.
         <tbody><tr><td colspan="6" class="pn-empty">Cargando…</td></tr></tbody>
       </table>
     </div>
-  </article>
-
-  <!-- Kardex -->
-  <article class="pn-card pn-tabpanel" data-tabpanel="kardex" role="tabpanel" hidden>
-    <header class="pn-card-head">
-      <div>
-        <h3 class="pn-h2">Kardex por producto</h3>
-        <p class="pn-muted">Cada entrada y salida con el stock que quedó. Se llena solo con las ventas, recepciones, mermas y conteos.</p>
-      </div>
-      <div class="pn-actions">
-        <label class="bd-campo">Producto
-          <select id="bdKardexProducto" class="form-select"><option value="">Elige un producto…</option></select>
-        </label>
-        <label class="bd-campo">Movimiento
-          <select id="bdKardexTipo" class="form-select">
-            <option value="">Todos</option>
-            <option value="venta">Ventas</option>
-            <option value="devolucion">Ventas anuladas</option>
-            <option value="entrada">Entradas</option>
-            <option value="merma">Mermas</option>
-            <option value="ajuste">Ajustes por conteo</option>
-            <option value="inicial">Stock inicial</option>
-          </select>
-        </label>
-      </div>
-    </header>
-    <p class="pn-muted bd-nota" id="bdKardexResumen" hidden></p>
-    <div class="pn-table-wrap">
-      <table class="pn-table bd-tabla" id="bdTablaKardex">
-        <thead>
-          <tr>
-            <th>Fecha</th><th>Movimiento</th><th class="num">Entra</th><th class="num">Sale</th><th class="num">Saldo</th>
-            <th>Lote</th><th>Registró</th><th>Nota</th>
-          </tr>
-        </thead>
-        <tbody><tr><td colspan="8" class="pn-empty">Elige un producto para ver su kardex.</td></tr></tbody>
-      </table>
-    </div>
-    <div class="pn-pager" id="bdKardexPager"></div>
   </article>
 </section>
 

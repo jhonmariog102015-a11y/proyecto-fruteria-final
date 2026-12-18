@@ -23,7 +23,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from principal.models import (
-    Categoria, Cliente, DetalleVenta, LoteProducto, MovimientoInventario, PerfilUsuario, Producto, Proveedor, Venta,
+    Categoria, Cliente, DetalleVenta, LoteProducto, Merma, PerfilUsuario, Producto, Proveedor, Venta,
     recalcular_resumen_ventas,
 )
 from principal.servicios.metricas import invalidar_cache_metricas
@@ -169,7 +169,7 @@ class Command(BaseCommand):
         ahora = timezone.now()
         con_lotes = set(LoteProducto.objects.values_list('producto_id', flat=True).distinct())
         motivos, pesos = zip(*MOTIVOS_MERMA)
-        lotes, movimientos = [], []
+        lotes, mermas = [], []
         for p in productos:
             if p.pk in con_lotes or p.stock_actual <= 0:
                 continue
@@ -194,15 +194,15 @@ class Command(BaseCommand):
             cantidades = CANTIDADES.get(p.unidad_medida, CANTIDADES['kg'])
             for _ in range(azar.randint(0, 4)):
                 cantidad = azar.choice(cantidades)
-                movimientos.append(MovimientoInventario(
-                    producto=p, tipo=MovimientoInventario.MERMA, motivo=azar.choices(motivos, weights=pesos)[0],
-                    cantidad=-cantidad, saldo=stock, costo_unitario=p.costo_compra,
+                mermas.append(Merma(
+                    producto=p, motivo=azar.choices(motivos, weights=pesos)[0],
+                    cantidad=cantidad, costo_unitario=p.costo_compra,
                     fecha=ahora - timedelta(days=azar.randint(1, 29), hours=azar.randint(0, 9)),
                     nota='Datos simulados',
                 ))
         LoteProducto.objects.bulk_create(lotes, batch_size=500)
-        MovimientoInventario.objects.bulk_create(movimientos, batch_size=500)
-        return len(lotes), len(movimientos)
+        Merma.objects.bulk_create(mermas, batch_size=500)
+        return len(lotes), len(mermas)
 
     def _asegurar_clientes(self, azar, cantidad=30):
         faltan = cantidad - Cliente.objects.count()
