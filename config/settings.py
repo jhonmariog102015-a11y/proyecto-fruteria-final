@@ -128,11 +128,21 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'config.wsgi.application'
 
-# Database (aislada en db_prueba.sqlite3 para no colisionar con el esquema de main)
+# Base de datos SQLite. El archivo se elige con DJANGO_DB_NAME (ruta absoluta o relativa a la
+# carpeta del proyecto); por defecto 'fruteria.sqlite3'.
+#   - journal_mode=WAL: quien lee (el panel cada 10 s) no bloquea a quien escribe (la caja).
+#   - transaction_mode=IMMEDIATE: cada transacción reserva la escritura al empezar, así dos ventas
+#     al mismo tiempo esperan su turno (timeout) en vez de fallar con «database is locked».
+_nombre_bd = Path(str(env('DJANGO_DB_NAME', default='') or '').strip() or 'fruteria.sqlite3')
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db_prueba.sqlite3',
+        'NAME': _nombre_bd if _nombre_bd.is_absolute() else BASE_DIR / _nombre_bd,
+        'OPTIONS': {
+            'transaction_mode': 'IMMEDIATE',
+            'timeout': 20,
+            'init_command': 'PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL',
+        },
     }
 }
 

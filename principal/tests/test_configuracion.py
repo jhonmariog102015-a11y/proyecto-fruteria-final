@@ -3,6 +3,7 @@
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from django.test import SimpleTestCase
@@ -17,18 +18,19 @@ CARGAR = (
     "sys.argv = ['manage.py', 'runserver']\n"
     "try:\n"
     "    import config.settings as s\n"
+    "    print('BD=%s' % s.DATABASES['default']['NAME'])\n"
     "    print('DEBUG=%s' % s.DEBUG)\n"
     "except Exception as exc:\n"
     "    print('ERROR=%s' % type(exc).__name__)\n"
 )
 
 
-def _cargar(**variables):
-    entorno = {k: v for k, v in os.environ.items() if k not in ('DJANGO_DEBUG', 'SECRET_KEY')}
+def _cargar(linea=-1, **variables):
+    entorno = {k: v for k, v in os.environ.items() if k not in ('DJANGO_DEBUG', 'SECRET_KEY', 'DJANGO_DB_NAME')}
     entorno.update(variables)
     resultado = subprocess.run([sys.executable, '-c', CARGAR], cwd=RAIZ, env=entorno, capture_output=True,
                                text=True, timeout=60)
-    return resultado.stdout.strip().splitlines()[-1]
+    return resultado.stdout.strip().splitlines()[linea]
 
 
 class DebugPorDefectoTests(SimpleTestCase):
@@ -41,3 +43,26 @@ class DebugPorDefectoTests(SimpleTestCase):
     def test_desarrollo_se_pide_explicitamente(self):
         self.assertEqual(_cargar(DJANGO_DEBUG='True'), 'DEBUG=True')
         self.assertEqual(_cargar(DJANGO_DEBUG='False', SECRET_KEY='x' * 60), 'DEBUG=False')
+
+
+class BaseDeDatosTests(SimpleTestCase):
+    def test_nombre_definitivo_por_defecto_y_configurable(self):
+        self.assertEqual(_cargar(0, DJANGO_DEBUG='True'), f"BD={RAIZ / 'fruteria.sqlite3'}")
+        self.assertEqual(_cargar(0, DJANGO_DEBUG='True', DJANGO_DB_NAME='db_prueba.sqlite3'),
+                         f"BD={RAIZ / 'db_prueba.sqlite3'}")
+        absoluta = Path(tempfile.gettempdir()) / 'otra.sqlite3'
+        self.assertEqual(_cargar(0, DJANGO_DEBUG='True', DJANGO_DB_NAME=str(absoluta)), f'BD={absoluta}')
+
+    def test_wal_e_immediate_en_un_archivo_real(self):
+        from django.conf import settings
+        from django.db.backends.sqlite3.base import DatabaseWrapper
+        with tempfile.TemporaryDirectory() as carpeta:
+            ajustes = {**settings.DATABASES['default'], 'NAME': str(Path(carpeta) / 'prueba.sqlite3')}
+            conexion = DatabaseWrapper(ajustes, alias='prueba_wal')
+            try:
+                with conexion.cursor() as cursor:
+                    cursor.execute('PRAGMA journal_mode')
+                    self.assertEqual(cursor.fetchone()[0], 'wal')
+                self.assertEqual(conexion.transaction_mode, 'IMMEDIATE')
+            finally:
+                conexion.close()

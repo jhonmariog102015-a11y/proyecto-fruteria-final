@@ -139,7 +139,9 @@ copy .env.example .env
 ```
 
 ### 5. Base de Datos
-La base de datos local (`db_prueba.sqlite3`) no se sube al repositorio. Créela y cargue los datos de ejemplo:
+La base de datos (`fruteria.sqlite3` en la carpeta del proyecto) no se sube al repositorio. Para usar otro
+archivo defina `DJANGO_DB_NAME` en el `.env` (ruta absoluta o relativa al proyecto). Créela y cargue los datos
+de ejemplo:
 ```bash
 python manage.py migrate
 python manage.py loaddata datos_iniciales
@@ -187,7 +189,16 @@ Sigue la [lista de despliegue de Django](https://docs.djangoproject.com/en/6.1/h
    * `DJANGO_ALLOWED_HOSTS=` el dominio del sitio.
    * `EMAIL_HOST_PASSWORD=` la contraseña de aplicación del correo (si falta, los correos se imprimen en la terminal).
    * `DJANGO_ADMINS=` los correos que recibirán el detalle de cada error.
-2. **Preparar la base de datos y los archivos estáticos:**
+2. **Preparar la base de datos y los archivos estáticos.** Si el servidor ya tenía datos en
+   `db_prueba.sqlite3` (el nombre anterior), con el sitio detenido **copie** ese archivo como
+   `fruteria.sqlite3` (deje el original como respaldo) o defina `DJANGO_DB_NAME=db_prueba.sqlite3`.
+   Antes de `migrate`, guarde el kardex si lo quiere conservar: la migración `0018_quitar_kardex`
+   borra esa tabla (las mermas y los lotes de cada venta sí se conservan):
+   ```bash
+   copy db_prueba.sqlite3 fruteria.sqlite3
+   sqlite3 -header -csv fruteria.sqlite3 "select * from movimientos_inventario" > respaldos\kardex.csv
+   ```
+   Luego:
    ```bash
    python manage.py migrate
    python manage.py collectstatic --noinput
