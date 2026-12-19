@@ -541,3 +541,45 @@ class BodegaApiTests(TestCase):
         PedidoProveedor.objects.create(producto=self.prod, proveedor=prov, cant_fira=Decimal('1'))
         data = self.client.get(reverse('api_estado_tiempo_real')).json()
         self.assertNotEqual(data['pendientes']['firma_pedidos'], firma)
+
+
+class BorradoProtegidoTests(TestCase):
+    """M1: borrar una categoría o un producto con lotes no se lleva el historial en cascada."""
+
+    def setUp(self):
+        self.admin = get_user_model().objects.create_superuser('jefe_m1', password='x')
+        self.client.force_login(self.admin)
+        self.prod = _producto(stock='0')
+        with transaction.atomic():
+            inventario.registrar_entrada(_bloqueado(self.prod), Decimal('3'), self.admin)
+
+    def test_categoria_con_productos_no_se_borra(self):
+        from django.db.models import ProtectedError
+        with self.assertRaises(ProtectedError):
+            self.prod.categoria.delete()
+        self.assertTrue(Producto.objects.filter(pk=self.prod.pk).exists())
+
+    def test_lotes_no_se_borran_en_cascada(self):
+        from django.db.models import ProtectedError
+        with self.assertRaises(ProtectedError):
+            Producto.objects.filter(pk=self.prod.pk).delete()
+        self.assertEqual(LoteProducto.objects.filter(producto=self.prod).count(), 1)
+
+    def test_producto_con_mermas_no_se_borra_y_conserva_sus_lotes(self):
+        with transaction.atomic():
+            inventario.registrar_merma(_bloqueado(self.prod), Decimal('1'), 'danado', self.admin)
+        for url in (reverse('dashboard_eliminar_producto', args=[self.prod.pk]),
+                    reverse('principal:producto_eliminar', args=[self.prod.pk])):
+            resp = self.client.post(url, follow=True)
+            self.assertContains(resp, 'lotes o mermas')
+            self.assertTrue(Producto.objects.filter(pk=self.prod.pk).exists())
+            self.assertEqual(LoteProducto.objects.filter(producto=self.prod).count(), 1)
+
+    def test_producto_solo_con_lotes_se_borra_con_ellos(self):
+        self.client.post(reverse('dashboard_eliminar_producto', args=[self.prod.pk]))
+        self.assertFalse(Producto.objects.filter(pk=self.prod.pk).exists())
+        self.assertFalse(LoteProducto.objects.exists())
+
+    def test_producto_solo_con_lotes_se_borra_desde_gestion(self):
+        self.client.post(reverse('principal:producto_eliminar', args=[self.prod.pk]))
+        self.assertFalse(Producto.objects.filter(pk=self.prod.pk).exists())

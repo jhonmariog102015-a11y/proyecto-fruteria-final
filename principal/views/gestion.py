@@ -79,12 +79,14 @@ def producto_eliminar(request, pk):
     if request.method == "POST":
         try:
             with transaction.atomic():
+                # Igual que en el panel: los lotes se van con el producto si no tiene historial.
+                producto.lotes.all().delete()
                 producto.delete()
             messages.success(request, "El producto se elimino correctamente.")
         except ProtectedError:
             messages.warning(
                 request,
-                "No se puede eliminar el producto porque tiene pedidos o detalles de venta asociados.",
+                "No se puede eliminar el producto porque tiene pedidos, ventas, lotes o mermas asociados.",
             )
         return redirect("principal:producto_listar")
     if request.method != "GET":

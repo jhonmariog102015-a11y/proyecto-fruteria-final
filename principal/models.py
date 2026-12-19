@@ -129,9 +129,10 @@ class Producto(models.Model):
     id_producto = models.BigAutoField(primary_key=True)
 
     # Clave Foránea: Relación Muchos a Uno (N:1) con Categoría
+    # PROTECT: borrar una categoría nunca se lleva sus productos (ni sus ventas y lotes).
     categoria = models.ForeignKey(
         Categoria,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="productos",
         verbose_name="Categoría"
     )
@@ -921,7 +922,7 @@ class DetalleVenta(models.Model):
 class LoteProducto(models.Model):
     id_lote = models.BigAutoField(primary_key=True)
     producto = models.ForeignKey(
-        Producto, on_delete=models.CASCADE, related_name="lotes", verbose_name="Producto"
+        Producto, on_delete=models.PROTECT, related_name="lotes", verbose_name="Producto"
     )
     proveedor = models.ForeignKey(
         Proveedor, on_delete=models.SET_NULL, null=True, blank=True, related_name="lotes", verbose_name="Proveedor"

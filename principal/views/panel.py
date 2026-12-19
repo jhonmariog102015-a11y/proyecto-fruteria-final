@@ -194,12 +194,15 @@ def eliminar_producto_dashboard(request, id_producto):
         nombre = producto.nombre
         try:
             with transaction.atomic():
+                # Los lotes solo reparten el stock: se van con el producto. Si tiene ventas, pedidos
+                # o mermas, PROTECT lo impide y la transacción deja los lotes como estaban.
+                producto.lotes.all().delete()
                 producto.delete()
             messages.success(request, f"El producto '{nombre}' fue eliminado del catálogo.")
         except ProtectedError:
             messages.warning(
                 request,
-                f"No se puede eliminar '{nombre}' porque tiene pedidos a proveedor o ventas registradas. "
+                f"No se puede eliminar '{nombre}' porque tiene pedidos a proveedor, ventas, lotes o mermas registrados. "
                 "Puedes marcar su estado como 'Agotado' para conservar el historial contable."
             )
     return redirigir_dashboard(request, 'inventario')
