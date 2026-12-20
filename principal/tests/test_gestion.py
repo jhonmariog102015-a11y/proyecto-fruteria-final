@@ -36,6 +36,7 @@ class CrudProductoFbvTests(TestCase):
             reverse("principal:producto_crear"),
             {
                 "categoria": self.categoria.pk,
+                "tipo_item": "P",
                 "nombre": "Pera",
                 "icono_emoji": "",
                 "imagen_url": "",

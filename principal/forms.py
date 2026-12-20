@@ -143,8 +143,9 @@ class ProductoForm(forms.ModelForm):
                 data['estado'] = getattr(inst, 'estado', '') or 'Disponible'
             if not data.get('unidad_medida'):
                 data['unidad_medida'] = getattr(inst, 'unidad_medida', '') or 'kg'
-            if not data.get('tipo_item'):
-                data['tipo_item'] = getattr(inst, 'tipo_item', '') or 'P'
+            # Al editar se conserva la línea que tenía; al crear hay que elegirla (no se asume «P»).
+            if not data.get('tipo_item') and inst is not None and inst.pk:
+                data['tipo_item'] = inst.tipo_item
             if not data.get('modo_redondeo'):
                 data['modo_redondeo'] = getattr(inst, 'modo_redondeo', '') or 'cercano'
             if 'codigo' not in data or data.get('codigo') is None:
@@ -178,7 +179,7 @@ class ProductoForm(forms.ModelForm):
 
         super().__init__(*args, **kwargs)
         opcionales = [
-            'proveedor', 'codigo', 'tipo_item', 'costo_bulto', 'costo_bulto_anterior',
+            'proveedor', 'codigo', 'costo_bulto', 'costo_bulto_anterior',
             'medida_bulto', 'merma_kg', 'factor_utilidad', 'precio_venta_anterior',
             'redondeo_comercial', 'modo_redondeo', 'costo_compra', 'brix_minimo', 'origen',
             'icono_emoji', 'imagen_url', 'en_oferta', 'precio_oferta',
@@ -192,6 +193,13 @@ class ProductoForm(forms.ModelForm):
         # el conteo físico de Bodega. Al crear sí se pide el stock inicial.
         if inst is not None and inst.pk:
             self.fields.pop('stock_actual', None)
+        elif 'tipo_item' in self.fields:
+            # Producto nuevo: la línea se elige siempre (antes quedaban todos en «P» sin querer).
+            campo = self.fields['tipo_item']
+            campo.required = True
+            campo.choices = [('', 'Elija la línea del producto…')] + [c for c in campo.choices if c[0]]
+            campo.initial = ''
+            self.initial['tipo_item'] = ''
 
     def clean_nombre(self):
         nombre = self.cleaned_data.get('nombre', '').strip()
@@ -307,9 +315,14 @@ class CategoriaForm(forms.ModelForm):
         }
 
     def clean_nombre(self):
-        nombre = self.cleaned_data.get('nombre', '').strip()
+        from .servicios.catalogo import clave_categoria
+        nombre = ' '.join(self.cleaned_data.get('nombre', '').split())
         if not nombre:
             raise forms.ValidationError("El nombre de la categoría es obligatorio.")
+        clave = clave_categoria(nombre)
+        otras = Categoria.objects.exclude(pk=self.instance.pk) if self.instance.pk else Categoria.objects.all()
+        if any(clave_categoria(c) == clave for c in otras.values_list('nombre', flat=True)):
+            raise forms.ValidationError(f"Ya existe una categoría llamada «{nombre}».")
         return nombre
 
     def clean_descripcion(self):

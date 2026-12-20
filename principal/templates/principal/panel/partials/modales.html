@@ -39,8 +39,9 @@
               </div>
               <div class="form-group">
                 <label for="nuevo_tipo_item">Línea del producto <small>Hoja DATOS</small></label>
-                <select id="nuevo_tipo_item" name="tipo_item" class="form-select">
-                  <option value="P" selected>[P] Perecedero (Fruver)</option>
+                <select id="nuevo_tipo_item" name="tipo_item" class="form-select" required>
+                  <option value="" selected disabled>Elija la línea…</option>
+                  <option value="P">[P] Perecedero (Fruver)</option>
                   <option value="H">[H] Hortalizas y hierbas</option>
                   <option value="G">[G] Granos y abarrotes</option>
                   <option value="E">[E] Empaques y bolsas</option>

@@ -35,7 +35,7 @@ class TiendaPublicaTests(TestCase):
         User = get_user_model()
         self.admin = User.objects.create_superuser('admin_tienda', 'admin@tienda.co', 'ClaveSegura-2026')
         self.citricos = Categoria.objects.create(nombre='Cítricos')
-        self.citricos_dup = Categoria.objects.create(nombre='Cítricos ')
+        self.citricos_dup = Categoria.objects.create(nombre='Citricos')  # la misma sin tilde: la base ya no admite 'Cítricos ' repetida
         self.vacia = Categoria.objects.create(nombre='Berries')
         self.naranja = self._producto('Naranja', self.citricos, '2000.00')
         self.limon = self._producto('Limón', self.citricos_dup, '1500.00')

@@ -207,10 +207,21 @@ Sigue la [lista de despliegue de Django](https://docs.djangoproject.com/en/6.1/h
    copy db_prueba.sqlite3 fruteria.sqlite3
    sqlite3 -header -csv fruteria.sqlite3 "select * from movimientos_inventario" > respaldos\kardex.csv
    ```
+   Vea qué categorías repetidas va a unir `migrate` (la migración `0021` une las que tienen el
+   mismo nombre y luego no deja crear repetidas):
+   ```bash
+   python manage.py unir_categorias
+   ```
    Luego:
    ```bash
    python manage.py migrate
    python manage.py collectstatic --noinput
+   ```
+   Por último, la línea de cada producto (P, G, E…) según su categoría. Primero revise la propuesta
+   (queda en `respaldos/clasificacion_productos_FECHA.csv`) y después aplíquela:
+   ```bash
+   python manage.py clasificar_productos
+   python manage.py clasificar_productos --aplicar
    ```
 3. **Revisar la configuración** (no debe mostrar errores):
    ```bash

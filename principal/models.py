@@ -8,6 +8,7 @@ from datetime import timedelta
 from decimal import Decimal, ROUND_HALF_UP, ROUND_CEILING
 from django.conf import settings
 from django.db import models
+from django.db.models.functions import Lower, Trim
 from django.contrib.auth.models import User
 from django.utils import timezone
 
@@ -50,6 +51,11 @@ class Categoria(models.Model):
         verbose_name = "Categoría"
         verbose_name_plural = "Categorías"
         db_table = "categorias"  # Mapeo directo a la tabla SQL
+        constraints = [
+            # Sin categorías repetidas aunque cambien mayúsculas o espacios ("Cítricos" y "cítricos ").
+            # Las tildes las revisa CategoriaForm (servicios.catalogo.clave_categoria).
+            models.UniqueConstraint(Lower(Trim("nombre")), name="categoria_nombre_unico"),
+        ]
 
     def __str__(self):
         return self.nombre

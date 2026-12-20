@@ -448,6 +448,7 @@ class NavegadorTests(StaticLiveServerTestCase):
         expect(pagina.locator('#nuevo_nombre')).to_be_focused()
         pagina.fill('#nuevo_nombre', 'Papa criolla')
         pagina.select_option('#nuevo_categoria', label='Frutas')
+        pagina.select_option('#nuevo_tipo_item', 'P')  # la línea ya no viene elegida por defecto
         pagina.fill('#nuevo_costo', '1200')
         pagina.fill('#nuevo_precio', '2600')
         pagina.fill('#nuevo_vida_util', '8')

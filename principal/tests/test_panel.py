@@ -24,6 +24,7 @@ class DashboardCrudTestCase(TestCase):
     def test_crear_producto_dashboard(self):
         response = self.client.post(reverse('dashboard_crear_producto'), {
             'nombre': 'Limón Tahití',
+            'tipo_item': 'P',
             'categoria_id': self.categoria.id_categoria,
             'costo_compra': '1200',
             'precio_venta_unitario': '2400',
