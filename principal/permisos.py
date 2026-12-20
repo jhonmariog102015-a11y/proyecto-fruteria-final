@@ -50,6 +50,18 @@ def es_bodega(user):
     return perfil is not None and perfil.rol == 'bodeguero'
 
 
+def nivel_finanzas(user):
+    """
+    Qué cifras de dinero ve cada rol:
+      'admin'  todo (ganancias, márgenes, costos, inversión);
+      'bodega' los costos de compra (compra la mercancía), sin ganancias ni márgenes;
+      'caja'   solo precios de venta y lo vendido: ni costos ni ganancias.
+    """
+    if es_administrador(user):
+        return 'admin'
+    return 'bodega' if es_bodega(user) else 'caja'
+
+
 def descuento_maximo(user, subtotal):
     """
     Descuento máximo que puede dar este usuario sobre `subtotal`. El administrador, todo; el

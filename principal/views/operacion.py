@@ -26,7 +26,7 @@ from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_GET, require_POST
 
 from ..models import DetalleVenta, Merma, Producto, Venta
-from ..permisos import descuento_maximo, personal_requerido
+from ..permisos import descuento_maximo, nivel_finanzas, personal_requerido
 from ..servicios.numeros import decimal_finito
 from .ventas import _guardar_detalles_venta, _sincronizar_stock_venta
 
@@ -314,6 +314,9 @@ def cierre_dia_view(request):
         'manana': fecha + timedelta(days=1) if fecha < timezone.localdate() else None,
         'productos_top': datos['productos'][:25],
         'generado': timezone.localtime(),
+        # Ganancia y costo de lo vendido: administrador. Valor de las mermas: administrador y bodeguero.
+        've_ganancias': nivel_finanzas(request.user) == 'admin',
+        've_costos': nivel_finanzas(request.user) != 'caja',
     })
     return render(request, 'principal/operacion/cierre.html', datos)
 
@@ -352,6 +355,8 @@ def cierre_excel(request):
 
     fecha = _fecha_pedida(request)
     d = _datos_cierre(fecha)
+    nivel = nivel_finanzas(request.user)
+    ve_ganancias, ve_costos = nivel == 'admin', nivel != 'caja'
     libro = Workbook()
     n = float  # openpyxl guarda Decimal sin problema, pero float evita avisos de Excel
 
@@ -360,9 +365,11 @@ def cierre_excel(request):
     filas_cop = []
     hoja.append(['Fecha', fecha.strftime('%d/%m/%Y')])
     hoja.append(['Número de ventas', d['num_ventas']])
-    for etiqueta, valor in (('Total bruto', d['bruto']), ('Descuentos', d['descuentos']), ('Total neto', d['total']),
-                            ('Costo de lo vendido', d['costo']), ('Ganancia', d['ganancia']),
-                            ('Ticket promedio', d['ticket'])):
+    cifras = [('Total bruto', d['bruto']), ('Descuentos', d['descuentos']), ('Total neto', d['total'])]
+    if ve_ganancias:
+        cifras += [('Costo de lo vendido', d['costo']), ('Ganancia', d['ganancia'])]
+    cifras.append(('Ticket promedio', d['ticket']))
+    for etiqueta, valor in cifras:
         hoja.append([etiqueta, n(valor)])
         filas_cop.append(hoja.max_row)
     hoja.append([])
@@ -375,8 +382,9 @@ def cierre_excel(request):
     hoja.append(['Efectivo esperado en caja', n(d['efectivo_esperado'])])
     hoja.cell(row=hoja.max_row, column=1).font = Font(bold=True)
     filas_cop.append(hoja.max_row)
-    hoja.append(['Mermas del día (a costo)', n(d['valor_mermas'])])
-    filas_cop.append(hoja.max_row)
+    if ve_costos:
+        hoja.append(['Mermas del día (a costo)', n(d['valor_mermas'])])
+        filas_cop.append(hoja.max_row)
     for fila in filas_cop:
         hoja.cell(row=fila, column=2).number_format = FORMATO_COP
 
@@ -392,15 +400,16 @@ def cierre_excel(request):
     _formatear(hoja, (6, 7, 8), FORMATO_COP)
 
     # --- Productos ---
-    hoja = _hoja(libro, 'Productos', ['Producto', 'Cantidad', 'Unidad', 'Vendido', 'Costo', 'Ganancia'], [32, 12, 10, 14, 14, 14])
+    columnas = ['Producto', 'Cantidad', 'Unidad', 'Vendido'] + (['Costo', 'Ganancia'] if ve_ganancias else [])
+    hoja = _hoja(libro, 'Productos', columnas, [32, 12, 10, 14, 14, 14][:len(columnas)])
     for p in d['productos']:
-        hoja.append([
-            p['nombre'], n(p['cantidad']), p['unidad'], n(p['total']),
-            n(p['costo']) if p['costo'] is not None else None,
-            n(p['ganancia']) if p['ganancia'] is not None else None,
-        ])
+        fila = [p['nombre'], n(p['cantidad']), p['unidad'], n(p['total'])]
+        if ve_ganancias:
+            fila += [n(p['costo']) if p['costo'] is not None else None,
+                     n(p['ganancia']) if p['ganancia'] is not None else None]
+        hoja.append(fila)
     _formatear(hoja, (2,), FORMATO_CANTIDAD)
-    _formatear(hoja, (4, 5, 6), FORMATO_COP)
+    _formatear(hoja, (4, 5, 6) if ve_ganancias else (4,), FORMATO_COP)
 
     # --- Anuladas ---
     hoja = _hoja(libro, 'Anuladas', ['Código', 'Hora', 'Cajero', 'Origen', 'Medio de pago', 'Total'], [12, 10, 18, 16, 22, 14])
@@ -418,7 +427,8 @@ def cierre_excel(request):
     for m in d['mermas']:
         hoja.append([
             timezone.localtime(m.fecha).strftime('%H:%M'), m.producto.nombre, n(abs(m.cantidad)), m.producto.unidad_medida,
-            m.get_motivo_display() or '', n(m.valor), m.usuario.username if m.usuario else '', m.nota,
+            m.get_motivo_display() or '', n(m.valor) if ve_costos else None,
+            m.usuario.username if m.usuario else '', m.nota,
         ])
     _formatear(hoja, (3,), FORMATO_CANTIDAD)
     _formatear(hoja, (6,), FORMATO_COP)

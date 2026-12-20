@@ -355,3 +355,69 @@ class FinanzasSoloAdminTests(TestCase):
         self.assertEqual(resp.status_code, 302)
         self.client.force_login(self.admin)
         self.assertEqual(self.client.get(reverse('dashboard_exportar_inventario_csv')).status_code, 200)
+
+
+class CostosPorRolTests(TestCase):
+    """Hallazgo 4: el cajero no recibe costos ni márgenes; el bodeguero, costos pero no márgenes."""
+
+    def setUp(self):
+        from principal.models import PerfilUsuario, PedidoProveedor, Proveedor
+        User = get_user_model()
+        self.usuarios = {}
+        for rol in ('cajero', 'bodeguero'):
+            u = User.objects.create_user(f'{rol}_cost', password='x', is_staff=True)
+            PerfilUsuario.objects.update_or_create(usuario=u, defaults={'rol': rol})
+            self.usuarios[rol] = User.objects.get(pk=u.pk)
+        cat = Categoria.objects.create(nombre='Frutas')
+        self.prod = Producto.objects.create(categoria=cat, nombre='Mango', costo_compra=Decimal('1234'),
+                                            costo_bulto=Decimal('24680'), medida_bulto=Decimal('20'),
+                                            precio_venta_unitario=Decimal('3000'), stock_actual=Decimal('10'))
+        prov = Proveedor.objects.create(razon_social='Finca', nit_rut='9')
+        PedidoProveedor.objects.create(producto=self.prod, proveedor=prov, cant_fira=Decimal('2'),
+                                       costo_bulto=Decimal('24680'))
+
+    def _producto_api(self, rol):
+        self.client.force_login(self.usuarios[rol])
+        return self.client.get(reverse('api_estado_tiempo_real')).json()['productos_resumen'][0]
+
+    def test_api_por_rol(self):
+        caja = self._producto_api('cajero')
+        for clave in ('costo_compra', 'costo_bulto', 'margen_unitario', 'porcentaje_margen', 'factor_utilidad'):
+            self.assertNotIn(clave, caja)
+        self.assertEqual(caja['precio_venta_unitario'], 3000.0)
+        bodega = self._producto_api('bodeguero')
+        self.assertEqual(bodega['costo_compra'], 1234.0)
+        for clave in ('margen_unitario', 'porcentaje_margen', 'factor_utilidad'):
+            self.assertNotIn(clave, bodega)
+
+    def test_pantallas_del_cajero_sin_costos(self):
+        self.client.force_login(self.usuarios['cajero'])
+        panel = self.client.get(reverse('dashboard'))
+        for texto in ('data-orden="costo"', 'data-orden="margen"', 'id="seccion-bodega"', 'data-tab="pagos"',
+                      '"costo_compra":', 'Costo bulto'):
+            self.assertNotContains(panel, texto)
+        orden = self.client.get(reverse('dashboard_orden_pedido'))
+        self.assertNotContains(orden, 'Precio Compra')
+        self.assertNotContains(orden, '$49.360')
+        cierre = self.client.get(reverse('op_cierre'))
+        self.assertNotContains(cierre, '<span>Ganancia</span>')
+        self.assertEqual(self.client.get(reverse('bodega_mermas'), HTTP_ACCEPT='application/json').status_code, 403)
+
+    def test_bodeguero_ve_costos_de_compra(self):
+        self.client.force_login(self.usuarios['bodeguero'])
+        panel = self.client.get(reverse('dashboard'))
+        self.assertContains(panel, 'data-orden="costo"')
+        self.assertNotContains(panel, 'data-orden="margen"')
+        orden = self.client.get(reverse('dashboard_orden_pedido'))
+        self.assertContains(orden, '$49.360')
+        self.assertNotContains(self.client.get(reverse('op_cierre')), '<span>Ganancia</span>')
+
+    def test_cierre_en_excel_sin_ganancia_para_el_cajero(self):
+        from io import BytesIO
+        from openpyxl import load_workbook
+        self.client.force_login(self.usuarios['cajero'])
+        libro = load_workbook(BytesIO(self.client.get(reverse('op_cierre_excel')).content))
+        conceptos = [fila[0].value for fila in libro['Resumen'].iter_rows()]
+        self.assertNotIn('Ganancia', conceptos)
+        self.assertNotIn('Mermas del día (a costo)', conceptos)
+        self.assertEqual([c.value for c in libro['Productos'][1]], ['Producto', 'Cantidad', 'Unidad', 'Vendido'])

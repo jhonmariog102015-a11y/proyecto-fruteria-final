@@ -17,7 +17,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
 from ..models import LoteProducto, Producto
-from ..permisos import bodega_requerido, personal_requerido
+from ..permisos import bodega_requerido
 from ..servicios import inventario
 from ..servicios.numeros import decimal_finito
 
@@ -83,7 +83,7 @@ def _producto_json(p):
 # ------------------------------------------------------------------------------
 # Consultas
 # ------------------------------------------------------------------------------
-@personal_requerido
+@bodega_requerido
 @require_GET
 def vencimientos_api(request):
     """Lotes con existencias que tienen fecha de vencimiento, del que vence primero al último."""
@@ -106,14 +106,14 @@ def vencimientos_api(request):
     })
 
 
-@personal_requerido
+@bodega_requerido
 @require_GET
 def mermas_api(request):
     dias = _entero(request.GET.get('dias'), permitidos=DIAS_HISTORIA, defecto=30)
     return JsonResponse({'ok': True, 'motivos': inventario.MOTIVOS_MERMA, **inventario.resumen_mermas(dias)})
 
 
-@personal_requerido
+@bodega_requerido
 @require_GET
 def reabastecer_api(request):
     dias = _entero(request.GET.get('dias'), permitidos=DIAS_HISTORIA, defecto=14)
@@ -121,7 +121,7 @@ def reabastecer_api(request):
     return JsonResponse({'ok': True, **inventario.sugerencias_reabastecimiento(dias, cobertura)})
 
 
-@personal_requerido
+@bodega_requerido
 @require_GET
 def lotes_producto_api(request, id_producto):
     """Lotes con existencias de un producto (para elegir de cuál sale una merma)."""

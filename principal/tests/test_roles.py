@@ -6,9 +6,12 @@ Hallazgo 3: qué puede hacer cada rol del personal.
 | Cobrar en caja y crear ventas (descuento ≤ 10 %)    | sí (sin tope) | sí        | sí     |
 | Editar, anular o eliminar ventas                    | sí            | no        | no     |
 | Crear o editar productos y categorías (precio/costo)| sí            | no        | no     |
-| Entradas, mermas, conteos, lotes (bodega)           | sí            | sí        | no     |
+| Bodega: ver y mover (entradas, mermas, conteos, lotes) | sí         | sí        | no     |
 | Pedidos a proveedor, recibir mercancía, proveedores | sí            | sí        | no     |
-| Ver panel, inventario, bodega y cierre del día      | sí            | sí        | sí     |
+| Ver panel, inventario, ventas y cierre del día      | sí            | sí        | sí     |
+
+Cifras de dinero (permisos.nivel_finanzas): el administrador ve todo; el bodeguero, los costos de
+compra pero no ganancias ni márgenes; el cajero, solo precios de venta y lo vendido.
 """
 
 import json
@@ -93,8 +96,8 @@ class PermisosPorRolTests(TestCase):
             self.assertEqual(self._json(nombre, {'producto': self.prod.pk, 'cantidad': '1', 'motivo': 'danado'}).status_code, 403)
         self.prod.refresh_from_db()
         self.assertEqual(self.prod.stock_actual, Decimal('10.000'))
-        # El cajero sí puede consultar la bodega.
-        self.assertEqual(self.client.get(reverse('bodega_vencimientos')).status_code, 200)
+        # Tampoco la consulta (lleva costos y valor de los lotes).
+        self.assertEqual(self.client.get(reverse('bodega_vencimientos'), HTTP_ACCEPT='application/json').status_code, 403)
         self._como('bodeguero')
         self.assertEqual(self._json('bodega_entrada', {'producto': self.prod.pk, 'cantidad': '5'}).status_code, 200)
 

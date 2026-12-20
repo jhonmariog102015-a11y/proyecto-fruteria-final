@@ -1,4 +1,4 @@
-{% load static %}
+{% load static formato %}
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -56,8 +56,8 @@
           <th class="col-centro">Distribución Sedes (Tib/Nob/Fir/Aqu/L14/L18)</th>
           <th class="col-centro">Pedido (Ped)</th>
           <th class="col-centro">Recibido (Recb)</th>
-          <th class="col-derecha">Precio Compra</th>
-          <th class="col-derecha">Total Liquidación</th>
+          {% if ve_costos %}<th class="col-derecha">Precio Compra</th>
+          <th class="col-derecha">Total Liquidación</th>{% endif %}
         </tr>
       </thead>
       <tbody>
@@ -76,8 +76,8 @@
               {% if ped.cantidad_recibida > 0 %}{{ ped.cantidad_recibida|floatformat:1 }}{% else %}_____{% endif %}
             </span>
           </td>
-          <td class="col-derecha">${{ ped.costo_bulto|floatformat:0 }}</td>
-          <td class="col-total">${{ ped.total_liquidacion|floatformat:0 }} COP</td>
+          {% if ve_costos %}<td class="col-derecha">{{ ped.costo_bulto|cop }}</td>
+          <td class="col-total">{{ ped.total_liquidacion|cop }} COP</td>{% endif %}
         </tr>
         {% empty %}
         <tr>
@@ -92,8 +92,8 @@
           <td colspan="5">TOTAL LIQUIDACIÓN ORDEN DE PEDIDO (RESUMEN PAGOS):</td>
           <td class="col-centro txt-azul">{{ total_bultos|floatformat:1 }} bultos</td>
           <td class="col-centro txt-verde">{{ total_recibidos|floatformat:1 }} recb.</td>
-          <td></td>
-          <td class="col-derecha txt-verde total-final">${{ total_liquidacion|floatformat:0 }} COP</td>
+          {% if ve_costos %}<td></td>
+          <td class="col-derecha txt-verde total-final">{{ total_liquidacion|cop }} COP</td>{% endif %}
         </tr>
       </tfoot>
     </table>

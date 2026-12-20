@@ -34,6 +34,9 @@
 
   const POR_PAGINA = 25;
   const ES_ADMIN = document.body.dataset.esAdmin === '1';
+  // Costos de compra: administrador y bodeguero. Márgenes y ganancias: solo administrador.
+  const VE_COSTOS = document.body.dataset.esBodega === '1';
+  const COLUMNAS_INVENTARIO = 5 + (VE_COSTOS ? 1 : 0) + (ES_ADMIN ? 1 : 0);
   const esc = (v) => escaparHtml(v);
   const cop = (v) => formatearCOP(v);
   const normalizar = (t) => normalizarTexto(t);
@@ -635,9 +638,9 @@
           </div>
         </td>
         <td>${stock}</td>
-        <td class="num">${cop(p.costo_compra)}<small class="pn-muted">/${unidad}</small></td>
+        ${VE_COSTOS ? `<td class="num">${cop(p.costo_compra)}<small class="pn-muted">/${unidad}</small></td>` : ''}
         <td class="num">${precio}</td>
-        <td class="num"><span class="pn-badge ${claseMargen}">${pct(margen)}</span><small class="pn-muted pn-block">${cop(p.margen_unitario)} por ${unidad}</small></td>
+        ${ES_ADMIN ? `<td class="num"><span class="pn-badge ${claseMargen}">${pct(margen)}</span><small class="pn-muted pn-block">${cop(p.margen_unitario)} por ${unidad}</small></td>` : ''}
         <td>${cambio}</td>
         <td class="acciones">
           <button type="button" class="pn-icon-btn" data-detalle aria-expanded="${abierto}" title="Ver bulto y merma">Detalle</button>
@@ -656,15 +659,15 @@
         </td>
       </tr>
       <tr class="pn-row-detail"${abierto ? '' : ' hidden'}>
-        <td colspan="7">
+        <td colspan="${COLUMNAS_INVENTARIO}">
           <dl class="pn-detail-grid">
             <div><dt>Proveedor</dt><dd>${esc(p.proveedor_id ? p.proveedor_nombre : 'Sin asignar')}</dd></div>
-            <div><dt>Costo del bulto</dt><dd>${cop(p.costo_bulto)}</dd></div>
+            ${VE_COSTOS ? `<div><dt>Costo del bulto</dt><dd>${cop(p.costo_bulto)}</dd></div>` : ''}
             <div><dt>Medida del bulto</dt><dd>${numero(p.medida_bulto)} ${unidad}</dd></div>
             <div><dt>Merma</dt><dd>${numero(p.merma_kg)} ${unidad}</dd></div>
             <div><dt>Útil por bulto</dt><dd>${numero(p.unidades_utiles_bulto)} ${unidad}</dd></div>
-            <div><dt>Factor de utilidad</dt><dd>×${(Number(p.factor_utilidad) || 0).toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (+${Number(p.porcentaje_utilidad_objetivo) || 0} %)</dd></div>
-            <div><dt>Precio exacto calculado</dt><dd>${cop(p.precio_venta_calculado_exacto)}</dd></div>
+            ${ES_ADMIN ? `<div><dt>Factor de utilidad</dt><dd>×${(Number(p.factor_utilidad) || 0).toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (+${Number(p.porcentaje_utilidad_objetivo) || 0} %)</dd></div>
+            <div><dt>Precio exacto calculado</dt><dd>${cop(p.precio_venta_calculado_exacto)}</dd></div>` : ''}
             <div><dt>Origen</dt><dd>${esc(p.origen || '—')}</dd></div>
           </dl>
         </td>
@@ -712,9 +715,9 @@
     const inicio = (estado.inventario.pagina - 1) * POR_PAGINA;
 
     if (!estado.productos.length) {
-      tbody.innerHTML = '<tr><td colspan="7" class="pn-empty">Aún no hay productos. Usa «+ Nuevo producto» para crear el primero.</td></tr>';
+      tbody.innerHTML = `<tr><td colspan="${COLUMNAS_INVENTARIO}" class="pn-empty">Aún no hay productos.${ES_ADMIN ? ' Usa «+ Nuevo producto» para crear el primero.' : ''}</td></tr>`;
     } else if (!lista.length) {
-      tbody.innerHTML = '<tr><td colspan="7" class="pn-empty">Ningún producto coincide con la búsqueda o el filtro.</td></tr>';
+      tbody.innerHTML = `<tr><td colspan="${COLUMNAS_INVENTARIO}" class="pn-empty">Ningún producto coincide con la búsqueda o el filtro.</td></tr>`;
     } else {
       tbody.innerHTML = lista.slice(inicio, inicio + POR_PAGINA).map(filaInventario).join('');
       pintarMedidores(tbody);

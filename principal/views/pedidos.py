@@ -13,7 +13,7 @@ from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 from ..forms import ProveedorForm
 from ..models import HistorialMercadoProveedor, PedidoProveedor, Producto, Proveedor, limpiar_telefono_whatsapp
-from ..permisos import admin_requerido, bodega_requerido, personal_requerido
+from ..permisos import admin_requerido, bodega_requerido, es_bodega, personal_requerido
 from ..servicios import inventario
 from ..servicios.navegacion import redirigir_dashboard
 from ..servicios.numeros import decimal_finito
@@ -323,7 +323,7 @@ def orden_pedido_proveedor_view(request):
             msg = (
                 f"Hola *{proveedor_filtro.razon_social}*, compartimos la *Orden de Pedido - Al Paso Frutería*:\n"
                 + ("\n".join(lineas) if lineas else "• Sin bultos pendientes")
-                + f"\n*Total Estimado:* ${total_liquidacion:,.0f} COP"
+                + (f"\n*Total Estimado:* ${total_liquidacion:,.0f} COP" if es_bodega(request.user) else "")
             )
             whatsapp_url = f"https://wa.me/{tel_clean}?text={quote(msg)}"
 
@@ -335,6 +335,8 @@ def orden_pedido_proveedor_view(request):
         'total_liquidacion': total_liquidacion,
         'whatsapp_url': whatsapp_url,
         'fecha_hoy': timezone.localtime(timezone.now()),
+        # Precios de compra: administrador y bodeguero (el cajero ve solo cantidades).
+        've_costos': es_bodega(request.user),
     }
     return render(request, 'principal/panel/orden_pedido.html', context)
 

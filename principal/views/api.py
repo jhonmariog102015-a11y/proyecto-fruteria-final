@@ -12,7 +12,7 @@ from django.db import transaction
 from django.http import HttpResponseNotAllowed, JsonResponse
 from django.utils import timezone
 from ..models import Producto, Venta
-from ..permisos import es_administrador, es_personal_operativo, personal_requerido
+from ..permisos import es_personal_operativo, nivel_finanzas, personal_requerido
 from ..servicios.metricas import _calcular_metricas_reales
 from ..servicios import limites
 from ..servicios.numeros import decimal_finito as _decimal_finito
@@ -240,17 +240,23 @@ KPIS_FINANCIEROS = ('inversion_total', 'valor_venta_potencial', 'ganancia_potenc
 CAMPOS_PERIODO_FINANCIEROS = ('costo', 'ganancia', 'margen_pct')
 CAMPOS_VENTA_FINANCIEROS = ('costo_estimado', 'ganancia_estimada', 'es_ganancia_exacta')
 CAMPOS_PRODUCTO_FINANCIEROS = ('inversion_stock', 'venta_stock', 'ganancia_stock')
+# Margen y utilidad de cada producto: solo el administrador.
+CAMPOS_PRODUCTO_MARGEN = ('margen_unitario', 'porcentaje_margen', 'factor_utilidad', 'porcentaje_utilidad_objetivo',
+                          'precio_venta_calculado_exacto', 'precio_venta_sugerido_hoja3')
+# Costo de compra de cada producto: administrador y bodeguero (el cajero no).
+CAMPOS_PRODUCTO_COSTO = ('costo_compra', 'costo_bulto', 'costo_bulto_anterior', 'diferencia_costo_bulto',
+                         'cambio_costo_compra')
 
 
 def _version(payload):
     return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode('utf-8')).hexdigest()[:16]
 
 
-def quitar_finanzas(payload):
+def quitar_finanzas(payload, nivel='caja'):
     """
-    Copia del payload del panel sin costos, ganancias, márgenes ni inversión, para el
-    personal que no es administrador (cajeros y bodegueros). Los productos conservan su
-    costo de compra porque el formulario de edición lo necesita.
+    Copia del payload del panel para el personal que no es administrador (ver
+    permisos.nivel_finanzas): sin ganancias, márgenes ni inversión; con nivel 'caja'
+    tampoco van los costos de compra de cada producto.
     """
     datos = copy.deepcopy({k: v for k, v in payload.items() if k != 'version'})
     datos.pop('ganancias_periodos', None)
@@ -267,24 +273,26 @@ def quitar_finanzas(payload):
     for venta in datos.get('ventas', []):
         for clave in CAMPOS_VENTA_FINANCIEROS:
             venta.pop(clave, None)
+    quitar = CAMPOS_PRODUCTO_FINANCIEROS + CAMPOS_PRODUCTO_MARGEN + (CAMPOS_PRODUCTO_COSTO if nivel == 'caja' else ())
     for producto in datos.get('productos_resumen', []):
-        for clave in CAMPOS_PRODUCTO_FINANCIEROS:
+        for clave in quitar:
             producto.pop(clave, None)
     datos['version'] = _version(datos)
     return datos
 
 
-def datos_estado_tiempo_real(m=None, finanzas=True):
+def datos_estado_tiempo_real(m=None, nivel='admin'):
     """
     Datos del panel en vivo con su 'version' (SHA-256 del contenido, igual en todos los
     procesos). El panel la recibe al cargar para que su primera consulta ya sea liviana.
-    Con finanzas=False se quitan costos y ganancias (personal que no es administrador).
+    nivel ('admin', 'bodega' o 'caja', ver permisos.nivel_finanzas) decide qué cifras van.
     """
     m = m or _calcular_metricas_reales(usar_cache=True)
-    if not finanzas:
-        if '_payload_sin_finanzas' not in m:
-            m['_payload_sin_finanzas'] = quitar_finanzas(datos_estado_tiempo_real(m))
-        return m['_payload_sin_finanzas']
+    if nivel != 'admin':
+        clave = f'_payload_{nivel}'
+        if clave not in m:
+            m[clave] = quitar_finanzas(datos_estado_tiempo_real(m), nivel)
+        return m[clave]
     # Las métricas en caché guardan su propio payload: varias pestañas del panel consultando
     # cada 10 s no vuelven a serializar ni a calcular el hash de ~400 KB.
     if '_payload_tiempo_real' in m:
@@ -338,7 +346,7 @@ def estado_tiempo_real_api(request):
     Protegido con @personal_requerido: solo personal operativo (admin, bodeguero, cajero).
     Los costos, márgenes, ganancias e inversión solo se envían a un administrador.
     """
-    payload = datos_estado_tiempo_real(finanzas=es_administrador(request.user))
+    payload = datos_estado_tiempo_real(nivel=nivel_finanzas(request.user))
     # Si el panel ya tiene esta versión no se reenvían ~400 KB cada 10 segundos.
     if request.GET.get('version') == payload['version']:
         return JsonResponse({'ok': True, 'version': payload['version'], 'sin_cambios': True})

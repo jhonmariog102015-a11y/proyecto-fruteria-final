@@ -256,6 +256,9 @@ class ReciboTests(CajaBase):
 class CierreTests(CajaBase):
     def setUp(self):
         super().setUp()
+        # El cierre completo (con costo y ganancia) es del administrador; ver test_panel.CostosPorRolTests.
+        from principal.models import PerfilUsuario
+        PerfilUsuario.objects.filter(usuario=self.cajero).update(rol='admin')
         self.cobrar({'items': [{'id': self.mango.pk, 'cantidad': 2}], 'medio_pago': 'Nequi'})
         self.cobrar({'items': [{'id': self.limon.pk, 'cantidad': 1}], 'medio_pago': 'Efectivo', 'descuento': '500'})
         Venta.objects.create(id_usuario_cajero=self.admin, origen_venta='WhatsApp', estado_venta='Anulada',

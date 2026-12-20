@@ -41,10 +41,12 @@
           <svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#package"></use></svg> Inventario
           {% if total_bajo_stock or total_agotados %}<span class="pn-nav-count pn-nav-count--warn" title="Productos con stock bajo o agotados">{{ total_bajo_stock|add:total_agotados }}</span>{% endif %}
         </button>
+        {% if es_bodega %}
         <button type="button" class="pn-nav-item" data-section="bodega" onclick="mostrarSeccion('bodega')">
           <svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#boxes"></use></svg> Bodega
           <span class="pn-nav-count pn-nav-count--danger" id="pnNavBodegaCount" title="Lotes vencidos o que vencen hoy o mañana" {% if not pendientes.lotes_rojo %}hidden{% endif %}>{{ pendientes.lotes_rojo }}</span>
         </button>
+        {% endif %}
         <button type="button" class="pn-nav-item" data-section="ventas" onclick="mostrarSeccion('ventas')">
           <svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#shopping-bag"></use></svg> Ventas
         </button>
@@ -170,14 +172,18 @@
               <svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#tags"></use></svg><span class="pn-alert-num" data-valor="cambio_precio">{{ total_cambio_precio }}</span>
               <span class="pn-alert-text"><strong>Precios que cambiaron</strong><small>Revisa los habladores de la tienda</small></span>
             </button>
+            {% if es_bodega %}
             <button type="button" class="pn-alert pn-alert--danger" data-ir="bodega" data-filtro="rojo" data-cuenta="lotes_rojo" {% if not pendientes.lotes_rojo %}hidden{% endif %}>
               <svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#circle-alert"></use></svg><span class="pn-alert-num" data-valor="lotes_rojo">{{ pendientes.lotes_rojo }}</span>
               <span class="pn-alert-text"><strong>Lotes vencidos o por vencer</strong><small>Vencen hoy o mañana: véndelos o dalos de baja</small></span>
             </button>
+            {% endif %}
+            {% if es_bodega %}
             <button type="button" class="pn-alert pn-alert--warn" data-ir="bodega" data-filtro="amarillo" data-cuenta="lotes_amarillo" {% if not pendientes.lotes_amarillo %}hidden{% endif %}>
               <svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#clock-3"></use></svg><span class="pn-alert-num" data-valor="lotes_amarillo">{{ pendientes.lotes_amarillo }}</span>
               <span class="pn-alert-text"><strong>Lotes que vencen pronto</strong><small>En los próximos días: ponlos en oferta</small></span>
             </button>
+            {% endif %}
             <p class="pn-all-good" id="pnTodoEnOrden" hidden>✓ Todo en orden: no hay alertas pendientes.</p>
           </div>
         </div>
@@ -191,7 +197,7 @@
                 <p class="pn-muted">Ingresos por día{% if es_admin %} y la ganancia que dejaron{% endif %}, en pesos</p>
               </div>
             </header>
-            <div class="pn-chart pn-chart--tall"><canvas id="pnChartSerie" aria-label="Gráfica de ventas y ganancia de los últimos 30 días" role="img"></canvas></div>
+            <div class="pn-chart pn-chart--tall"><canvas id="pnChartSerie" aria-label="Gráfica de ventas{% if es_admin %} y ganancia{% endif %} de los últimos 30 días" role="img"></canvas></div>
             <details class="pn-table-view">
               <summary>Ver como tabla</summary>
               <div class="pn-table-wrap"><table class="pn-table pn-table--compact"><thead><tr><th>Día</th><th class="num">Ventas</th><th class="num">Ingresos</th>{% if es_admin %}<th class="num">Ganancia</th>{% endif %}</tr></thead><tbody id="pnTablaSerie"></tbody></table></div>
@@ -333,9 +339,9 @@
                 <tr>
                   <th><button type="button" class="pn-sort" data-orden="nombre">Producto</button></th>
                   <th><button type="button" class="pn-sort" data-orden="stock">Stock</button></th>
-                  <th class="num"><button type="button" class="pn-sort" data-orden="costo">Costo unit.</button></th>
+                  {% if es_bodega %}<th class="num"><button type="button" class="pn-sort" data-orden="costo">Costo unit.</button></th>{% endif %}
                   <th class="num"><button type="button" class="pn-sort" data-orden="precio">Precio venta</button></th>
-                  <th class="num"><button type="button" class="pn-sort" data-orden="margen">Margen</button></th>
+                  {% if es_admin %}<th class="num"><button type="button" class="pn-sort" data-orden="margen">Margen</button></th>{% endif %}
                   <th>Cambio de precio</th>
                   <th class="acciones">Acciones</th>
                 </tr>
@@ -379,7 +385,7 @@
       <!-- ============================================================== -->
       <!-- BODEGA                                                         -->
       <!-- ============================================================== -->
-      {% include 'principal/panel/partials/bodega.html' %}
+      {% if es_bodega %}{% include 'principal/panel/partials/bodega.html' %}{% endif %}
 
       <!-- ============================================================== -->
       <!-- VENTAS                                                         -->
@@ -487,7 +493,7 @@
 
         <div class="pn-tabs" role="tablist" aria-label="Proveedores">
           <button type="button" role="tab" class="pn-tab active" aria-selected="true" data-tab="pedido">Pedido del día</button>
-          <button type="button" role="tab" class="pn-tab" aria-selected="false" data-tab="pagos">Pagos a proveedores</button>
+          {% if es_bodega %}<button type="button" role="tab" class="pn-tab" aria-selected="false" data-tab="pagos">Pagos a proveedores</button>{% endif %}
           <button type="button" role="tab" class="pn-tab" aria-selected="false" data-tab="directorio">Directorio</button>
         </div>
 
@@ -516,7 +522,7 @@
           <div class="pn-table-wrap">
             <table class="pn-table" id="pnTablaPedidos">
               <thead>
-                <tr><th>Producto</th><th>Proveedor</th><th>Pedido por sede</th><th>Recibido</th><th class="num">Costo bulto</th><th class="num">Total</th><th class="acciones">Acciones</th></tr>
+                <tr><th>Producto</th><th>Proveedor</th><th>Pedido por sede</th><th>Recibido</th>{% if es_bodega %}<th class="num">Costo bulto</th><th class="num">Total</th>{% endif %}<th class="acciones">Acciones</th></tr>
               </thead>
               <tbody>
                 {% for ped in pedidos_proveedores %}
@@ -548,8 +554,10 @@
                       {% if ped.faltante_bultos > 0 %}<small class="pn-text-danger pn-block">Faltan {{ ped.faltante_bultos|floatformat:"-1" }}</small>{% endif %}
                     {% else %}<span class="pn-muted">—</span>{% endif %}
                   </td>
+                  {% if es_bodega %}
                   <td class="num">{{ ped.costo_bulto|cop }}</td>
                   <td class="num"><strong>{{ ped.total_liquidacion|cop }}</strong></td>
+                  {% endif %}
                   <td class="acciones">
                     {% if es_bodega and not ped.recibido_confirmado and ped.cantidad_pedida > 0 %}
                     <form action="{% url 'dashboard_confirmar_recepcion_pedido' ped.id_pedido %}" method="post" class="pn-receive">
@@ -593,6 +601,7 @@
         </article>
 
         <!-- Pagos -->
+        {% if es_bodega %}
         <article class="pn-card pn-tabpanel" data-tabpanel="pagos" role="tabpanel" hidden>
           <header class="pn-card-head">
             <div>
@@ -628,6 +637,7 @@
             </table>
           </div>
         </article>
+        {% endif %}
 
         <!-- Directorio -->
         <article class="pn-card pn-tabpanel" data-tabpanel="directorio" role="tabpanel" hidden>

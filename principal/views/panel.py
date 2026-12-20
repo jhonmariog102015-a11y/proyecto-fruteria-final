@@ -16,7 +16,7 @@ from django.urls import reverse
 from django.utils import timezone
 from ..forms import CategoriaForm, ProductoForm
 from ..models import Categoria, Cliente, PerfilUsuario, Producto, Proveedor
-from ..permisos import admin_requerido, es_administrador, es_bodega, personal_requerido
+from ..permisos import admin_requerido, es_administrador, es_bodega, nivel_finanzas, personal_requerido
 from ..servicios import inventario
 from ..servicios.metricas import _calcular_metricas_reales
 from ..servicios.navegacion import redirigir_dashboard
@@ -87,7 +87,7 @@ def dashboard_view(request):
     contexto['rol_usuario'] = perfil.nombre_rol if perfil else ('Super Admin' if request.user.is_superuser else 'Personal')
     # Datos que consume static/js/panel/dashboard.js (mismas claves que /api/estado-tiempo-real/)
     # Para el personal que no es administrador se usa la versión sin costos ni ganancias.
-    en_vivo = datos_estado_tiempo_real(contexto, finanzas=contexto['es_admin'])
+    en_vivo = datos_estado_tiempo_real(contexto, nivel=nivel_finanzas(request.user))
     contexto['datos_panel'] = {
         'serie_30_dias': en_vivo['serie_30_dias'],
         'periodos_comparados': en_vivo['periodos_comparados'],

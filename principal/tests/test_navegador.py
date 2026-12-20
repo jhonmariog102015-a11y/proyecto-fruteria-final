@@ -178,6 +178,7 @@ class NavegadorTests(StaticLiveServerTestCase):
     # Flujos
     # ------------------------------------------------------------------
     def test_login_y_panel_sin_errores(self):
+        self.dar_rol('admin')  # recorre todas las secciones del panel
         pagina = self.abrir()
         pagina.goto(self.live_server_url + '/accounts/login/')
         expect(pagina.locator('#id_username')).to_be_visible()
@@ -291,13 +292,15 @@ class NavegadorTests(StaticLiveServerTestCase):
         self.captura(pagina, 'recibo_58mm')
         self.assertEqual(self.errores, [])
 
-    def test_cajero_no_ve_acciones_de_bodega_ni_editar(self):
+    def test_cajero_no_ve_bodega_costos_ni_editar(self):
         pagina = self.entrar(self.abrir(), '/dashboard/#bodega')
-        expect(pagina.locator('#seccion-bodega')).to_be_visible()
-        expect(pagina.locator('[data-bd-accion]')).to_have_count(0)
+        expect(pagina.locator('#seccion-resumen')).to_be_visible()  # sin Bodega, vuelve al resumen
+        expect(pagina.locator('#seccion-bodega')).to_have_count(0)
+        expect(pagina.locator('.pn-nav-item[data-section="bodega"]')).to_have_count(0)
         pagina.goto(self.live_server_url + '/dashboard/#inventario')
         expect(pagina.locator('#pnTablaInventario tbody tr').first).to_be_visible()
         expect(pagina.locator('#pnTablaInventario [onclick^="abrirModalEditar("]')).to_have_count(0)
+        expect(pagina.locator('#pnTablaInventario [data-orden="costo"], #pnTablaInventario [data-orden="margen"]')).to_have_count(0)
         self.assertEqual(self.errores, [])
 
     def test_bodega_entrada_lote_y_merma(self):
@@ -374,6 +377,7 @@ class NavegadorTests(StaticLiveServerTestCase):
         self.assertEqual(self.errores, [])
 
     def test_inventario_movil_fichas_y_estado_de_conexion(self) -> None:
+        self.dar_rol('bodeguero')  # también revisa la sección Bodega
         pagina = self.abrir(320, 760)
         api = '**/api/estado-tiempo-real/**'
         pagina.route(api, lambda ruta: ruta.fulfill(json={'ok': False}), times=1)
