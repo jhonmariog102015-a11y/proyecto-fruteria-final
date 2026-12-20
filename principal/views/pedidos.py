@@ -16,7 +16,7 @@ from ..models import HistorialMercadoProveedor, PedidoProveedor, Producto, Prove
 from ..permisos import admin_requerido, bodega_requerido, es_administrador, es_bodega, personal_requerido
 from ..servicios import inventario
 from ..servicios.navegacion import redirigir_dashboard
-from ..servicios.numeros import es_id, MAX_CANTIDAD, MAX_PESOS, decimal_finito
+from ..servicios.numeros import cantidad_texto, es_id, pesos, MAX_CANTIDAD, MAX_PESOS, decimal_finito
 
 
 
@@ -176,7 +176,7 @@ def guardar_pedido_proveedor_dashboard(request):
         messages.success(
             request,
             f"¡Pedido de '{producto.nombre}' ({producto.codigo_mostrar}) con {proveedor.razon_social} guardado! "
-            f"Pedido: {pedido.cantidad_pedida:g} bultos • Liquidación: ${pedido.total_liquidacion:,.0f} COP."
+            f"Pedido: {cantidad_texto(pedido.cantidad_pedida)} bultos • Liquidación: {pesos(pedido.total_liquidacion)} COP."
         )
     return redirigir_dashboard(request, 'proveedores')
 
@@ -347,13 +347,13 @@ def orden_pedido_proveedor_view(request):
         tel_clean = limpiar_telefono_whatsapp(proveedor_filtro.telefono)
         if tel_clean:
             lineas = [
-                f"• {p.producto.codigo_mostrar} {p.producto.nombre}: {p.cantidad_pedida:g} bultos"
+                f"• {p.producto.codigo_mostrar} {p.producto.nombre}: {cantidad_texto(p.cantidad_pedida)} bultos"
                 for p in pedidos_activos
             ]
             msg = (
                 f"Hola *{proveedor_filtro.razon_social}*, compartimos la *Orden de Pedido - Al Paso Frutería*:\n"
                 + ("\n".join(lineas) if lineas else "• Sin bultos pendientes")
-                + (f"\n*Total Estimado:* ${total_liquidacion:,.0f} COP" if es_bodega(request.user) else "")
+                + (f"\n*Total Estimado:* {pesos(total_liquidacion)} COP" if es_bodega(request.user) else "")
             )
             whatsapp_url = f"https://wa.me/{tel_clean}?text={quote(msg)}"
 

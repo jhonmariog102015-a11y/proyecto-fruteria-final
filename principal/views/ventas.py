@@ -16,7 +16,7 @@ from ..models import Cliente, DetalleVenta, Producto, Venta
 from ..permisos import admin_requerido, descuento_maximo, personal_requerido
 from ..servicios.navegacion import redirigir_dashboard
 from ..servicios import inventario
-from ..servicios.numeros import fila_segura, es_id, MAX_CANTIDAD, MAX_PESOS, decimal_finito as _decimal_finito
+from ..servicios.numeros import fila_segura, pesos, es_id, MAX_CANTIDAD, MAX_PESOS, decimal_finito as _decimal_finito
 
 
 ESTADOS_VENTA_VALIDOS = ('Completada', 'Pendiente', 'Anulada')
@@ -214,8 +214,8 @@ def crear_venta_dashboard(request):
                 tope = descuento_maximo(request.user, nueva_venta.subtotal)
                 if nueva_venta.descuento > tope:
                     transaction.set_rollback(True)
-                    messages.error(request, f"El descuento máximo que puede dar es ${tope:,.0f}. ".replace(',', '.')
-                                            + "Para un descuento mayor pida ayuda a un administrador.")
+                    messages.error(request, f"El descuento máximo que puede dar es {pesos(tope)}. "
+                                            "Para un descuento mayor pida ayuda a un administrador.")
                     return redirigir_dashboard(request, 'ventas')
                 _sincronizar_stock_venta(nueva_venta, usuario=request.user)
         except ValueError as exc:  # cantidad fuera de rango en las líneas (el atomic ya deshizo todo)
@@ -224,7 +224,7 @@ def crear_venta_dashboard(request):
 
         messages.success(
             request,
-            f"¡Venta #VTA-{nueva_venta.id_venta} registrada exitosamente por ${nueva_venta.total_neto:,.2f} COP!"
+            f"¡Venta #VTA-{nueva_venta.id_venta} registrada exitosamente por {pesos(nueva_venta.total_neto)} COP!"
         )
 
     return redirigir_dashboard(request, 'ventas')

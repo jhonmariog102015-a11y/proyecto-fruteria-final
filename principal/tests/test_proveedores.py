@@ -98,3 +98,39 @@ class ProveedorDashboardCrudTestCase(TestCase):
         response = self.client.post(reverse('dashboard_eliminar_proveedor', args=[prov.id_proveedor]))
         self.assertRedirects(response, '/dashboard/#proveedores', fetch_redirect_response=False)
         self.assertFalse(Proveedor.objects.filter(id_proveedor=prov.id_proveedor).exists())
+
+
+class FormatoPesosYSedesTests(TestCase):
+    """Mensajes de WhatsApp con pesos colombianos y la orden de pedido con Santa Rosa."""
+
+    def setUp(self):
+        from decimal import Decimal
+        from urllib.parse import unquote
+        from principal.models import Categoria, PedidoProveedor, Producto
+        self.unquote = unquote
+        self.client.force_login(get_user_model().objects.create_superuser('jefe_pesos', password='x'))
+        cat = Categoria.objects.create(nombre='Frutas')
+        self.prov = Proveedor.objects.create(razon_social='Finca', nit_rut='1', telefono='3101234567')
+        prod = Producto.objects.create(categoria=cat, nombre='Kiwi', costo_compra=Decimal('1000'),
+                                       precio_venta_unitario=Decimal('2000'), medida_bulto=Decimal('10'))
+        PedidoProveedor.objects.create(producto=prod, proveedor=self.prov, cant_tibasosa=Decimal('3'),
+                                       cant_santa_rosa=Decimal('2.5'), costo_bulto=Decimal('1234567'))
+
+    def test_numeros_en_formato_colombiano(self):
+        from principal.servicios.numeros import cantidad_texto, pesos
+        self.assertEqual(pesos('6172835.4'), '$6.172.835')
+        self.assertEqual(pesos(-3200), '-$3.200')
+        self.assertEqual((cantidad_texto('5.0'), cantidad_texto('2.50')), ('5', '2,5'))
+
+    def test_orden_de_pedido_y_whatsapp(self):
+        resp = self.client.get(reverse('dashboard_orden_pedido') + f'?proveedor={self.prov.pk}')
+        texto = resp.content.decode()
+        self.assertIn('L18/StaR', texto)
+        self.assertIn('| 2.5', texto.replace('2,5', '2.5'))
+        enlace = self.unquote(resp.context['whatsapp_url'])
+        self.assertIn('5,5 bultos', enlace)
+        self.assertIn('$6.790.119', enlace)  # 5,5 bultos × $1.234.567 = 6.790.118,5
+        self.assertNotIn('6,790,11', enlace)
+        panel = self.client.get(reverse('dashboard'))
+        enlace_panel = self.unquote(panel.context['resumen_pagos_proveedores'][0]['whatsapp_orden_url'])
+        self.assertIn('$6.790.119 COP', enlace_panel)

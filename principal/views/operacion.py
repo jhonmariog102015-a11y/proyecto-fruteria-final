@@ -27,7 +27,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from ..models import DetalleVenta, Merma, Producto, Venta
 from ..permisos import descuento_maximo, nivel_finanzas, personal_requerido
-from ..servicios.numeros import fila_segura, es_id, MAX_PESOS, decimal_finito
+from ..servicios.numeros import fila_segura, pesos, es_id, MAX_PESOS, decimal_finito
 from .ventas import _guardar_detalles_venta, _sincronizar_stock_venta
 
 logger = logging.getLogger('principal.operacion')
@@ -177,7 +177,7 @@ def caja_registrar_venta(request):
     descuento = min(max(_dec(datos.get('descuento')), Decimal('0.00')), subtotal)
     tope = descuento_maximo(request.user, subtotal)
     if descuento > tope:
-        return _error(f"El descuento máximo que puede dar es ${tope:,.0f}. Para más, pida ayuda a un administrador.".replace(',', '.'))
+        return _error(f"El descuento máximo que puede dar es {pesos(tope)}. Para más, pida ayuda a un administrador.")
     total = subtotal - descuento
     medio = str(datos.get('medio_pago') or 'Efectivo').strip()
     if medio not in MEDIOS_PAGO:

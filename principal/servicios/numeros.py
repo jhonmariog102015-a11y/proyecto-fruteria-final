@@ -11,6 +11,21 @@ MAX_PESOS = Decimal('99999999')        # 99 millones: costo unitario, recibido e
 MAX_CANTIDAD = Decimal('9999')         # kilos, unidades o bultos en una sola línea o sede
 
 
+def pesos(valor):
+    """Dinero en formato colombiano para mensajes de texto: 6172835.4 → '$6.172.835'."""
+    from decimal import ROUND_HALF_UP
+    entero = int(decimal_finito(valor).quantize(Decimal('1'), rounding=ROUND_HALF_UP))
+    return f"{'-' if entero < 0 else ''}${abs(entero):,}".replace(',', '.')
+
+
+def cantidad_texto(valor):
+    """Cantidad para mensajes: 5.0 → '5', 2.50 → '2,5' (sin ceros de más, coma decimal)."""
+    texto = f"{decimal_finito(valor).normalize():f}"
+    if '.' in texto:
+        texto = texto.rstrip('0').rstrip('.')
+    return texto.replace('.', ',')
+
+
 def es_id(valor):
     """
     True si el valor es un número de registro válido (solo dígitos ASCII, a lo sumo 18).

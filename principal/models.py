@@ -498,9 +498,10 @@ class Producto(models.Model):
         return f"{base_static}/img/productos/default_fruta.jpg"
 
     def __str__(self):
-        oferta_tag = f" [OFERTA: ${self.precio_oferta:,.0f}]" if self.en_oferta and self.precio_oferta else ""
+        oferta_tag = f" [OFERTA: ${self.precio_oferta:,.0f}]".replace(',', '.') if self.en_oferta and self.precio_oferta else ""
         nombre_display = f"{self.icono_emoji} {self.nombre}".strip() if self.icono_emoji else self.nombre
-        return f"{nombre_display} - Venta: ${self.precio_venta_unitario:,.0f}{oferta_tag} (Costo: ${self.costo_compra:,.0f})"
+        return (f"{nombre_display} - Venta: ${self.precio_venta_unitario:,.0f}".replace(',', '.')
+                + oferta_tag + f" (Costo: ${self.costo_compra:,.0f})".replace(',', '.'))
 
 
 # ==============================================================================
@@ -677,7 +678,8 @@ class HistorialMercadoProveedor(models.Model):
         ordering = ["-fecha_mercado", "-id_historial"]
 
     def __str__(self):
-        return f"Mercado {self.fecha_mercado} - {self.proveedor.razon_social} ({self.producto.nombre}): ${self.total_liquidacion:,.0f}"
+        return (f"Mercado {self.fecha_mercado} - {self.proveedor.razon_social} ({self.producto.nombre}): "
+                f"${self.total_liquidacion:,.0f}".replace(',', '.'))
 
 
 # ==============================================================================

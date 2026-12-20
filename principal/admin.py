@@ -108,7 +108,7 @@ class ProductoAdmin(FruteriaAdminMediaMixin, admin.ModelAdmin):
             color = "#b71c1c"
             badge_bg = "#ffebee"
             signo = ""
-        margen_str = f"{signo}${margen:,.0f}"
+        margen_str = f"{signo}${margen:,.0f}".replace(',', '.')
         pct_str = f"({pct:+.1f}%)"
         return format_html(
             '<span style="background:{}; padding: 3px 8px; border-radius: 4px; display: inline-block;">'

@@ -28,6 +28,7 @@ from ..models import (
     Merma,
 )
 from .inventario import conteo_alertas_vencimiento
+from .numeros import cantidad_texto, pesos
 
 _CACHE_METRICAS = {
     "timestamp": 0.0,
@@ -197,7 +198,8 @@ def _calcular_metricas_reales(usar_cache=False):
         entry['bultos_recibidos'] += ped.cantidad_recibida
         if ped.cantidad_pedida > 0:
             entry['items_requeridos'].append(
-                f"• {ped.producto.codigo_mostrar} {ped.producto.nombre}: {ped.cantidad_pedida:g} bultos (${ped.total_liquidacion:,.0f})"
+                f"• {ped.producto.codigo_mostrar} {ped.producto.nombre}: {cantidad_texto(ped.cantidad_pedida)} bultos "
+                f"({pesos(ped.total_liquidacion)})"
             )
 
     resumen_pagos_proveedores = []
@@ -217,7 +219,7 @@ def _calcular_metricas_reales(usar_cache=False):
         texto_wa = (
             f"Hola *{entry['razon_social']}*, enviamos la *Orden de Pedido - Al Paso Frutería*:\n"
             f"{lineas_wa}\n"
-            f"*Total Liquidación Estimada:* ${m_act:,.0f} COP"
+            f"*Total Liquidación Estimada:* {pesos(m_act)} COP"
         )
         wa_url = f"https://wa.me/{tel_clean}?text={quote(texto_wa)}" if tel_clean else ""
 

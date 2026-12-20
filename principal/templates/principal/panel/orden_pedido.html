@@ -53,7 +53,7 @@
           <th>Producto / Insumo</th>
           <th>Medida Bulto</th>
           <th>Proveedor</th>
-          <th class="col-centro">Distribución Sedes (Tib/Nob/Fir/Aqu/L14/L18)</th>
+          <th class="col-centro">Distribución Sedes (Tib/Nob/Fir/Aqu/L14/L18/StaR)</th>
           <th class="col-centro">Pedido (Ped)</th>
           <th class="col-centro">Recibido (Recb)</th>
           {% if ve_costos %}<th class="col-derecha">Precio Compra</th>
@@ -68,7 +68,7 @@
           <td>{{ ped.producto.medida_bulto|floatformat:0 }} {{ ped.producto.unidad_medida }}</td>
           <td>{{ ped.proveedor.razon_social }}</td>
           <td class="col-sedes">
-            {{ ped.cant_tibasosa|floatformat:0 }} | {{ ped.cant_nobsa|floatformat:0 }} | {{ ped.cant_fira|floatformat:0 }} | {{ ped.cant_aquitania|floatformat:0 }} | {{ ped.cant_la14|floatformat:0 }} | {{ ped.cant_la18|floatformat:0 }}
+            {{ ped.cant_tibasosa|floatformat:"-1" }} | {{ ped.cant_nobsa|floatformat:"-1" }} | {{ ped.cant_fira|floatformat:"-1" }} | {{ ped.cant_aquitania|floatformat:"-1" }} | {{ ped.cant_la14|floatformat:"-1" }} | {{ ped.cant_la18|floatformat:"-1" }} | {{ ped.cant_santa_rosa|floatformat:"-1" }}
           </td>
           <td class="col-pedido">{{ ped.cantidad_pedida|floatformat:1 }}</td>
           <td class="col-centro">
