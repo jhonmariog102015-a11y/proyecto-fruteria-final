@@ -113,9 +113,10 @@ def _sincronizar_stock_venta(venta, revertir=False, usuario=None):
                 prod = Producto.objects.select_for_update().filter(pk=d.producto_id).first()
                 if prod:
                     inventario.reintegrar_detalle(d, prod)
+        # Se guarda siempre (también al revertir para rehacer las líneas): si la venta queda
+        # Anulada o Pendiente con stock_descontado=1, eliminarla después devolvería el stock dos veces.
         venta.stock_descontado = False
-        if not revertir:
-            venta.save(update_fields=['stock_descontado'])
+        venta.save(update_fields=['stock_descontado'])
 
 
 def _guardar_detalles_venta(venta, items_list, usuario=None):

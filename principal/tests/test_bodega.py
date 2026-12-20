@@ -262,6 +262,23 @@ class VentasYLotesTests(TestCase):
         self.client.post(reverse('dashboard_eliminar_venta', args=[venta.pk]))
         self.assertEqual(self._disponibles(), (Decimal('13.000'), Decimal('3.000'), Decimal('10.000')))
 
+    def test_anular_mandando_lineas_y_luego_eliminar_no_devuelve_dos_veces(self):
+        """Hallazgo 2: editar a Anulada con items_json dejaba stock_descontado=1."""
+        venta = self._venta(3)
+        self.assertEqual(self._disponibles(), (Decimal('10.000'), Decimal('0.000'), Decimal('10.000')))
+        self.client.post(reverse('dashboard_editar_venta', args=[venta.pk]), {
+            'items_json': json.dumps([{'id': self.prod.pk, 'cantidad': '3'}]),
+            'origen_venta': 'Tienda Física', 'medio_pago': 'Efectivo', 'estado_venta': 'Anulada',
+            'subtotal': '0', 'descuento': '0',
+        })
+        venta.refresh_from_db()
+        self.assertFalse(venta.stock_descontado)
+        self.assertEqual(self._disponibles(), (Decimal('13.000'), Decimal('3.000'), Decimal('10.000')))
+        self.client.force_login(get_user_model().objects.create_superuser('jefe_doble', password='x'))
+        self.client.post(reverse('dashboard_eliminar_venta', args=[venta.pk]))
+        self.assertFalse(Venta.objects.filter(pk=venta.pk).exists())
+        self.assertEqual(self._disponibles(), (Decimal('13.000'), Decimal('3.000'), Decimal('10.000')))
+
     def test_venta_antigua_sin_lotes_anotados_se_devuelve_sin_lote(self):
         venta = Venta.objects.create(id_usuario_cajero=self.user, subtotal=Decimal('6000'), total_neto=Decimal('6000'),
                                      estado_venta='Completada', stock_descontado=True)
