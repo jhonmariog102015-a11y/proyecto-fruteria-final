@@ -16,7 +16,7 @@ from ..models import HistorialMercadoProveedor, PedidoProveedor, Producto, Prove
 from ..permisos import admin_requerido, bodega_requerido, es_administrador, es_bodega, personal_requerido
 from ..servicios import inventario
 from ..servicios.navegacion import redirigir_dashboard
-from ..servicios.numeros import MAX_CANTIDAD, MAX_PESOS, decimal_finito
+from ..servicios.numeros import es_id, MAX_CANTIDAD, MAX_PESOS, decimal_finito
 
 
 
@@ -70,7 +70,7 @@ def guardar_pedido_proveedor_dashboard(request):
             messages.error(request, "Hay una cantidad o un valor fuera de rango en el pedido. Revise los números.")
             return redirigir_dashboard(request, 'proveedores')
 
-        if not producto_id.isdigit():
+        if not es_id(producto_id):
             messages.error(request, "Debes seleccionar un producto válido para registrar el pedido.")
             return redirigir_dashboard(request, 'proveedores')
 
@@ -78,7 +78,7 @@ def guardar_pedido_proveedor_dashboard(request):
             producto = get_object_or_404(Producto.objects.select_for_update(), pk=int(producto_id))
             proveedor = (
                 get_object_or_404(Proveedor, pk=int(proveedor_id))
-                if proveedor_id.isdigit()
+                if es_id(proveedor_id)
                 else (producto.proveedor or Proveedor.objects.first())
             )
             if not proveedor:
@@ -105,7 +105,7 @@ def guardar_pedido_proveedor_dashboard(request):
                     else (producto.costo_compra * producto.unidades_utiles_bulto)
                 )
 
-            if id_pedido.isdigit():
+            if es_id(id_pedido):
                 pedido = get_object_or_404(PedidoProveedor.objects.select_for_update(), pk=int(id_pedido))
                 pedido.producto = producto
                 pedido.proveedor = proveedor
@@ -333,7 +333,7 @@ def orden_pedido_proveedor_view(request):
     proveedor_id = request.GET.get('proveedor', '').strip()
     qs = PedidoProveedor.objects.select_related('producto', 'proveedor').order_by('proveedor__razon_social', 'producto__nombre')
     proveedor_filtro = None
-    if proveedor_id.isdigit():
+    if es_id(proveedor_id):
         proveedor_filtro = get_object_or_404(Proveedor, pk=int(proveedor_id))
         qs = qs.filter(proveedor=proveedor_filtro)
 

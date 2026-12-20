@@ -16,7 +16,7 @@ from ..models import Cliente, DetalleVenta, Producto, Venta
 from ..permisos import admin_requerido, descuento_maximo, personal_requerido
 from ..servicios.navegacion import redirigir_dashboard
 from ..servicios import inventario
-from ..servicios.numeros import MAX_CANTIDAD, MAX_PESOS, decimal_finito as _decimal_finito
+from ..servicios.numeros import fila_segura, es_id, MAX_CANTIDAD, MAX_PESOS, decimal_finito as _decimal_finito
 
 
 ESTADOS_VENTA_VALIDOS = ('Completada', 'Pendiente', 'Anulada')
@@ -50,7 +50,7 @@ def _extraer_datos_venta(post_data):
         descuento = subtotal
     total_neto = subtotal - descuento
 
-    cli_id = int(id_cliente_raw) if id_cliente_raw and str(id_cliente_raw).strip().isdigit() else None
+    cli_id = int(id_cliente_raw) if id_cliente_raw and es_id(str(id_cliente_raw).strip()) else None
 
     return {
         'id_cliente': cli_id,
@@ -79,7 +79,7 @@ def _extraer_items_post_venta(post_data):
 
     prod_id = str(post_data.get('producto_id') or post_data.get('nv_sel_fruta') or '').strip()
     cant_raw = str(post_data.get('cantidad_fruta') or post_data.get('nv_cant_fruta') or '').strip()
-    if prod_id.isdigit() and cant_raw:
+    if es_id(prod_id) and cant_raw:
         cant = _decimal_finito(cant_raw.replace(',', '.'))
         if cant > 0:
             return [{'id': prod_id, 'cantidad': str(cant)}]
@@ -145,7 +145,7 @@ def _guardar_detalles_venta(venta, items_list, usuario=None):
         if cantidad > MAX_CANTIDAD:
             raise ValueError('Una de las cantidades de la venta no es válida.')
 
-        prod = Producto.objects.filter(pk=int(raw_id)).first() if raw_id.isdigit() else None
+        prod = Producto.objects.filter(pk=int(raw_id)).first() if es_id(raw_id) else None
         precio_item = _decimal_finito(item.get('precio', 0))
 
         if prod:
@@ -291,7 +291,7 @@ def exportar_ventas_csv(request):
     response.write('\ufeff')
 
     writer = csv.writer(response, delimiter=';')
-    writer.writerow([
+    writer.writerow(fila_segura([
         'ID Venta',
         'Fecha y Hora',
         'Cajero Responsable',
@@ -302,7 +302,7 @@ def exportar_ventas_csv(request):
         'Descuento (COP)',
         'Total Neto (COP)',
         'Estado',
-    ])
+    ]))
 
     ventas = list(Venta.objects.select_related('id_usuario_cajero').order_by('-fecha_venta'))
     # Una sola consulta para los clientes (Venta.cliente haría una consulta por fila).
@@ -314,7 +314,7 @@ def exportar_ventas_csv(request):
         cliente_obj = clientes.get(v.id_cliente)
         cliente_str = str(cliente_obj) if cliente_obj else (f'Cliente #{v.id_cliente}' if v.id_cliente else 'Consumidor Final')
         descuento_val = v.descuento or Decimal('0.00')
-        writer.writerow([
+        writer.writerow(fila_segura([
             f'#VTA-{v.id_venta}',
             fecha_local,
             cajero_nombre,
@@ -325,7 +325,7 @@ def exportar_ventas_csv(request):
             f'{descuento_val:.2f}',
             f'{v.total_neto:.2f}',
             v.estado_venta,
-        ])
+        ]))
 
     return response
 

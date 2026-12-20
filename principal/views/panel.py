@@ -14,6 +14,7 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.utils import timezone
+from ..servicios.numeros import fila_segura
 from ..forms import CategoriaForm, ProductoForm
 from ..models import Categoria, Cliente, PerfilUsuario, Producto, Proveedor
 from ..permisos import admin_requerido, es_administrador, es_bodega, nivel_finanzas, personal_requerido
@@ -270,7 +271,7 @@ def exportar_inventario_csv(request):
     response.write('\ufeff')  # BOM una sola vez para que Excel detecte UTF-8
 
     writer = csv.writer(response, delimiter=';')
-    writer.writerow([
+    writer.writerow(fila_segura([
         'ID Producto',
         'Nombre del Producto',
         'Categoría',
@@ -296,13 +297,13 @@ def exportar_inventario_csv(request):
         'Origen / Cosecha',
         'Inversión Total Lote ($ COP)',
         'Valor Comercial Lote ($ COP)'
-    ])
+    ]))
 
     productos = Producto.objects.select_related('categoria', 'proveedor').all().order_by('id_producto')
     for p in productos:
         inversion_prod = float(p.costo_compra * p.stock_actual)
         venta_prod = float(p.precio_efectivo * p.stock_actual)
-        writer.writerow([
+        writer.writerow(fila_segura([
             p.id_producto,
             p.nombre,
             p.categoria.nombre if p.categoria else 'General',
@@ -328,6 +329,6 @@ def exportar_inventario_csv(request):
             p.origen,
             f"{inversion_prod:.2f}",
             f"{venta_prod:.2f}"
-        ])
+        ]))
 
     return response

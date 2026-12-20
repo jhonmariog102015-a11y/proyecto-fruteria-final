@@ -27,7 +27,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from ..models import DetalleVenta, Merma, Producto, Venta
 from ..permisos import descuento_maximo, nivel_finanzas, personal_requerido
-from ..servicios.numeros import MAX_PESOS, decimal_finito
+from ..servicios.numeros import fila_segura, es_id, MAX_PESOS, decimal_finito
 from .ventas import _guardar_detalles_venta, _sincronizar_stock_venta
 
 logger = logging.getLogger('principal.operacion')
@@ -150,7 +150,7 @@ def caja_registrar_venta(request):
     ids = []
     for item in items:
         raw = str((item or {}).get('id', '')).strip() if isinstance(item, dict) else ''
-        if raw.isdigit():
+        if es_id(raw):
             ids.append(int(raw))
     productos = {p.id_producto: p for p in Producto.objects.filter(pk__in=ids)}
 
@@ -159,7 +159,7 @@ def caja_registrar_venta(request):
         if not isinstance(item, dict):
             return _error('Solicitud no válida.')
         raw = str(item.get('id', '')).strip()
-        prod = productos.get(int(raw)) if raw.isdigit() else None
+        prod = productos.get(int(raw)) if es_id(raw) else None
         cantidad = _dec(item.get('cantidad'))
         if not prod:
             return _error('Uno de los productos ya no existe. Actualice la página.')
@@ -227,7 +227,7 @@ def habladores_view(request):
         productos = [p for p in productos if p.precio_venta_anterior and p.precio_venta_anterior != p.precio_venta_unitario]
         titulo = 'Precios que cambiaron'
     else:
-        ids = [int(x) for x in request.GET.get('ids', '').split(',') if x.strip().isdigit()][:MAX_HABLADORES]
+        ids = [int(x) for x in request.GET.get('ids', '').split(',') if es_id(x.strip())][:MAX_HABLADORES]
         productos = list(productos.filter(pk__in=ids)) if ids else []
         titulo = 'Productos seleccionados'
     return render(request, 'principal/operacion/habladores.html', {
@@ -327,12 +327,17 @@ FORMATO_COP = '"$"#,##0'
 FORMATO_CANTIDAD = '#,##0.###'
 
 
+def _agregar(hoja, fila):
+    """hoja.append sin fórmulas: un nombre o una nota que empiece con «=» queda como texto."""
+    hoja.append(fila_segura(fila))
+
+
 def _hoja(libro, titulo, encabezados, anchos, primera=False):
     from openpyxl.styles import Font, PatternFill
 
     hoja = libro.active if primera else libro.create_sheet()
     hoja.title = titulo
-    hoja.append(encabezados)
+    _agregar(hoja, encabezados)
     for celda in hoja[1]:
         celda.font = Font(bold=True, color='FFFFFF')
         celda.fill = PatternFill('solid', fgColor='1F7A45')
@@ -365,27 +370,27 @@ def cierre_excel(request):
     # --- Resumen ---
     hoja = _hoja(libro, 'Resumen', ['Concepto', 'Valor'], [34, 18], primera=True)
     filas_cop = []
-    hoja.append(['Fecha', fecha.strftime('%d/%m/%Y')])
-    hoja.append(['Número de ventas', d['num_ventas']])
+    _agregar(hoja, ['Fecha', fecha.strftime('%d/%m/%Y')])
+    _agregar(hoja, ['Número de ventas', d['num_ventas']])
     cifras = [('Total bruto', d['bruto']), ('Descuentos', d['descuentos']), ('Total neto', d['total'])]
     if ve_ganancias:
         cifras += [('Costo de lo vendido', d['costo']), ('Ganancia', d['ganancia'])]
     cifras.append(('Ticket promedio', d['ticket']))
     for etiqueta, valor in cifras:
-        hoja.append([etiqueta, n(valor)])
+        _agregar(hoja, [etiqueta, n(valor)])
         filas_cop.append(hoja.max_row)
-    hoja.append([])
-    hoja.append(['Por medio de pago', ''])
+    _agregar(hoja, [])
+    _agregar(hoja, ['Por medio de pago', ''])
     hoja.cell(row=hoja.max_row, column=1).font = Font(bold=True)
     for medio, cantidad, valor in d['por_medio']:
-        hoja.append([f'{medio} ({cantidad} venta{"s" if cantidad != 1 else ""})', n(valor)])
+        _agregar(hoja, [f'{medio} ({cantidad} venta{"s" if cantidad != 1 else ""})', n(valor)])
         filas_cop.append(hoja.max_row)
-    hoja.append([])
-    hoja.append(['Efectivo esperado en caja', n(d['efectivo_esperado'])])
+    _agregar(hoja, [])
+    _agregar(hoja, ['Efectivo esperado en caja', n(d['efectivo_esperado'])])
     hoja.cell(row=hoja.max_row, column=1).font = Font(bold=True)
     filas_cop.append(hoja.max_row)
     if ve_costos:
-        hoja.append(['Mermas del día (a costo)', n(d['valor_mermas'])])
+        _agregar(hoja, ['Mermas del día (a costo)', n(d['valor_mermas'])])
         filas_cop.append(hoja.max_row)
     for fila in filas_cop:
         hoja.cell(row=fila, column=2).number_format = FORMATO_COP
@@ -394,7 +399,7 @@ def cierre_excel(request):
     hoja = _hoja(libro, 'Ventas', ['Código', 'Hora', 'Cajero', 'Origen', 'Medio de pago', 'Subtotal', 'Descuento', 'Total'],
                  [12, 10, 18, 16, 22, 14, 14, 14])
     for v in d['completadas']:
-        hoja.append([
+        _agregar(hoja, [
             f'VTA-{v.id_venta}', timezone.localtime(v.fecha_venta).strftime('%H:%M'),
             v.id_usuario_cajero.username if v.id_usuario_cajero else 'Tienda web', v.origen_venta, v.medio_pago,
             n(v.subtotal or 0), n(v.descuento or 0), n(v.total_neto or 0),
@@ -409,14 +414,14 @@ def cierre_excel(request):
         if ve_ganancias:
             fila += [n(p['costo']) if p['costo'] is not None else None,
                      n(p['ganancia']) if p['ganancia'] is not None else None]
-        hoja.append(fila)
+        _agregar(hoja, fila)
     _formatear(hoja, (2,), FORMATO_CANTIDAD)
     _formatear(hoja, (4, 5, 6) if ve_ganancias else (4,), FORMATO_COP)
 
     # --- Anuladas ---
     hoja = _hoja(libro, 'Anuladas', ['Código', 'Hora', 'Cajero', 'Origen', 'Medio de pago', 'Total'], [12, 10, 18, 16, 22, 14])
     for v in d['anuladas']:
-        hoja.append([
+        _agregar(hoja, [
             f'VTA-{v.id_venta}', timezone.localtime(v.fecha_venta).strftime('%H:%M'),
             v.id_usuario_cajero.username if v.id_usuario_cajero else 'Tienda web', v.origen_venta, v.medio_pago,
             n(v.total_neto or 0),
@@ -427,7 +432,7 @@ def cierre_excel(request):
     hoja = _hoja(libro, 'Mermas', ['Hora', 'Producto', 'Cantidad', 'Unidad', 'Motivo', 'Valor a costo', 'Registró', 'Nota'],
                  [10, 30, 12, 10, 24, 14, 16, 30])
     for m in d['mermas']:
-        hoja.append([
+        _agregar(hoja, [
             timezone.localtime(m.fecha).strftime('%H:%M'), m.producto.nombre, n(abs(m.cantidad)), m.producto.unidad_medida,
             m.get_motivo_display() or '', n(m.valor) if ve_costos else None,
             m.usuario.username if m.usuario else '', m.nota,

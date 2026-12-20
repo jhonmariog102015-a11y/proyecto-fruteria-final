@@ -167,3 +167,49 @@ class CierreDeParcialesTests(PermisosPorRolTests):
         self._como('bodeguero')
         r = self._json('bodega_entrada', {'producto': self.prod.pk, 'cantidad': '1', 'fecha_vencimiento': 12345})
         self.assertEqual(r.status_code, 400)
+
+
+class EntradasRarasTests(PermisosPorRolTests):
+    """Revisión 2: dígitos Unicode, números enormes, JSON que no es objeto y fórmulas en CSV/Excel."""
+
+    def test_digitos_unicode_y_ids_enormes_no_dan_500(self):
+        r = self.client.post(reverse('api_pedido_whatsapp'), json.dumps({'items': [{'id': '²', 'cantidad': 1}]}),
+                             content_type='application/json')
+        self.assertLess(r.status_code, 500)
+        self._como('admin')
+        for url in ('/dashboard/op/habladores/?ids=²,' + '9' * 30, '/dashboard/proveedor/orden-pedido/?proveedor=' + '9' * 5000):
+            self.assertLess(self.client.get(url).status_code, 500, url[:60])
+        for nombre in ('bodega_merma', 'bodega_entrada', 'bodega_conteo'):
+            self.assertEqual(self._json(nombre, {'producto': '²', 'cantidad': '1', 'motivo': 'danado'}).status_code, 400)
+        r = self.client.post(reverse('dashboard_crear_venta'), {'id_cliente': '9' * 5000, 'origen_venta': 'Tienda Física',
+                                                                'medio_pago': 'Efectivo', 'estado_venta': 'Completada',
+                                                                'subtotal': '1000', 'descuento': '0'})
+        self.assertEqual(r.status_code, 302)
+
+    def test_cantidad_minuscula_y_json_que_no_es_objeto(self):
+        from principal.models import LoteProducto
+        self._como('admin')
+        self.assertEqual(self._json('bodega_entrada', {'producto': self.prod.pk, 'cantidad': '0.0001'}).status_code, 400)
+        self.assertEqual(self._json('bodega_entrada', {'producto': self.prod.pk, 'cantidad': '2'}).status_code, 200)
+        lote = LoteProducto.objects.get()
+        antes = lote.fecha_vencimiento
+        r = self.client.post(reverse('bodega_lote_vencimiento', args=[lote.pk]), '[1, 2]', content_type='application/json')
+        self.assertEqual(r.status_code, 400)
+        lote.refresh_from_db()
+        self.assertEqual(lote.fecha_vencimiento, antes)
+        self.assertEqual(self._json('bodega_merma', {'producto': self.prod.pk, 'cantidad': '1', 'motivo': 'conteo'}).status_code, 400)
+
+    def test_csv_y_excel_sin_formulas(self):
+        from io import BytesIO
+        from openpyxl import load_workbook
+        Producto.objects.filter(pk=self.prod.pk).update(nombre='=HYPERLINK("http://x","clic")')
+        self.venta.detalles.create(producto=self.prod, nombre_producto='=1+1', cantidad=Decimal('1'),
+                                   precio_unitario=Decimal('2000'), costo_unitario=Decimal('1000'))
+        self._como('admin')
+        csv = self.client.get(reverse('dashboard_exportar_inventario_csv')).content.decode('utf-8-sig')
+        self.assertIn("'=HYPERLINK", csv)
+        self.assertNotIn(';=HYPERLINK', csv)
+        libro = load_workbook(BytesIO(self.client.get(reverse('op_cierre_excel')).content))
+        celdas = [c.value for fila in libro['Productos'].iter_rows() for c in fila]
+        self.assertIn("'=1+1", celdas)
+        self.assertNotIn('=1+1', celdas)

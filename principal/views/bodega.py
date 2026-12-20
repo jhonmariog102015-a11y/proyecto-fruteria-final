@@ -19,7 +19,7 @@ from django.views.decorators.http import require_GET, require_POST
 from ..models import LoteProducto, Producto
 from ..permisos import bodega_requerido
 from ..servicios import inventario
-from ..servicios.numeros import MAX_PESOS, decimal_finito
+from ..servicios.numeros import es_id, MAX_PESOS, decimal_finito
 
 logger = logging.getLogger('principal.bodega')
 
@@ -144,7 +144,7 @@ def lotes_producto_api(request, id_producto):
 # ------------------------------------------------------------------------------
 def _producto_bloqueado(datos):
     raw = str((datos or {}).get('producto', '')).strip()
-    if not raw.isdigit():
+    if not es_id(raw):
         return None
     return Producto.objects.select_for_update().filter(pk=int(raw)).first()
 
@@ -168,11 +168,13 @@ def registrar_merma_api(request):
         if producto is None:
             return _error('Elija un producto.')
         lote = None
-        if str(datos.get('lote') or '').isdigit():
+        if es_id(str(datos.get('lote') or '')):
             lote = LoteProducto.objects.select_for_update().filter(pk=int(datos['lote']), producto=producto).first()
             if lote is None:
                 return _error('Ese lote no existe para este producto.')
         try:
+            if datos.get('motivo') == 'conteo':  # ese motivo lo pone solo el conteo físico
+                return _error('Elija el motivo de la merma.')
             inventario.registrar_merma(producto, cantidad, datos.get('motivo'), request.user, lote=lote,
                                        nota=str(datos.get('nota') or '').strip())
         except inventario.ErrorInventario as exc:
@@ -245,8 +247,12 @@ def registrar_conteo_api(request):
 @require_POST
 def dar_baja_lote_api(request, id_lote):
     """Saca de la bodega lo que queda de un lote (por defecto: se venció)."""
-    datos = _leer_json(request) or {}
+    datos = _leer_json(request) if request.body.strip() else {}
+    if datos is None:
+        return _error('Solicitud no válida.')
     motivo = datos.get('motivo') or 'vencido'
+    if motivo == 'conteo':
+        return _error('Elija el motivo de la merma.')
     with transaction.atomic():
         lote = get_object_or_404(LoteProducto.objects.select_for_update(), pk=id_lote)
         producto = Producto.objects.select_for_update().get(pk=lote.producto_id)
@@ -270,7 +276,9 @@ def dar_baja_lote_api(request, id_lote):
 @bodega_requerido
 @require_POST
 def cambiar_vencimiento_api(request, id_lote):
-    datos = _leer_json(request) or {}
+    datos = _leer_json(request) if request.body.strip() else {}
+    if datos is None:
+        return _error('Solicitud no válida.')
     vence = _fecha(datos.get('fecha_vencimiento'))
     if vence is False:
         return _error('La fecha no es válida.')

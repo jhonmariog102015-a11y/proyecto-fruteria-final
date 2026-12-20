@@ -229,7 +229,7 @@ Sigue la [lista de despliegue de Django](https://docs.djangoproject.com/en/6.1/h
 
 Todas las copias van cifradas con **AES-256** (la clave se deriva con scrypt y no se guarda en ningún lado). **Si se pierde la clave, la copia no se puede abrir.**
 
-* **Desde el panel** (solo administradores, menú *Copias de seguridad*): descargar una copia con una clave propia, restaurar subiendo el archivo (primero muestra qué contiene y guarda una copia de lo actual) y ver las copias guardadas en el servidor.
+* **Desde el panel** (solo superusuarios, menú *Copias de seguridad*): descargar una copia con una clave propia, restaurar subiendo el archivo (primero muestra qué contiene y guarda una copia de lo actual) y ver las copias guardadas en el servidor.
 * **Automática:** defina `RESPALDO_CLAVE` y, para la nube, `RESPALDO_CARPETA_NUBE` (una carpeta de OneDrive o Google Drive) en `.env`, y programe en el Programador de tareas de Windows:
   ```bash
   venv\Scripts\python.exe -X utf8 manage.py copia_seguridad

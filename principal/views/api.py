@@ -15,7 +15,7 @@ from ..models import Producto, Venta
 from ..permisos import es_personal_operativo, nivel_finanzas, personal_requerido
 from ..servicios.metricas import _calcular_metricas_reales
 from ..servicios import limites
-from ..servicios.numeros import decimal_finito as _decimal_finito
+from ..servicios.numeros import es_id, decimal_finito as _decimal_finito
 from .ventas import _guardar_detalles_venta, _sincronizar_stock_venta
 
 
@@ -38,7 +38,7 @@ def _normalizar_items_publicos(items_raw):
     ids = {
         int(str(i.get('id') or i.get('producto_id') or '').strip())
         for i in items_validos
-        if str(i.get('id') or i.get('producto_id') or '').strip().isdigit()
+        if es_id(str(i.get('id') or i.get('producto_id') or '').strip())
     }
     visibles = {p.id_producto: p for p in Producto.visibles_en_tienda().filter(pk__in=ids)}
 
@@ -46,7 +46,7 @@ def _normalizar_items_publicos(items_raw):
     total = Decimal('0.00')
     for item in items_validos:
         raw_id = str(item.get('id') or item.get('producto_id') or '').strip()
-        prod = visibles.get(int(raw_id)) if raw_id.isdigit() else None
+        prod = visibles.get(int(raw_id)) if es_id(raw_id) else None
         cantidad = _decimal_finito(str(item.get('cantidad', 1)).replace(',', '.'), Decimal('0'))
         if not prod or cantidad <= 0 or cantidad > MAX_CANTIDAD_ITEM_PUBLICO:
             continue
@@ -111,7 +111,7 @@ def registrar_pedido_whatsapp(request):
 
     with transaction.atomic():
         venta_existente = None
-        if id_venta_raw and str(id_venta_raw).isdigit():
+        if id_venta_raw and es_id(str(id_venta_raw)):
             venta_existente = (
                 Venta.objects.select_for_update()
                 .filter(pk=int(id_venta_raw), estado_venta='Pendiente', origen_venta='WhatsApp')
@@ -221,7 +221,7 @@ def catalogo_tiempo_real_api(request):
     # completó, anuló o eliminó en el panel, el carrito empieza un pedido nuevo.
     active_id = request.session.get('active_venta_id')
     pedido_activo_existe = False
-    if active_id and str(active_id).isdigit():
+    if active_id and es_id(str(active_id)):
         pedido_activo_existe = Venta.objects.filter(
             pk=int(active_id), estado_venta='Pendiente', origen_venta='WhatsApp'
         ).exists()
