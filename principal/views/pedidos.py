@@ -138,12 +138,17 @@ def guardar_pedido_proveedor_dashboard(request):
             pedido.save()
             if unidades_ingreso > 0:
                 # Entra como un lote nuevo (con su vencimiento).
-                inventario.registrar_entrada(
-                    producto, unidades_ingreso, request.user, pedido=pedido, proveedor=proveedor,
-                    costo_unitario=_costo_unitario_pedido(producto, costo_bulto_nuevo),
-                    fecha_vencimiento=_fecha_vencimiento_post(request, producto),
-                    nota=f'Pedido #{pedido.pk}: {pedido.cantidad_recibida:g} bultos',
-                )
+                try:
+                    inventario.registrar_entrada(
+                        producto, unidades_ingreso, request.user, pedido=pedido, proveedor=proveedor,
+                        costo_unitario=_costo_unitario_pedido(producto, costo_bulto_nuevo),
+                        fecha_vencimiento=_fecha_vencimiento_post(request, producto),
+                        nota=f'Pedido #{pedido.pk}: {pedido.cantidad_recibida:g} bultos',
+                    )
+                except inventario.ErrorInventario as exc:
+                    transaction.set_rollback(True)
+                    messages.error(request, str(exc))
+                    return redirigir_dashboard(request, 'proveedores')
 
             # Sincronizar vínculo Producto -> Proveedor y costo real unitario.
             # El costo del producto solo cambia cuando la mercancía LLEGA (se recibe en esta misma
@@ -212,12 +217,17 @@ def confirmar_recepcion_pedido_dashboard(request, id_pedido):
             unidades_ingreso = round(recb_val * producto.unidades_utiles_bulto, 2)
 
             if not ya_estaba_recibido and unidades_ingreso > 0:
-                inventario.registrar_entrada(
-                    producto, unidades_ingreso, request.user, pedido=pedido, proveedor=pedido.proveedor,
-                    costo_unitario=_costo_unitario_pedido(producto, pedido.costo_bulto),
-                    fecha_vencimiento=_fecha_vencimiento_post(request, producto),
-                    nota=f'Pedido #{pedido.pk}: {recb_val:g} bultos',
-                )
+                try:
+                    inventario.registrar_entrada(
+                        producto, unidades_ingreso, request.user, pedido=pedido, proveedor=pedido.proveedor,
+                        costo_unitario=_costo_unitario_pedido(producto, pedido.costo_bulto),
+                        fecha_vencimiento=_fecha_vencimiento_post(request, producto),
+                        nota=f'Pedido #{pedido.pk}: {recb_val:g} bultos',
+                    )
+                except inventario.ErrorInventario as exc:
+                    transaction.set_rollback(True)
+                    messages.error(request, str(exc))
+                    return redirigir_dashboard(request, 'proveedores')
 
             # Actualizar costo unitario real con Merma (solo la primera vez que llega la mercancía);
             # precio público solo bajo confirmación o si no tenía precio.

@@ -219,6 +219,13 @@ class ProductoForm(forms.ModelForm):
             raise forms.ValidationError("Los grados Brix no pueden ser negativos.")
         return brix
 
+    def clean_medida_bulto(self):
+        """Kilos o unidades útiles de un bulto: más de 9.999 es un error de digitación y desborda el stock."""
+        medida = self.cleaned_data.get('medida_bulto')
+        if medida is not None and medida > Decimal('9999'):
+            raise forms.ValidationError("La medida del bulto no puede pasar de 9.999.")
+        return medida
+
     def clean_stock_actual(self):
         stock = self.cleaned_data.get('stock_actual')
         if stock is not None and stock < 0:

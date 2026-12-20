@@ -726,3 +726,46 @@ class ConteoDejaMermaTests(TestCase):
         with transaction.atomic():
             inventario.ajustar_por_conteo(_bloqueado(self.prod), Decimal('0'), self.user)
         self.assertFalse(Merma.objects.exists())
+
+
+class StockSinDesbordeTests(TestCase):
+    """Revisión 2: el stock no puede pasar de lo que cabe en la base (el panel fallaba al leerlo)."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_superuser('jefe_tope', password='x')
+        self.client.force_login(self.user)
+        self.prod = _producto(stock='0')
+
+    def test_entradas_que_desbordan_se_rechazan(self):
+        r = None
+        for _ in range(11):
+            r = self.client.post(reverse('bodega_entrada'), json.dumps({'producto': self.prod.pk, 'cantidad': '999999'}),
+                                 content_type='application/json')
+        self.assertEqual(r.status_code, 400)
+        self.prod.refresh_from_db()
+        self.assertLessEqual(self.prod.stock_actual, inventario.MAX_STOCK)
+        self.assertEqual(self.client.get(reverse('dashboard')).status_code, 200)
+
+    def test_pedido_recibido_que_desborda_no_suma(self):
+        Producto.objects.filter(pk=self.prod.pk).update(medida_bulto=Decimal('9999'), merma_kg=0, costo_bulto=Decimal('1000'))
+        prov = Proveedor.objects.create(razon_social='Finca', nit_rut='5')
+        self.client.post(reverse('dashboard_guardar_pedido_proveedor'), {
+            'producto_id': str(self.prod.pk), 'proveedor_id': str(prov.pk), 'cant_nobsa': '9999',
+            'confirmar_recepcion_stock': 'on', 'cantidad_recibida': '9999'})
+        self.prod.refresh_from_db()
+        self.assertEqual(self.prod.stock_actual, Decimal('0.000'))
+        self.assertFalse(PedidoProveedor.objects.exists())
+
+    def test_medida_de_bulto_absurda_no_se_acepta(self):
+        from principal.forms import ProductoForm
+        datos = {k: v for k, v in ProductoForm(instance=self.prod).initial.items() if v is not None}
+        datos.update({'categoria': self.prod.categoria_id, 'medida_bulto': '99999999'})
+        self.assertIn('medida_bulto', ProductoForm(datos, instance=self.prod).errors)
+
+    def test_conteo_sobre_stock_negativo_deja_lotes_iguales_al_stock(self):
+        Producto.objects.filter(pk=self.prod.pk).update(stock_actual=Decimal('-6'))
+        with transaction.atomic():
+            inventario.ajustar_por_conteo(_bloqueado(self.prod), Decimal('3'), self.user)
+        self.prod.refresh_from_db()
+        lotes = sum(l.cantidad_disponible for l in LoteProducto.objects.filter(producto=self.prod))
+        self.assertEqual((self.prod.stock_actual, lotes), (Decimal('3.000'), Decimal('3.000')))

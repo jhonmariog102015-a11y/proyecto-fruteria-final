@@ -214,8 +214,8 @@ def crear_venta_dashboard(request):
                 tope = descuento_maximo(request.user, nueva_venta.subtotal)
                 if nueva_venta.descuento > tope:
                     transaction.set_rollback(True)
-                    messages.error(request, f"El descuento máximo que puede dar es ${tope:,.0f}. "
-                                            "Para un descuento mayor pida ayuda a un administrador.")
+                    messages.error(request, f"El descuento máximo que puede dar es ${tope:,.0f}. ".replace(',', '.')
+                                            + "Para un descuento mayor pida ayuda a un administrador.")
                     return redirigir_dashboard(request, 'ventas')
                 _sincronizar_stock_venta(nueva_venta, usuario=request.user)
         except ValueError as exc:  # cantidad fuera de rango en las líneas (el atomic ya deshizo todo)

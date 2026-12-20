@@ -33,6 +33,8 @@ from ..models import (
 
 TRES_DECIMALES = Decimal('0.001')
 CERO = Decimal('0.000')
+# Productos.stock_actual tiene 10 dígitos con 3 decimales: por encima no cabe y el panel falla al leerlo.
+MAX_STOCK = Decimal('9999999')
 
 MOTIVOS_MERMA = dict(Merma.MOTIVO_CHOICES)
 # Unidades que se pueden pedir en fracciones; el resto (und, bandeja…) se redondea hacia arriba.
@@ -179,6 +181,9 @@ def registrar_entrada(producto, cantidad, usuario=None, *, costo_unitario=None, 
     cantidad = _q(cantidad)
     if cantidad <= CERO:
         raise ErrorInventario('La cantidad que entra debe ser mayor que cero.')
+    if _q(producto.stock_actual) + cantidad > MAX_STOCK:
+        raise ErrorInventario(f'Con esta entrada {producto.nombre} pasaría de {texto_cantidad(MAX_STOCK)} '
+                              f'{producto.unidad_medida}: revise la cantidad.')
     lote = _crear_lote(producto, cantidad, costo_unitario=costo_unitario, fecha_vencimiento=fecha_vencimiento,
                        proveedor=proveedor, pedido=pedido, nota=nota)
     _guardar_stock(producto, cantidad)
@@ -235,6 +240,8 @@ def ajustar_por_conteo(producto, existencia_real, usuario=None, nota=''):
     existencia_real = _q(existencia_real)
     if existencia_real < CERO:
         raise ErrorInventario('El conteo no puede ser negativo.')
+    if existencia_real > MAX_STOCK:
+        raise ErrorInventario('El conteo no es válido.')
     diferencia = existencia_real - _q(producto.stock_actual)
     if diferencia == CERO:
         return diferencia
@@ -246,7 +253,11 @@ def ajustar_por_conteo(producto, existencia_real, usuario=None, nota=''):
             _guardar_mermas(producto, _consumir_lotes(producto, faltante_real), 'conteo', usuario,
                             nota or 'Conteo físico')
     else:
-        _crear_lote(producto, diferencia, nota=(nota or 'Conteo físico') + ': sobrante')
+        # Si el stock estaba negativo, lo que se vendió sin existencias no está en ningún lote:
+        # el lote nuevo es solo lo contado por encima de lo que había (así lotes = stock).
+        sobrante = existencia_real - max(_q(producto.stock_actual), CERO)
+        if sobrante > CERO:
+            _crear_lote(producto, sobrante, nota=(nota or 'Conteo físico') + ': sobrante')
     _guardar_stock(producto, diferencia)
     return diferencia
 

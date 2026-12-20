@@ -201,13 +201,16 @@ def registrar_entrada_api(request):
         producto = _producto_bloqueado(datos)
         if producto is None:
             return _error('Elija un producto.')
-        inventario.registrar_entrada(
-            producto, cantidad, request.user,
-            costo_unitario=costo if costo >= 0 else None,
-            fecha_vencimiento=vence,
-            proveedor=producto.proveedor,
-            nota=str(datos.get('nota') or '').strip() or 'Entrada manual',
-        )
+        try:
+            inventario.registrar_entrada(
+                producto, cantidad, request.user,
+                costo_unitario=costo if costo >= 0 else None,
+                fecha_vencimiento=vence,
+                proveedor=producto.proveedor,
+                nota=str(datos.get('nota') or '').strip() or 'Entrada manual',
+            )
+        except inventario.ErrorInventario as exc:
+            return _error(str(exc))
     logger.info('Entrada de %s %s por %s', cantidad, producto.nombre, request.user.username)
     return _respuesta_ok(producto, f'Entraron {_n(cantidad)} {producto.unidad_medida} de {producto.nombre}.')
 
