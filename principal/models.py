@@ -752,9 +752,11 @@ class PerfilUsuario(models.Model):
 
     @property
     def nombre_rol(self):
-        """Retorna la etiqueta legible del rol (Super Admin, Bodeguero, Cajero, Cliente)"""
-        if self.usuario.is_superuser or self.rol == 'admin':
+        """Retorna la etiqueta legible del rol (Super Admin, Administrador, Bodeguero, Cajero, Cliente)"""
+        if self.usuario.is_superuser:
             return 'Super Admin'
+        elif self.rol == 'admin':
+            return 'Administrador'
         elif self.rol == 'bodeguero':
             return 'Bodeguero'
         elif self.rol == 'cajero':

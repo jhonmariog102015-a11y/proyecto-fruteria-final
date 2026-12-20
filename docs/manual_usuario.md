@@ -216,7 +216,8 @@ Menú **Usuarios** (solo administradores).
 
 | Rol | Qué puede hacer |
 |---|---|
-| **Super Admin** (administrador) | Todo: usuarios, copias de seguridad, eliminar productos, categorías y ventas. |
+| **Super Admin** (superusuario) | Todo lo del administrador, más la administración técnica (`/admin/`). Solo otro superusuario puede editar, desactivar, borrar o generar un enlace de clave para su cuenta. Se crea con `manage.py createsuperuser` o desde `/admin/`, nunca desde el panel. |
+| **Administrador** | Todo el panel: usuarios, copias de seguridad, eliminar productos, categorías y ventas. No entra a `/admin/` ni puede tocar cuentas de superusuario. |
 | **Cajero** | Caja, ventas, inventario, bodega y proveedores. No administra usuarios ni copias. |
 | **Bodeguero** | Lo mismo que el cajero; su trabajo diario está en Bodega e Inventario. |
 

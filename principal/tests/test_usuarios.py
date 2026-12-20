@@ -228,3 +228,72 @@ class UsuariosRolesDashboardTestCase(TestCase):
         self.assertNotContains(response, 'Django Admin ↗')
         self.assertNotContains(response, 'href="/admin/principal/producto/"')
         self.assertNotContains(response, 'href="/admin/principal/proveedor/"')
+
+
+class SuperusuarioSoloLoGestionaOtroTests(TestCase):
+    """Hallazgo 1: el rol admin no da superusuario ni deja tocar cuentas de superusuario."""
+
+    def setUp(self):
+        User = get_user_model()
+        self.super = User.objects.create_superuser('jefe_super', 'jefe@fruteria.co', 'Clave#Super2026')
+        self.admin = User.objects.create_user('admin_panel', 'admin@fruteria.co', 'Clave#Admin2026', is_staff=True)
+        PerfilUsuario.objects.update_or_create(usuario=self.admin, defaults={'rol': 'admin'})
+        self.cajero = User.objects.create_user('cajero_x', 'cajero@fruteria.co', 'Clave#Cajero2026', is_staff=True)
+        PerfilUsuario.objects.update_or_create(usuario=self.cajero, defaults={'rol': 'cajero'})
+        self.client.force_login(self.admin)
+
+    def _editar(self, usuario, **extra):
+        datos = {'username': usuario.username, 'email': usuario.email, 'rol': 'admin', 'estado': 'activo'}
+        datos.update(extra)
+        return self.client.post(reverse('dashboard_editar_usuario', args=[usuario.pk]), datos)
+
+    def test_crear_admin_no_crea_superusuario(self):
+        self.client.post(reverse('dashboard_crear_usuario'), {
+            'username': 'nuevo_admin', 'email': 'nuevo@fruteria.co', 'rol': 'admin',
+            'password': 'Clave#Nuevo2026', 'confirm_password': 'Clave#Nuevo2026',
+        })
+        nuevo = get_user_model().objects.get(username='nuevo_admin')
+        self.assertFalse(nuevo.is_superuser)
+        self.assertEqual(nuevo.perfil.rol, 'admin')
+        self.assertEqual(nuevo.perfil.nombre_rol, 'Administrador')
+        # Igual con un superusuario creando: el superusuario se da en /admin/.
+        self.client.force_login(self.super)
+        self.client.post(reverse('dashboard_crear_usuario'), {
+            'username': 'otro_admin', 'email': 'otro@fruteria.co', 'rol': 'admin',
+            'password': 'Clave#Otro2026', 'confirm_password': 'Clave#Otro2026',
+        })
+        self.assertFalse(get_user_model().objects.get(username='otro_admin').is_superuser)
+
+    def test_admin_no_se_asciende_a_si_mismo(self):
+        self._editar(self.admin, rol='admin')
+        self.admin.refresh_from_db()
+        self.assertFalse(self.admin.is_superuser)
+        self.assertEqual(self.client.get('/admin/').status_code, 302)
+
+    def test_admin_no_toca_cuentas_de_superusuario(self):
+        clave_antes = self.super.password
+        self._editar(self.super, rol='cajero', estado='inactivo', nueva_password='Otra#Clave2026')
+        self.client.post(reverse('dashboard_eliminar_usuario', args=[self.super.pk]))
+        self.client.post(reverse('dashboard_enlace_recuperacion', args=[self.super.pk]))
+        self.super.refresh_from_db()
+        self.assertTrue(self.super.is_superuser)
+        self.assertTrue(self.super.is_active)
+        self.assertEqual(self.super.password, clave_antes)
+        self.assertNotIn('enlace_recuperacion', self.client.session)
+        panel = self.client.get(reverse('dashboard'))
+        self.assertContains(panel, 'Solo superusuario')
+
+    def test_admin_si_gestiona_al_resto_del_personal(self):
+        self._editar(self.cajero, rol='bodeguero')
+        self.cajero.refresh_from_db()
+        self.assertEqual(self.cajero.perfil.rol, 'bodeguero')
+        self.client.post(reverse('dashboard_enlace_recuperacion', args=[self.cajero.pk]))
+        self.assertIn('enlace_recuperacion', self.client.session)
+
+    def test_superusuario_gestiona_a_otro_superusuario_y_puede_bajarle_el_rol(self):
+        otro = get_user_model().objects.create_superuser('otro_super', 'otro.super@fruteria.co', 'Clave#Otro2026')
+        self.client.force_login(self.super)
+        self._editar(otro, rol='cajero')
+        otro.refresh_from_db()
+        self.assertFalse(otro.is_superuser)
+        self.assertEqual(otro.perfil.rol, 'cajero')

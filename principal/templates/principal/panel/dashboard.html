@@ -748,6 +748,9 @@
                   </td>
                   <td class="pn-muted">{{ perfil.fecha_creacion|date:"d/m/Y" }}</td>
                   <td class="acciones">
+                    {% if perfil.usuario.is_superuser and not request.user.is_superuser %}
+                    <span class="pn-muted" title="Solo otro superusuario puede modificar esta cuenta">Solo superusuario</span>
+                    {% else %}
                     {% if perfil.usuario.is_active %}
                     <form method="post" action="{% url 'dashboard_enlace_recuperacion' perfil.usuario.id %}" class="pn-form-inline">
                       {% csrf_token %}
@@ -768,6 +771,7 @@
                     <button type="button" class="pn-icon-btn pn-icon-btn--danger"
                       data-id="{{ perfil.usuario.id }}" data-username="{{ perfil.usuario.username }}" data-rol="{{ perfil.nombre_rol }}"
                       onclick="abrirModalEliminarUsuario(this)">Eliminar</button>
+                    {% endif %}
                     {% endif %}
                   </td>
                 </tr>

@@ -1,6 +1,14 @@
 # ==============================================================================
 # principal/views/usuarios.py
 # Gestión de usuarios del personal y sus roles (solo administradores).
+#
+# Superusuarios: el rol «admin» da los permisos de administrador del panel, pero NO
+# convierte a nadie en superusuario (el superusuario es el único que entra a /admin/ y
+# no tiene ninguna restricción). Por eso:
+#   - Desde el panel nunca se crea ni se asciende un superusuario: eso se hace en /admin/
+#     (al que solo entra otro superusuario) o con 'manage.py createsuperuser'.
+#   - Solo un superusuario puede editar, cambiar la contraseña, desactivar, cambiar el rol,
+#     eliminar o generar un enlace de recuperación de otro superusuario.
 # ==============================================================================
 
 from django.conf import settings
@@ -19,6 +27,13 @@ from django.views.decorators.http import require_POST
 from ..models import PerfilUsuario
 from ..permisos import ROLES_PERSONAL, admin_requerido, es_administrador
 from ..servicios.navegacion import redirigir_dashboard
+
+MENSAJE_SOLO_SUPERUSUARIO = 'Solo un superusuario puede modificar la cuenta de otro superusuario.'
+
+
+def puede_gestionar(actor, objetivo):
+    """Un superusuario solo lo gestiona otro superusuario."""
+    return actor.is_superuser or not objetivo.is_superuser
 
 
 @login_required
@@ -65,7 +80,6 @@ def crear_usuario_dashboard(request):
             messages.error(request, ' '.join(e.messages))
             return redirigir_dashboard(request, 'usuarios')
 
-        es_super = (rol == 'admin')
         with transaction.atomic():
             nuevo_usuario = User.objects.create_user(
                 username=username,
@@ -74,7 +88,7 @@ def crear_usuario_dashboard(request):
                 first_name=first_name,
                 last_name=last_name,
                 is_staff=True,
-                is_superuser=es_super
+                is_superuser=False,  # ver la nota al inicio del archivo
             )
             perfil, _ = PerfilUsuario.objects.update_or_create(
                 usuario=nuevo_usuario,
@@ -101,6 +115,9 @@ def editar_usuario_dashboard(request, user_id):
         return redirigir_dashboard(request, 'usuarios')
 
     target_user = get_object_or_404(User, pk=user_id)
+    if not puede_gestionar(request.user, target_user):
+        messages.error(request, MENSAJE_SOLO_SUPERUSUARIO)
+        return redirigir_dashboard(request, 'usuarios')
 
     if request.method == 'POST':
         username = request.POST.get('username', '').strip()
@@ -144,7 +161,10 @@ def editar_usuario_dashboard(request, user_id):
         target_user.email = email
 
         # Solo los roles internos tienen acceso al panel: un 'cliente' editado no gana is_staff.
-        target_user.is_superuser = (rol == 'admin')
+        # El panel nunca da el superusuario; quitarlo sí (solo llega aquí un superusuario, porque
+        # puede_gestionar lo exige) cuando a un superusuario se le baja el rol.
+        if target_user.is_superuser and rol != 'admin':
+            target_user.is_superuser = False
         target_user.is_staff = rol in ROLES_PERSONAL
 
         target_user.is_active = (estado != 'inactivo')
@@ -185,6 +205,9 @@ def eliminar_usuario_dashboard(request, user_id):
         if request.user.pk == target_user.pk:
             messages.error(request, 'Acción no permitida: no puedes eliminar tu propia cuenta de administrador en sesión.')
             return redirigir_dashboard(request, 'usuarios')
+        if not puede_gestionar(request.user, target_user):
+            messages.error(request, MENSAJE_SOLO_SUPERUSUARIO)
+            return redirigir_dashboard(request, 'usuarios')
 
         nombre_eliminado = target_user.username
         if target_user.ventas.exists():
@@ -215,6 +238,9 @@ def enlace_recuperacion_usuario(request, user_id):
     del correo: vence en PASSWORD_RESET_TIMEOUT (1 hora) y deja de servir al cambiar la contraseña.
     """
     usuario = get_object_or_404(User, pk=user_id, is_active=True)
+    if not puede_gestionar(request.user, usuario):
+        messages.error(request, MENSAJE_SOLO_SUPERUSUARIO)
+        return redirigir_dashboard(request, 'usuarios')
     enlace = request.build_absolute_uri(reverse('password_reset_confirm', kwargs={
         'uidb64': urlsafe_base64_encode(force_bytes(usuario.pk)),
         'token': default_token_generator.make_token(usuario),
