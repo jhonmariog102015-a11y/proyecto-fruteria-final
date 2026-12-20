@@ -206,6 +206,9 @@ if not DEBUG:
     # Solo si un proxy (IIS, Nginx, hosting) atiende el HTTPS y reenvía la cabecera X-Forwarded-Proto.
     if _env_bool('DJANGO_DETRAS_DE_PROXY', False):
         SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    # Cuántos proxies propios (IIS, Nginx, el del hosting) hay delante de Django: la IP del
+    # visitante es la que agregó el último de ellos en X-Forwarded-For (servicios/limites.py).
+    PROXIES_CONFIABLES = max(1, int(os.environ.get('DJANGO_PROXIES_CONFIABLES', '1') or 1))
     # Orígenes extra autorizados para formularios POST (p. ej. https://www.midominio.com).
     CSRF_TRUSTED_ORIGINS = _env_lista('DJANGO_CSRF_TRUSTED_ORIGINS')
 

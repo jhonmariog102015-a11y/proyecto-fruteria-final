@@ -156,3 +156,40 @@ class LimiteRecuperacionTests(TestCase):
         for _ in range(3):
             self._pedir(correo='no.existe@fruteria.co')
         self.assertEqual(self._pedir(correo='no.existe@fruteria.co', ip='10.1.0.3').status_code, 429)
+
+
+class IpClienteTests(TestCase):
+    """Hallazgo 6: detrás de un proxy no se cree lo que el visitante escribe en X-Forwarded-For."""
+
+    def _ip(self, xff=None, remote='10.9.9.9'):
+        from django.test import RequestFactory
+        meta = {'REMOTE_ADDR': remote}
+        if xff is not None:
+            meta['HTTP_X_FORWARDED_FOR'] = xff
+        return limites.ip_cliente(RequestFactory().get('/', **meta))
+
+    def test_sin_proxy_ignora_la_cabecera(self):
+        self.assertEqual(self._ip('1.2.3.4'), '10.9.9.9')
+
+    @override_settings(SECURE_PROXY_SSL_HEADER=('HTTP_X_FORWARDED_PROTO', 'https'), PROXIES_CONFIABLES=1)
+    def test_con_un_proxy_usa_el_ultimo_valor(self):
+        # El visitante mandó "1.2.3.4"; el proxy agregó su IP real 203.0.113.9 al final.
+        self.assertEqual(self._ip('1.2.3.4, 203.0.113.9'), '203.0.113.9')
+        self.assertEqual(self._ip('203.0.113.9'), '203.0.113.9')
+        self.assertEqual(self._ip(''), '10.9.9.9')
+
+    @override_settings(SECURE_PROXY_SSL_HEADER=('HTTP_X_FORWARDED_PROTO', 'https'), PROXIES_CONFIABLES=2)
+    def test_con_dos_proxies(self):
+        self.assertEqual(self._ip('1.2.3.4, 203.0.113.9, 10.0.0.2'), '203.0.113.9')
+        self.assertEqual(self._ip('10.0.0.2'), '10.9.9.9')
+
+    @override_settings(LIMITES_INTENTOS_ACTIVOS=True, SECURE_PROXY_SSL_HEADER=('HTTP_X_FORWARDED_PROTO', 'https'),
+                       PROXIES_CONFIABLES=1)
+    def test_cambiar_la_cabecera_no_salta_el_limite(self):
+        cache.clear()
+        for i in range(limites.LOGIN_POR_IP[0]):
+            self.client.post(reverse('login'), {'username': f'x{i}', 'password': 'mala'},
+                             HTTP_X_FORWARDED_FOR=f'9.9.9.{i}, 203.0.113.9')
+        r = self.client.post(reverse('login'), {'username': 'otro', 'password': 'mala'},
+                             HTTP_X_FORWARDED_FOR='8.8.8.8, 203.0.113.9')
+        self.assertEqual(r.status_code, 429)

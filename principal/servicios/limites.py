@@ -23,11 +23,17 @@ def activos():
 
 
 def ip_cliente(request):
-    """IP del visitante. Solo se confía en X-Forwarded-For si el sitio está detrás de un proxy."""
+    """
+    IP del visitante. Solo se usa X-Forwarded-For si el sitio está detrás de un proxy, y en ese
+    caso se toma el valor que agregó el último proxy de confianza (PROXIES_CONFIABLES, contando
+    desde la derecha): los de la izquierda los puede escribir el propio visitante para saltarse
+    los límites.
+    """
     if getattr(settings, 'SECURE_PROXY_SSL_HEADER', None):
-        reenviada = request.META.get('HTTP_X_FORWARDED_FOR', '')
-        if reenviada:
-            return reenviada.split(',')[0].strip()[:45]
+        partes = [p.strip() for p in request.META.get('HTTP_X_FORWARDED_FOR', '').split(',') if p.strip()]
+        confiables = max(1, int(getattr(settings, 'PROXIES_CONFIABLES', 1)))
+        if len(partes) >= confiables:
+            return partes[-confiables][:45]
     return (request.META.get('REMOTE_ADDR') or 'desconocida')[:45]
 
 
