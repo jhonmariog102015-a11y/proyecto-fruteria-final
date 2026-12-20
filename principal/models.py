@@ -969,6 +969,7 @@ class Merma(models.Model):
         ("maduro", "Se pasó de maduro"),
         ("perdida", "Pérdida o robo"),
         ("consumo", "Consumo interno o muestra"),
+        ("conteo", "Faltante en el conteo físico"),
         ("otro", "Otro motivo"),
     ]
 

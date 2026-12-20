@@ -504,13 +504,14 @@ class BodegaApiTests(TestCase):
 
         m = self.client.get(reverse('bodega_mermas') + '?dias=7').json()
         self.assertEqual(m['dias'], 7)
-        self.assertEqual(m['valor_total'], 4500.0)
-        self.assertEqual(m['por_motivo'][0]['texto'], 'Se pasó de maduro')
+        # 2,5 de merma (4.500) + 1 que faltó en el conteo (1.800), todo a costo del lote.
+        self.assertEqual(m['valor_total'], 6300.0)
+        self.assertEqual([x['texto'] for x in m['por_motivo']], ['Se pasó de maduro', 'Faltante en el conteo físico'])
         self.assertIsNone(m['porcentaje_sobre_vendido'])
 
-        self.assertEqual(m['recientes'][0]['cantidad'], 2.5)
-        self.assertEqual(m['recientes'][0]['lote'], lote.codigo)
-        self.assertEqual(m['por_producto'][0]['cantidad'], 2.5)
+        madura = next(x for x in m['recientes'] if x['motivo'] == 'maduro')
+        self.assertEqual((madura['cantidad'], madura['lote']), (2.5, lote.codigo))
+        self.assertEqual(m['por_producto'][0]['cantidad'], 3.5)
 
         k = self.client.get(reverse('bodega_lotes_producto', args=[self.prod.pk])).json()
         self.assertEqual([x['id'] for x in k['lotes']], [lote.pk])
@@ -690,3 +691,38 @@ class CostoSoloAlRecibirTests(TestCase):
         self.client.post(reverse('dashboard_confirmar_recepcion_pedido', args=[pedido.pk]), {'cantidad_recibida': '1'})
         self.prod.refresh_from_db()
         self.assertEqual(self.prod.costo_bulto, Decimal('60000.00'))
+
+
+class ConteoDejaMermaTests(TestCase):
+    """Hallazgo 12: el conteo físico deja rastro: el faltante es merma y el sobrante, un lote."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_superuser('jefe_conteo', password='x')
+        self.prod = _producto(stock='0')
+        with transaction.atomic():
+            inventario.registrar_entrada(_bloqueado(self.prod), Decimal('10'), self.user, costo_unitario=Decimal('1000'))
+
+    def test_faltante_queda_como_merma(self):
+        with transaction.atomic():
+            inventario.ajustar_por_conteo(_bloqueado(self.prod), Decimal('7'), self.user, nota='Conteo del lunes')
+        merma = Merma.objects.get()
+        self.assertEqual((merma.motivo, merma.cantidad, merma.valor, merma.usuario, merma.nota),
+                         ('conteo', Decimal('3.000'), Decimal('3000.00'), self.user, 'Conteo del lunes'))
+        self.assertEqual(inventario.resumen_mermas(7)['valor_total'], 3000.0)
+        self.prod.refresh_from_db()
+        self.assertEqual(self.prod.stock_actual, Decimal('7.000'))
+
+    def test_sobrante_entra_como_lote(self):
+        with transaction.atomic():
+            inventario.ajustar_por_conteo(_bloqueado(self.prod), Decimal('12'), self.user)
+        self.assertFalse(Merma.objects.exists())
+        self.prod.refresh_from_db()
+        lotes = sum(l.cantidad_disponible for l in LoteProducto.objects.filter(producto=self.prod))
+        self.assertEqual((self.prod.stock_actual, lotes), (Decimal('12.000'), Decimal('12.000')))
+        self.assertIn('sobrante', LoteProducto.objects.order_by('-pk').first().nota)
+
+    def test_stock_negativo_no_inventa_merma(self):
+        Producto.objects.filter(pk=self.prod.pk).update(stock_actual=Decimal('-2'))
+        with transaction.atomic():
+            inventario.ajustar_por_conteo(_bloqueado(self.prod), Decimal('0'), self.user)
+        self.assertFalse(Merma.objects.exists())

@@ -202,6 +202,13 @@ def registrar_merma(producto, cantidad, motivo, usuario=None, *, lote=None, nota
         raise ErrorInventario(
             f'No hay tanto en bodega: el stock de {producto.nombre} es {texto_cantidad(producto.stock_actual)} {producto.unidad_medida}.')
 
+    mermas = _guardar_mermas(producto, _consumir_lotes(producto, cantidad, lote), motivo, usuario, nota)
+    _guardar_stock(producto, -cantidad)
+    return mermas
+
+
+def _guardar_mermas(producto, partes, motivo, usuario, nota):
+    """Una merma por cada lote del que salió la cantidad (lo que no tenía lote va sin lote)."""
     usuario = usuario if getattr(usuario, 'is_authenticated', False) else None
     ahora = timezone.now()
     mermas = [
@@ -209,17 +216,22 @@ def registrar_merma(producto, cantidad, motivo, usuario=None, *, lote=None, nota
             producto=producto, lote=lote_merma, fecha=ahora, motivo=motivo, cantidad=parte,
             costo_unitario=(lote_merma.costo_unitario if (lote_merma and lote_merma.costo_unitario)
                             else (producto.costo_compra or Decimal('0'))),
-            usuario=usuario, nota=nota[:200],
+            usuario=usuario, nota=(nota or '')[:200],
         )
-        for lote_merma, parte in _consumir_lotes(producto, cantidad, lote)
+        for lote_merma, parte in partes
     ]
     Merma.objects.bulk_create(mermas)
-    _guardar_stock(producto, -cantidad)
     return mermas
 
 
 def ajustar_por_conteo(producto, existencia_real, usuario=None, nota=''):
-    """Deja el stock igual al conteo físico. Si sobra, entra sin lote; si falta, sale de los lotes."""
+    """
+    Deja el stock igual al conteo físico.
+      - Si falta mercancía, sale de los lotes que vencen primero y queda como merma con motivo
+        «Faltante en el conteo físico», para que el informe de pérdidas la cuente.
+      - Si sobra, entra como un lote nuevo («Sobrante del conteo físico») al costo actual, así la
+        suma de los lotes sigue igual al stock.
+    """
     existencia_real = _q(existencia_real)
     if existencia_real < CERO:
         raise ErrorInventario('El conteo no puede ser negativo.')
@@ -227,7 +239,14 @@ def ajustar_por_conteo(producto, existencia_real, usuario=None, nota=''):
     if diferencia == CERO:
         return diferencia
     if diferencia < CERO:
-        _consumir_lotes(producto, -diferencia)
+        faltante = -diferencia
+        # Si el stock estaba negativo (se vendió sin existencias), solo lo que había es faltante.
+        faltante_real = min(faltante, max(_q(producto.stock_actual), CERO))
+        if faltante_real > CERO:
+            _guardar_mermas(producto, _consumir_lotes(producto, faltante_real), 'conteo', usuario,
+                            nota or 'Conteo físico')
+    else:
+        _crear_lote(producto, diferencia, nota=(nota or 'Conteo físico') + ': sobrante')
     _guardar_stock(producto, diferencia)
     return diferencia
 

@@ -167,7 +167,7 @@ Las ventas y mermas **salen primero del lote que vence antes**.
 
 * **+ Entrada de mercancía:** elija el producto, la cantidad que llegó, la **fecha de vencimiento** (se propone sola con los días en buen estado) y, si quiere, el costo. Crea un lote nuevo y suma al stock.
 * **Registrar merma:** producto, cantidad perdida, **motivo** (se venció, golpeado o dañado, se pasó de maduro, pérdida o robo, consumo interno o muestra, otro) y, si quiere, de qué lote sale.
-* **Conteo físico:** escriba lo que contó en la bodega; el sistema deja el stock igual a lo contado. Si contó menos, la diferencia sale del lote que vence primero.
+* **Conteo físico:** escriba lo que contó en la bodega; el sistema deja el stock igual a lo contado. Si contó **menos**, la diferencia sale del lote que vence primero y queda como **merma** con motivo *Faltante en el conteo físico* (aparece en el informe de Mermas). Si contó **más**, el sobrante entra como un lote nuevo.
 * En cada lote de la tabla:
   * **Merma:** registra una pérdida de ese lote.
   * **Cambiar fecha:** corrige la fecha de vencimiento (déjela vacía si el lote no vence).
