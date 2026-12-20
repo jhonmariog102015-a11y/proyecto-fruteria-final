@@ -218,7 +218,8 @@ class RedisenoAlertasTests(TestCase):
         ids_alerta = [p.id_producto for p in metricas['productos_bajo_stock']]
         self.assertEqual(metricas['total_bajo_stock'], 1)
         self.assertEqual(ids_alerta, [prod_bajo_real.id_producto])
-        self.assertEqual(metricas['total_agotados'], 1)
+        # La bolsa sin precio no se vende: va en «Próximamente», no en agotados.
+        self.assertEqual((metricas['total_agotados'], metricas['total_proximamente']), (0, 1))
 
     def test_producto_imagen_resuelta_prioriza_copia_local(self):
         """imagen_resuelta debe mapear fotos conocidas a static/img y usar default_fruta.jpg como respaldo."""
@@ -446,3 +447,24 @@ class OfertaVigenteTests(TestCase):
         encabezado = contenido.splitlines()[0].split(';')
         col = encabezado.index('En Oferta')
         self.assertEqual((filas['Frijol'][col], filas['Lenteja'][col]), ('No', 'Sí'))
+
+
+class AgotadosSinProximamenteTests(TestCase):
+    """Los productos «Próximamente» o sin precio no se cuentan como agotados."""
+
+    def setUp(self):
+        self.client.force_login(get_user_model().objects.create_superuser('jefe_agot', password='x'))
+        cat = Categoria.objects.create(nombre='Frutas')
+        base = dict(categoria=cat, costo_compra=Decimal('1000'), stock_actual=Decimal('0'))
+        Producto.objects.create(nombre='Agotado de verdad', precio_venta_unitario=Decimal('2000'), **base)
+        Producto.objects.create(nombre='Por llegar', precio_venta_unitario=Decimal('0'), estado='Próximamente', **base)
+        Producto.objects.create(nombre='Sin precio', precio_venta_unitario=Decimal('0'), **base)
+
+    def test_conteos_y_api(self):
+        from principal.servicios.metricas import _calcular_metricas_reales
+        m = _calcular_metricas_reales()
+        self.assertEqual((m['total_agotados'], m['total_proximamente']), (1, 2))
+        productos = {p['nombre']: p for p in self.client.get(reverse('api_estado_tiempo_real')).json()['productos_resumen']}
+        self.assertTrue(productos['Agotado de verdad']['agotado'])
+        self.assertEqual((productos['Por llegar']['agotado'], productos['Por llegar']['proximamente']), (False, True))
+        self.assertContains(self.client.get(reverse('dashboard')), 'data-filtro="proximamente"')

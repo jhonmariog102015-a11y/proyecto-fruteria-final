@@ -446,6 +446,16 @@ class Producto(models.Model):
         return timezone.localdate() + timedelta(days=int(self.vida_util_dias))
 
     @property
+    def proximamente(self):
+        """Producto que todavía no se vende: marcado «Próximamente» o sin precio de venta."""
+        return self.estado == "Próximamente" or not (self.precio_venta_unitario and self.precio_venta_unitario > 0)
+
+    @property
+    def agotado(self):
+        """Agotado de verdad: se vende (no es «Próximamente» ni está sin precio) y no queda stock."""
+        return not self.proximamente and (self.stock_actual <= 0 or self.estado == "Agotado")
+
+    @property
     def en_bajo_stock(self):
         """Retorna True solo cuando existe un stock mínimo configurado (> 0) y el stock actual está en o por debajo."""
         return bool(self.stock_minimo > 0 and self.stock_actual <= self.stock_minimo)

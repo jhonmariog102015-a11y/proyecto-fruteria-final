@@ -577,6 +577,7 @@
       case 'oferta': return Boolean(p.oferta_vigente);
       case 'bajo': return Boolean(p.en_bajo_stock);
       case 'agotado': return Boolean(p.agotado);
+      case 'proximamente': return Boolean(p.proximamente);
       default: return true;
     }
   }

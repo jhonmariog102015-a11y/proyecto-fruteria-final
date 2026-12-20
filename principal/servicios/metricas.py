@@ -85,7 +85,9 @@ def _calcular_metricas_reales(usar_cache=False):
 
     productos_bajo_stock = [p for p in productos if p.en_bajo_stock]
     total_bajo_stock = len(productos_bajo_stock)
-    total_agotados = sum(1 for p in productos if p.stock_actual <= 0 or p.estado == 'Agotado')
+    # Los «Próximamente» o sin precio no se venden todavía: no cuentan como agotados (van aparte).
+    total_agotados = sum(1 for p in productos if p.agotado)
+    total_proximamente = sum(1 for p in productos if p.proximamente)
 
     # Valoración exacta de cada producto en bodega
     inversion_total = sum((p.costo_compra * p.stock_actual) for p in productos) or Decimal('0.00')
@@ -155,7 +157,8 @@ def _calcular_metricas_reales(usar_cache=False):
             'estado': p.estado,
             'en_bajo_stock': bool(p.en_bajo_stock),
             'visible_en_tienda': bool(p.visible_en_tienda),
-            'agotado': bool(p.stock_actual <= 0 or p.estado == 'Agotado'),
+            'agotado': bool(p.agotado),
+            'proximamente': bool(p.proximamente),
             'inversion_stock': float(inv_p),
             'venta_stock': float(val_p),
             'ganancia_stock': float(gan_p),
@@ -301,6 +304,7 @@ def _calcular_metricas_reales(usar_cache=False):
         'total_bajo_stock': total_bajo_stock,
         'productos_bajo_stock': productos_bajo_stock,
         'total_agotados': total_agotados,
+        'total_proximamente': total_proximamente,
         'inversion_total': inversion_total,
         'valor_venta_potencial': valor_venta_potencial,
         'ganancia_potencial': ganancia_potencial,
