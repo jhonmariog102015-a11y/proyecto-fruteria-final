@@ -338,24 +338,36 @@ class FormulariosMuevenLotesTests(TestCase):
             inventario.registrar_entrada(_bloqueado(self.prod), Decimal('5'), self.user)
         self.prod.refresh_from_db()
 
-    def test_editar_stock_en_el_panel(self):
+    def test_editar_producto_no_pisa_el_stock(self):
+        """Hallazgo 8: el formulario traía el stock de cuando se abrió y borraba lo vendido."""
         from principal.forms import ProductoForm
         datos = {k: v for k, v in ProductoForm(instance=self.prod).initial.items() if v is not None}
-        datos.update({'stock_actual': '2', 'categoria': self.prod.categoria_id, 'vida_util_dias': '4'})
-        self.client.post(reverse('dashboard_editar_producto', args=[self.prod.pk]), datos)
-        self.prod.refresh_from_db()
-        self.assertEqual(self.prod.stock_actual, Decimal('2.000'))
-        self.assertEqual(LoteProducto.objects.get(producto=self.prod).cantidad_disponible, Decimal('2.000'))
+        # Mientras el formulario está abierto, la caja vende 2.
+        Producto.objects.filter(pk=self.prod.pk).update(stock_actual=Decimal('3'))
+        datos.update({'stock_actual': '5', 'categoria': self.prod.categoria_id, 'vida_util_dias': '4',
+                      'precio_venta_unitario': '3200'})
+        for url in (reverse('dashboard_editar_producto', args=[self.prod.pk]),
+                    reverse('principal:producto_editar', args=[self.prod.pk])):
+            self.client.post(url, datos)
+            self.prod.refresh_from_db()
+            self.assertEqual(self.prod.stock_actual, Decimal('3.000'))
+            self.assertEqual(self.prod.vida_util_dias, 4)
+        self.assertEqual(LoteProducto.objects.get(producto=self.prod).cantidad_disponible, Decimal('5.000'))
 
-    def test_admin_tecnico_registra_el_cambio(self):
+    def test_admin_tecnico_no_cambia_el_stock_al_editar(self):
         from django.contrib.admin.sites import site
         from django.test import RequestFactory
         admin_producto = site._registry[Producto]
         request = RequestFactory().post('/admin/')
         request.user = self.user
+        self.assertIn('stock_actual', admin_producto.get_readonly_fields(request, self.prod))
+        self.assertNotIn('stock_actual', admin_producto.get_readonly_fields(request, None))
+        self.assertNotIn('stock_actual', admin_producto.list_editable)
+        Producto.objects.filter(pk=self.prod.pk).update(stock_actual=Decimal('4'))  # vendió 1
         self.prod.stock_actual = Decimal('1')
         admin_producto.save_model(request, self.prod, None, True)
-        self.assertEqual(LoteProducto.objects.get(producto=self.prod).cantidad_disponible, Decimal('1.000'))
+        self.prod.refresh_from_db()
+        self.assertEqual(self.prod.stock_actual, Decimal('4.000'))
         # Las mermas en el admin son de solo lectura.
         self.assertFalse(site._registry[Merma].has_change_permission(request))
         self.assertFalse(site._registry[Merma].has_delete_permission(request))

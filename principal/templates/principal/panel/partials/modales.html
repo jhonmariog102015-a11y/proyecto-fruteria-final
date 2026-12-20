@@ -317,9 +317,9 @@
             <h4 id="modalEditarProducto-grupo-3" tabindex="-1">Existencias</h4>
             <div class="form-row-2">
               <div class="form-group">
-                <label for="edit_stock">Stock Actual *</label>
-                <input type="number" step="0.01" id="edit_stock" name="stock_actual" class="form-input" required>
-              <p class="form-hint">Si bajas el stock aquí, sale de los lotes que vencen primero. Para contar la bodega usa «Conteo» en la sección Bodega.</p>
+                <label for="edit_stock">Stock actual</label>
+                <input type="number" step="0.01" id="edit_stock" class="form-input" readonly aria-describedby="edit_stock_ayuda">
+              <p class="form-hint" id="edit_stock_ayuda">El stock cambia solo con las ventas, las entradas, las mermas y el «Conteo físico» de la sección Bodega, para no borrar lo que se vendió mientras este formulario estaba abierto.</p>
               </div>
               <div class="form-group">
                 <label for="edit_stock_min">Stock Mínimo (Alerta) *</label>

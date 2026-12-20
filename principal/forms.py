@@ -187,6 +187,11 @@ class ProductoForm(forms.ModelForm):
         for campo_opcional in opcionales:
             if campo_opcional in self.fields:
                 self.fields[campo_opcional].required = False
+        # Al editar, el stock no se toma del formulario: traería el valor de cuando se abrió y
+        # borraría las ventas hechas mientras tanto. Solo cambia con ventas, entradas, mermas y
+        # el conteo físico de Bodega. Al crear sí se pide el stock inicial.
+        if inst is not None and inst.pk:
+            self.fields.pop('stock_actual', None)
 
     def clean_nombre(self):
         nombre = self.cleaned_data.get('nombre', '').strip()

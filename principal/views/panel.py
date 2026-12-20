@@ -160,7 +160,6 @@ def editar_producto_dashboard(request, id_producto):
         producto = get_object_or_404(Producto, pk=id_producto)
         precio_previo = producto.precio_venta_unitario
         bulto_previo = producto.costo_bulto
-        stock_previo = producto.stock_actual
 
         form = ProductoForm(request.POST, instance=producto)
         if form.is_valid():
@@ -174,9 +173,12 @@ def editar_producto_dashboard(request, id_producto):
             if prod.precio_venta_unitario != precio_previo and precio_previo > 0:
                 prod.precio_venta_anterior = precio_previo
 
+            # El stock no está en el formulario de edición (ver ProductoForm): se guarda el que tiene
+            # la base en este momento, con lo que se haya vendido mientras el formulario estaba abierto.
             with transaction.atomic():
+                prod.stock_actual = Producto.objects.select_for_update().values_list(
+                    'stock_actual', flat=True).get(pk=prod.pk)
                 prod.save()
-                inventario.registrar_cambio_directo(prod, stock_previo, request.user)
             messages.success(request, f"¡Producto '{prod.nombre}' ({prod.codigo_mostrar}) actualizado con éxito!")
         else:
             errores = [f"{err}" for lista in form.errors.values() for err in lista]

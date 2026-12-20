@@ -51,14 +51,16 @@ def producto_crear(request):
 @admin_requerido
 def producto_editar(request, pk):
     producto = get_object_or_404(Producto, pk=pk)
-    stock_previo = producto.stock_actual
     datos = request.POST if request.method == "POST" else None
     formulario = ProductoForm(datos, instance=producto)
     if request.method == "POST":
         if formulario.is_valid():
+            # El formulario de edición no trae el stock (ver ProductoForm): se guarda el que tiene la
+            # base en este momento, con lo vendido mientras el formulario estaba abierto.
             with transaction.atomic():
+                formulario.instance.stock_actual = Producto.objects.select_for_update().values_list(
+                    'stock_actual', flat=True).get(pk=producto.pk)
                 formulario.save()
-                inventario.registrar_cambio_directo(producto, stock_previo, request.user)
             messages.success(request, "El producto se actualizo correctamente.")
             return redirect("principal:producto_listar")
         messages.error(request, "Revisa los errores del formulario.")

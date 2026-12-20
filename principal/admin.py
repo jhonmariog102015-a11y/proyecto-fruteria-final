@@ -68,7 +68,12 @@ class ProductoAdmin(FruteriaAdminMediaMixin, admin.ModelAdmin):
     )
     search_fields = ('codigo', 'nombre', 'categoria__nombre', 'proveedor__razon_social', 'origen')
     list_filter = ('tipo_item', 'categoria', 'proveedor', 'en_oferta', 'estado', 'unidad_medida')
-    list_editable = ('costo_compra', 'precio_venta_unitario', 'en_oferta', 'precio_oferta', 'stock_actual', 'estado')
+    # El stock no se edita aquí: se mueve con ventas, entradas, mermas y el conteo de Bodega.
+    list_editable = ('costo_compra', 'precio_venta_unitario', 'en_oferta', 'precio_oferta', 'estado')
+
+    def get_readonly_fields(self, request, obj=None):
+        campos = tuple(super().get_readonly_fields(request, obj))
+        return campos + ('stock_actual',) if obj is not None else campos
 
     fieldsets = (
         ('Información General y Hoja DATOS', {
@@ -115,14 +120,14 @@ class ProductoAdmin(FruteriaAdminMediaMixin, admin.ModelAdmin):
 
 
     def save_model(self, request, obj, form, change):
-        # Si el stock baja aquí, sale de los lotes que vencen primero.
-        anterior = (Producto.objects.filter(pk=obj.pk).values_list('stock_actual', flat=True).first()
-                    if change else None)
+        if change:
+            # El stock es de solo lectura al editar: se conserva el de la base (con lo ya vendido).
+            obj.stock_actual = Producto.objects.filter(pk=obj.pk).values_list('stock_actual', flat=True).first()
+            super().save_model(request, obj, form, change)
+            return
         super().save_model(request, obj, form, change)
-        inventario.registrar_cambio_directo(
-            obj, anterior if anterior is not None else 0, request.user, creado=not change,
-            nota='Editado en la administración técnica' if change else '',
-        )
+        # Producto nuevo con stock: ese stock entra como su primer lote.
+        inventario.registrar_cambio_directo(obj, 0, request.user, creado=True)
 
 
 @admin.register(LoteProducto)
