@@ -137,6 +137,15 @@ variable no existe, el proyecto arranca en **modo producción** (`DEBUG=False`) 
 ```bash
 copy .env.example .env
 ```
+Si olvida este paso, `manage.py` se detiene con el aviso «No se encontró el archivo .env» y estas
+mismas instrucciones. Las variables más usadas:
+
+* `DJANGO_DEBUG`: `True` en su computador, `False` (o sin definir) en el servidor.
+* `SECRET_KEY`: obligatoria en el servidor.
+* `TIENDA_WHATSAPP` y `TIENDA_TELEFONO`: el contacto de la tienda. Mientras estén vacíos, la tienda no
+  muestra el botón de WhatsApp ni el número.
+* `DJANGO_DB_NAME`: el archivo de la base (por defecto `fruteria.sqlite3`).
+* `DESCUENTO_MAXIMO_PERSONAL_PCT`: descuento máximo que pueden dar cajeros y bodegueros (10 %).
 
 ### 5. Base de Datos
 La base de datos (`fruteria.sqlite3` en la carpeta del proyecto) no se sube al repositorio. Para usar otro

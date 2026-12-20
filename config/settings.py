@@ -82,10 +82,21 @@ DEBUG = _env_bool('DJANGO_DEBUG', 'test' in sys.argv)
 SECRET_KEY = env('SECRET_KEY', default='')
 if not SECRET_KEY:
     if not DEBUG:
+        if not os.path.exists(os.path.join(BASE_DIR, '.env')) and 'DJANGO_DEBUG' not in os.environ:
+            raise ImproperlyConfigured(
+                'No se encontró el archivo .env, así que el proyecto arrancó en modo producción y pide '
+                'una SECRET_KEY propia.\n'
+                '  - En su computador (desarrollo): copie la plantilla y deje DJANGO_DEBUG=True:\n'
+                '        copy .env.example .env      (Windows)\n'
+                '        cp .env.example .env        (Linux, macOS o Git Bash)\n'
+                '  - En el servidor (producción): cree el .env con DJANGO_DEBUG=False y una SECRET_KEY nueva.\n'
+                'Más detalles en README.md, sección «Variables de entorno».'
+            )
         raise ImproperlyConfigured(
             'Falta SECRET_KEY: defínala en el archivo .env o como variable de entorno del servidor '
             '(genere una con: python -c "from django.core.management.utils import '
-            'get_random_secret_key as g; print(g())").'
+            'get_random_secret_key as g; print(g())"). Para desarrollar en su computador ponga '
+            'DJANGO_DEBUG=True en el .env.'
         )
     SECRET_KEY = 'django-insecure-_up6x&lapw^956f!#*n^f9t+8y@#gnb9%dj8y03-658diwbd$4'
 

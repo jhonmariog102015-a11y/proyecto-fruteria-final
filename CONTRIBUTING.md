@@ -63,8 +63,8 @@ Utilizar prefijos descriptivos en minúsculas:
    python manage.py makemigrations
    python manage.py migrate
    ```
-3. **Archivos Binarios:** Nunca subir la base de datos local `db.sqlite3` ni archivos temporales `__pycache__/` a Git.
-4. **Comprobación del Sistema:** Antes de hacer commit, verificar que Django no reporte advertencias:
+3. **Archivos Binarios:** Nunca subir la base de datos local (`fruteria.sqlite3`, o la que indique `DJANGO_DB_NAME`; tampoco las antiguas `db.sqlite3` ni `db_prueba.sqlite3`), el archivo `.env`, la carpeta `respaldos/` ni archivos temporales `__pycache__/` a Git.
+4. **Comprobación del Sistema:** Antes de hacer commit, verificar que Django no reporte advertencias (necesita un `.env` copiado de `.env.example` con `DJANGO_DEBUG=True`; sin él el proyecto arranca en modo producción y pide `SECRET_KEY`):
    ```bash
    python manage.py check
    ```

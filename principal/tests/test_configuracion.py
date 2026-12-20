@@ -40,6 +40,19 @@ class DebugPorDefectoTests(SimpleTestCase):
     def test_sin_variable_ni_clave_no_arranca(self):
         self.assertEqual(_cargar(), 'ERROR=ImproperlyConfigured')
 
+    def test_sin_env_el_mensaje_explica_como_crearlo(self):
+        """Hallazgo 11: sin .env el error dice qué hacer (no se vuelve a DEBUG=True por defecto)."""
+        guion = CARGAR.replace("print('ERROR=%s' % type(exc).__name__)", "print('ERROR=%s' % exc)")
+        guion = guion.replace("import sys, environ\n", "import sys, environ, os.path\n"
+                              "_existe = os.path.exists\n"
+                              "os.path.exists = lambda p: False if str(p).endswith('.env') else _existe(p)\n")
+        entorno = {k: v for k, v in os.environ.items() if k not in ('DJANGO_DEBUG', 'SECRET_KEY', 'DJANGO_DB_NAME')}
+        entorno['PYTHONIOENCODING'] = 'utf-8'
+        salida = subprocess.run([sys.executable, '-c', guion], cwd=RAIZ, env=entorno, capture_output=True,
+                                text=True, encoding='utf-8', timeout=60).stdout
+        self.assertIn('No se encontró el archivo .env', salida)
+        self.assertIn('copy .env.example .env', salida)
+
     def test_desarrollo_se_pide_explicitamente(self):
         self.assertEqual(_cargar(DJANGO_DEBUG='True'), 'DEBUG=True')
         self.assertEqual(_cargar(DJANGO_DEBUG='False', SECRET_KEY='x' * 60), 'DEBUG=False')
