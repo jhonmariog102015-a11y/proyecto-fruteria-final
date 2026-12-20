@@ -13,10 +13,10 @@ from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 from ..forms import ProveedorForm
 from ..models import HistorialMercadoProveedor, PedidoProveedor, Producto, Proveedor, limpiar_telefono_whatsapp
-from ..permisos import admin_requerido, bodega_requerido, es_bodega, personal_requerido
+from ..permisos import admin_requerido, bodega_requerido, es_administrador, es_bodega, personal_requerido
 from ..servicios import inventario
 from ..servicios.navegacion import redirigir_dashboard
-from ..servicios.numeros import decimal_finito
+from ..servicios.numeros import MAX_CANTIDAD, MAX_PESOS, decimal_finito
 
 
 
@@ -30,7 +30,7 @@ def _costo_unitario_pedido(producto, costo_bulto):
 
 def _fecha_vencimiento_post(request, producto):
     """Vencimiento escrito en el formulario de recepción; si no viene, el sugerido por el producto."""
-    texto = (request.POST.get('fecha_vencimiento') or '').strip()
+    texto = str(request.POST.get('fecha_vencimiento') or '').strip()
     if texto:
         try:
             return date.fromisoformat(texto)
@@ -54,11 +54,21 @@ def guardar_pedido_proveedor_dashboard(request):
         proveedor_id = (request.POST.get('proveedor_id') or request.POST.get('id_proveedor') or '').strip()
         estado_pago = request.POST.get('estado_pago', 'Pendiente').strip() or 'Pendiente'
         confirmar_stock = request.POST.get('confirmar_recepcion_stock') in ('on', 'true', '1')
-        confirmar_cambio_precio = request.POST.get('actualizar_precio_venta') in ('on', 'true', '1')
+        # Cambiar el precio de venta al público es solo del administrador (el bodeguero no).
+        confirmar_cambio_precio = (request.POST.get('actualizar_precio_venta') in ('on', 'true', '1')
+                                   and es_administrador(request.user))
 
         def _dec(key, default='0'):
             raw = str(request.POST.get(key, default) or default).strip().replace(',', '.')
             return max(Decimal('0.0'), decimal_finito(raw, Decimal(default)))
+
+        # Topes: un valor absurdo se guardaría y dejaría el panel en error al leerlo.
+        topes = {campo: MAX_CANTIDAD for campo in ('cant_tibasosa', 'cant_nobsa', 'cant_fira', 'cant_aquitania',
+                                                   'cant_la14', 'cant_la18', 'cant_santa_rosa', 'cantidad_recibida')}
+        topes.update({campo: MAX_PESOS for campo in ('costo_bulto', 'pago_mercado_anterior', 'monto_abonado')})
+        if any(_dec(campo) > tope for campo, tope in topes.items()):
+            messages.error(request, "Hay una cantidad o un valor fuera de rango en el pedido. Revise los números.")
+            return redirigir_dashboard(request, 'proveedores')
 
         if not producto_id.isdigit():
             messages.error(request, "Debes seleccionar un producto válido para registrar el pedido.")
@@ -177,7 +187,13 @@ def confirmar_recepcion_pedido_dashboard(request, id_pedido):
     actualiza el costo unitario real (cambiando precio público solo si se solicita).
     """
     if request.method == 'POST':
-        confirmar_cambio_precio = request.POST.get('actualizar_precio_venta') in ('on', 'true', '1')
+        confirmar_cambio_precio = (request.POST.get('actualizar_precio_venta') in ('on', 'true', '1')
+                                   and es_administrador(request.user))
+        recibidos = decimal_finito(str(request.POST.get('cantidad_recibida', '') or '').strip().replace(',', '.'),
+                                   Decimal('0'))
+        if recibidos > MAX_CANTIDAD:
+            messages.error(request, "La cantidad recibida no es válida.")
+            return redirigir_dashboard(request, 'proveedores')
         with transaction.atomic():
             pedido = get_object_or_404(
                 PedidoProveedor.objects.select_for_update().select_related('producto', 'proveedor'),

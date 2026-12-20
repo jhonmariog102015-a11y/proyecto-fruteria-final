@@ -21,7 +21,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
-from principal.models import Categoria, PerfilUsuario, Producto, Proveedor, Venta
+from principal.models import Categoria, PedidoProveedor, PerfilUsuario, Producto, Proveedor, Venta
 
 
 class PermisosPorRolTests(TestCase):
@@ -111,3 +111,59 @@ class PermisosPorRolTests(TestCase):
         self._como('bodeguero')
         self.client.post(reverse('dashboard_crear_proveedor'), self.PROVEEDOR)
         self.assertTrue(Proveedor.objects.filter(razon_social='Finca nueva').exists())
+
+
+class CierreDeParcialesTests(PermisosPorRolTests):
+    """Lo que la segunda revisión encontró a medias en los hallazgos 1, 3, 4 y 7."""
+
+    def _pedido(self, **extra):
+        datos = {'producto_id': str(self.prod.pk), 'proveedor_id': str(self.prov.pk), 'cant_nobsa': '1',
+                 'costo_bulto': '30000'}
+        datos.update(extra)
+        return self.client.post(reverse('dashboard_guardar_pedido_proveedor'), datos)
+
+    def setUp(self):
+        super().setUp()
+        self.prov = Proveedor.objects.create(razon_social='Finca', nit_rut='77')
+
+    def test_1_copias_de_seguridad_solo_superusuario(self):
+        self._como('admin')
+        r = self.client.post(reverse('dashboard_respaldo_descargar'), {'clave': 'clave-de-respaldo-segura'})
+        self.assertEqual(r.status_code, 302)
+        self.assertNotIn('attachment', r.get('Content-Disposition', ''))
+        self.assertEqual(self.client.post(reverse('dashboard_respaldo_restaurar'), {}).status_code, 302)
+        self.assertNotContains(self.client.get(reverse('dashboard')), 'id="seccion-respaldos"')
+
+    def test_3_bodeguero_no_cambia_el_precio_de_venta_por_pedido(self):
+        self._como('bodeguero')
+        self.assertNotContains(self.client.get(reverse('dashboard')), 'name="actualizar_precio_venta"')
+        self._pedido(actualizar_precio_venta='on', confirmar_recepcion_stock='on', costo_bulto='90000')
+        self.prod.refresh_from_db()
+        self.assertEqual(self.prod.precio_venta_unitario, Decimal('2000.00'))
+
+    def test_4_cajero_no_ve_pagos_ni_datos_del_pedido(self):
+        self._como('admin')
+        self._pedido(costo_bulto='1234567', monto_abonado='500')
+        self._como('cajero')
+        panel = self.client.get(reverse('dashboard'))
+        for texto in ('A pagar este mercado', 'data-costo-bulto', 'data-monto-abonado', 'abrirModalEditarPedidoProveedor(this)'):
+            self.assertNotContains(panel, texto)
+
+    def test_7_pedido_con_valores_absurdos_se_rechaza_y_el_panel_sigue(self):
+        self._como('bodeguero')
+        for campo in ('costo_bulto', 'monto_abonado', 'pago_mercado_anterior', 'cant_nobsa', 'cantidad_recibida'):
+            self._pedido(**{campo: '1e15'})
+        self.assertFalse(PedidoProveedor.objects.exists())
+        self.assertEqual(self.client.get(reverse('dashboard')).status_code, 200)
+        self.assertEqual(self.client.get(reverse('api_estado_tiempo_real')).status_code, 200)
+
+    def test_7_venta_con_cantidad_absurda_y_fecha_numerica(self):
+        self._como('cajero')
+        r = self.client.post(reverse('dashboard_crear_venta'), {
+            'items_json': json.dumps([{'id': self.prod.pk, 'cantidad': '1e15'}]), 'origen_venta': 'Tienda Física',
+            'medio_pago': 'Efectivo', 'estado_venta': 'Completada', 'subtotal': '0', 'descuento': '0'})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(Venta.objects.count(), 1)
+        self._como('bodeguero')
+        r = self._json('bodega_entrada', {'producto': self.prod.pk, 'cantidad': '1', 'fecha_vencimiento': 12345})
+        self.assertEqual(r.status_code, 400)

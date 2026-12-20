@@ -54,7 +54,7 @@ def _entero(valor, permitidos=None, defecto=None, minimo=1, maximo=60):
 
 
 def _fecha(texto):
-    texto = (texto or '').strip()
+    texto = str(texto or '').strip()
     if not texto:
         return None
     try:

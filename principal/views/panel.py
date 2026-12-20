@@ -104,8 +104,9 @@ def dashboard_view(request):
     }
     contexto['productos_resumen'] = en_vivo['productos_resumen']
     contexto['ventas_json'] = en_vivo['ventas']
-    if contexto['es_admin']:
+    if request.user.is_superuser:
         contexto['respaldo'] = contexto_respaldos(request)
+    if contexto['es_admin']:
         # Enlace de recuperación recién generado (se muestra una sola vez en la sección Usuarios).
         contexto['enlace_recuperacion'] = request.session.pop('enlace_recuperacion', None)
     # Caja (static/js/panel/caja.js): medios de pago, botones rápidos y cómo leer la balanza.

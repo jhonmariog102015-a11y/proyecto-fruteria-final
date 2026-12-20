@@ -17,7 +17,7 @@ from django.shortcuts import redirect
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from ..permisos import admin_requerido
+from ..permisos import superusuario_requerido
 from ..servicios import respaldos
 
 logger = logging.getLogger('principal.respaldos')
@@ -68,13 +68,13 @@ def contexto_respaldos(request):
     }
 
 
-@admin_requerido
+@superusuario_requerido
 def respaldos_view(request):
     """La sección vive dentro del panel; esta dirección se conserva por si alguien la guardó."""
     return _volver()
 
 
-@admin_requerido
+@superusuario_requerido
 @require_POST
 def respaldo_descargar_view(request):
     """Genera una copia cifrada con la clave que escribe el administrador y la descarga."""
@@ -94,7 +94,7 @@ def respaldo_descargar_view(request):
     return respuesta
 
 
-@admin_requerido
+@superusuario_requerido
 @require_POST
 def respaldo_servidor_view(request):
     """Guarda una copia en la carpeta local y en la de la nube (usa RESPALDO_CLAVE del .env)."""
@@ -115,7 +115,7 @@ def respaldo_servidor_view(request):
     return _volver()
 
 
-@admin_requerido
+@superusuario_requerido
 def respaldo_archivo_view(request, nombre):
     """Descarga una copia guardada en el servidor (ya va cifrada)."""
     try:
@@ -126,7 +126,7 @@ def respaldo_archivo_view(request, nombre):
     return FileResponse(ruta.open('rb'), as_attachment=True, filename=ruta.name)
 
 
-@admin_requerido
+@superusuario_requerido
 @require_POST
 def respaldo_revisar_view(request):
     """Paso 1 de restaurar: sube el archivo, lo descifra y muestra qué contiene (sin aplicar nada)."""
@@ -161,7 +161,7 @@ def respaldo_revisar_view(request):
     return _volver()
 
 
-@admin_requerido
+@superusuario_requerido
 @require_POST
 def respaldo_cancelar_view(request):
     _borrar_pendiente(request)
@@ -169,7 +169,7 @@ def respaldo_cancelar_view(request):
     return _volver()
 
 
-@admin_requerido
+@superusuario_requerido
 @require_POST
 def respaldo_restaurar_view(request):
     """Paso 2 de restaurar: confirma con la clave, la contraseña del administrador y la palabra RESTAURAR."""

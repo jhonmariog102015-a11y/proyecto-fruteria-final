@@ -22,7 +22,7 @@
       <a href="{% url 'principal:producto_listar' %}"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#boxes"></use></svg>Catálogo de productos</a>
       {% if es_admin %}
       <a href="#usuarios"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#users"></use></svg>Personal y permisos</a>
-      <a href="#respaldos"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#database"></use></svg>Copias de seguridad</a>
+      {% if request.user.is_superuser %}<a href="#respaldos"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#database"></use></svg>Copias de seguridad</a>{% endif %}
       {% endif %}
       {% if request.user.is_superuser %}
       <a href="{% url 'admin:index' %}"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#settings-2"></use></svg>Administración técnica</a>

@@ -459,11 +459,13 @@
                 <img src="{% static 'assets/icons/ui/check.svg' %}" alt="" class="ui-icon ui-icon-green">
                 <span>Confirmar la recepción ahora y sumar las unidades útiles al <strong>inventario</strong>.</span>
               </label>
+              {% if es_admin %}
               <label class="form-check oferta-check-label md-txt-azul">
                 <input type="checkbox" id="ped_actualizar_precio" name="actualizar_precio_venta">
                 <img src="{% static 'assets/icons/ui/refrescar.svg' %}" alt="" class="ui-icon ui-icon-blue">
                 <span>Autorizar el recálculo automático del <strong>precio de venta al público</strong> si cambió el costo del bulto (Hoja3).</span>
               </label>
+              {% endif %}
             </div>
           </section>
           <section class="md-seccion" aria-labelledby="modalPedidoProveedor-grupo-3">

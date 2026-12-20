@@ -156,3 +156,20 @@ def bodega_requerido(view_func):
             return redirigir_dashboard(request)
         return view_func(request, *args, **kwargs)
     return _wrapped_view
+
+
+def superusuario_requerido(view_func):
+    """
+    Copias de seguridad: solo superusuarios. Restaurar reemplaza todos los usuarios (con sus
+    contraseñas cifradas y si son superusuarios), así que un administrador podría ascenderse con una
+    copia editada; y la copia descargada lleva las contraseñas cifradas de todos.
+    """
+    @wraps(view_func)
+    @personal_requerido
+    def _wrapped_view(request, *args, **kwargs):
+        if not request.user.is_superuser:
+            messages.error(request, "Solo un superusuario puede manejar las copias de seguridad.")
+            from .servicios.navegacion import redirigir_dashboard
+            return redirigir_dashboard(request)
+        return view_func(request, *args, **kwargs)
+    return _wrapped_view

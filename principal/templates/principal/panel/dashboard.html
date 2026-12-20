@@ -57,9 +57,11 @@
         <button type="button" class="pn-nav-item" data-section="usuarios" onclick="mostrarSeccion('usuarios')">
           <svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#users"></use></svg> Usuarios
         </button>
+{% if request.user.is_superuser %}
         <button type="button" class="pn-nav-item" data-section="respaldos" onclick="mostrarSeccion('respaldos')">
           <svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#database"></use></svg> Copias de seguridad
         </button>
+        {% endif %}
         {% endif %}
 
         <div class="pn-nav-sep"></div>
@@ -469,6 +471,7 @@
       <!-- ============================================================== -->
       <section id="seccion-proveedores" class="dashboard-section pn-section" hidden>
         <div class="pn-kpis">
+          {% if es_bodega %}
           <article class="pn-kpi">
             <span class="ap-kicon"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#hand-coins"></use></svg></span><span class="pn-kpi-label">A pagar este mercado</span>
             <strong class="pn-kpi-value">{{ total_liquidacion_mercado_actual|cop }}</strong>
@@ -479,6 +482,7 @@
             <strong class="pn-kpi-value">{{ diferencia_mercados_total|cop_signo }}</strong>
             <span class="pn-kpi-foot">El anterior fue {{ total_liquidacion_mercado_anterior|cop }}</span>
           </article>
+          {% endif %}
           <article class="pn-kpi">
             <span class="ap-kicon"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#package-check"></use></svg></span><span class="pn-kpi-label">Recibido de lo pedido</span>
             <strong class="pn-kpi-value">{{ total_bultos_recibidos|floatformat:"-1" }} / {{ total_bultos_pedidos|floatformat:"-1" }} <small>bultos</small></strong>
@@ -573,6 +577,7 @@
                     {% elif ped.recibido_confirmado %}
                     <span class="pn-badge pn-badge--ok">Recibido</span>
                     {% endif %}
+                    {% if es_bodega %}
                     <button type="button" class="pn-icon-btn"
                       data-id="{{ ped.id_pedido }}"
                       data-producto="{{ ped.producto.id_producto }}"
@@ -590,10 +595,11 @@
                       data-monto-abonado="{{ ped.monto_abonado|unlocalize }}"
                       data-estado-pago="{{ ped.estado_pago }}"
                       onclick="abrirModalEditarPedidoProveedor(this)">Editar</button>
+                    {% endif %}
                   </td>
                 </tr>
                 {% empty %}
-                <tr><td colspan="7" class="pn-empty">La planilla está vacía. Usa «+ Registrar pedido».</td></tr>
+                <tr><td colspan="7" class="pn-empty">La planilla está vacía.{% if es_bodega %} Usa «+ Registrar pedido».{% endif %}</td></tr>
                 {% endfor %}
               </tbody>
             </table>
@@ -799,11 +805,13 @@
       </section>
 
       <!-- ============================================================== -->
-      <!-- COPIAS DE SEGURIDAD (solo administradores)                     -->
+      <!-- COPIAS DE SEGURIDAD (solo superusuarios)                       -->
       <!-- ============================================================== -->
+      {% if request.user.is_superuser %}
       <section id="seccion-respaldos" class="dashboard-section pn-section" hidden>
         {% include 'principal/panel/partials/respaldos.html' %}
       </section>
+      {% endif %}
       {% endif %}
 
     </main>

@@ -16,7 +16,7 @@ from ..models import Cliente, DetalleVenta, Producto, Venta
 from ..permisos import admin_requerido, descuento_maximo, personal_requerido
 from ..servicios.navegacion import redirigir_dashboard
 from ..servicios import inventario
-from ..servicios.numeros import MAX_PESOS, decimal_finito as _decimal_finito
+from ..servicios.numeros import MAX_CANTIDAD, MAX_PESOS, decimal_finito as _decimal_finito
 
 
 ESTADOS_VENTA_VALIDOS = ('Completada', 'Pendiente', 'Anulada')
@@ -142,6 +142,8 @@ def _guardar_detalles_venta(venta, items_list, usuario=None):
         cantidad = _decimal_finito(str(item.get('cantidad', 1)).replace(',', '.'), Decimal('0.000'))
         if cantidad <= Decimal('0.000'):
             continue
+        if cantidad > MAX_CANTIDAD:
+            raise ValueError('Una de las cantidades de la venta no es válida.')
 
         prod = Producto.objects.filter(pk=int(raw_id)).first() if raw_id.isdigit() else None
         precio_item = _decimal_finito(item.get('precio', 0))
@@ -198,23 +200,27 @@ def crear_venta_dashboard(request):
         except ValueError as exc:
             messages.error(request, str(exc))
             return redirigir_dashboard(request, 'ventas')
-        with transaction.atomic():
-            items_post = _extraer_items_post_venta(request.POST)
-            nueva_venta = Venta.objects.create(
-                id_usuario_cajero=request.user,
-                **datos
-            )
-            if items_post:
-                _guardar_detalles_venta(nueva_venta, items_post, request.user)
-            _cuadrar_totales_con_lineas(nueva_venta, _decimal_finito(request.POST.get('descuento')))
-            # Cajeros y bodegueros: descuento limitado (permisos.descuento_maximo).
-            tope = descuento_maximo(request.user, nueva_venta.subtotal)
-            if nueva_venta.descuento > tope:
-                transaction.set_rollback(True)
-                messages.error(request, f"El descuento máximo que puede dar es ${tope:,.0f}. "
-                                        "Para un descuento mayor pida ayuda a un administrador.")
-                return redirigir_dashboard(request, 'ventas')
-            _sincronizar_stock_venta(nueva_venta, usuario=request.user)
+        try:
+            with transaction.atomic():
+                items_post = _extraer_items_post_venta(request.POST)
+                nueva_venta = Venta.objects.create(
+                    id_usuario_cajero=request.user,
+                    **datos
+                )
+                if items_post:
+                    _guardar_detalles_venta(nueva_venta, items_post, request.user)
+                _cuadrar_totales_con_lineas(nueva_venta, _decimal_finito(request.POST.get('descuento')))
+                # Cajeros y bodegueros: descuento limitado (permisos.descuento_maximo).
+                tope = descuento_maximo(request.user, nueva_venta.subtotal)
+                if nueva_venta.descuento > tope:
+                    transaction.set_rollback(True)
+                    messages.error(request, f"El descuento máximo que puede dar es ${tope:,.0f}. "
+                                            "Para un descuento mayor pida ayuda a un administrador.")
+                    return redirigir_dashboard(request, 'ventas')
+                _sincronizar_stock_venta(nueva_venta, usuario=request.user)
+        except ValueError as exc:  # cantidad fuera de rango en las líneas (el atomic ya deshizo todo)
+            messages.error(request, str(exc))
+            return redirigir_dashboard(request, 'ventas')
 
         messages.success(
             request,
@@ -235,16 +241,20 @@ def editar_venta_dashboard(request, id_venta):
         except ValueError as exc:
             messages.error(request, str(exc))
             return redirigir_dashboard(request, 'ventas')
-        with transaction.atomic():
-            venta = get_object_or_404(Venta.objects.select_for_update(), pk=id_venta)
-            for campo, valor in datos.items():
-                setattr(venta, campo, valor)
-            venta.save()
-            items_post = _extraer_items_post_venta(request.POST)
-            if items_post:
-                _guardar_detalles_venta(venta, items_post, request.user)
-            _cuadrar_totales_con_lineas(venta, _decimal_finito(request.POST.get('descuento')))
-            _sincronizar_stock_venta(venta, usuario=request.user)
+        try:
+            with transaction.atomic():
+                venta = get_object_or_404(Venta.objects.select_for_update(), pk=id_venta)
+                for campo, valor in datos.items():
+                    setattr(venta, campo, valor)
+                venta.save()
+                items_post = _extraer_items_post_venta(request.POST)
+                if items_post:
+                    _guardar_detalles_venta(venta, items_post, request.user)
+                _cuadrar_totales_con_lineas(venta, _decimal_finito(request.POST.get('descuento')))
+                _sincronizar_stock_venta(venta, usuario=request.user)
+        except ValueError as exc:  # cantidad fuera de rango en las líneas (el atomic ya deshizo todo)
+            messages.error(request, str(exc))
+            return redirigir_dashboard(request, 'ventas')
 
         messages.success(request, f"¡Venta #VTA-{venta.id_venta} actualizada exitosamente!")
 

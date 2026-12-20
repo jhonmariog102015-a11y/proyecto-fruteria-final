@@ -217,7 +217,7 @@ Menú **Usuarios** (solo administradores).
 | Rol | Qué puede hacer |
 |---|---|
 | **Super Admin** (superusuario) | Todo lo del administrador, más la administración técnica (`/admin/`). Solo otro superusuario puede editar, desactivar, borrar o generar un enlace de clave para su cuenta. Se crea con `manage.py createsuperuser` o desde `/admin/`, nunca desde el panel. |
-| **Administrador** | Todo el panel: usuarios, copias de seguridad, eliminar productos, categorías y ventas. No entra a `/admin/` ni puede tocar cuentas de superusuario. |
+| **Administrador** | Todo el panel: usuarios, eliminar productos, categorías y ventas, cambiar precios. No entra a `/admin/`, no maneja copias de seguridad ni puede tocar cuentas de superusuario. |
 | **Bodeguero** | Bodega (entradas, mermas, conteos, lotes), pedidos a proveedores y recepción de mercancía, caja y ventas nuevas. Ve el inventario, pero no crea ni edita productos ni precios. |
 | **Cajero** | Caja y ventas nuevas. Consulta el inventario, la bodega y el cierre del día, sin cambiar nada. |
 
@@ -233,7 +233,7 @@ Reglas comunes a cajero y bodeguero:
 
 ## 10. Copias de seguridad
 
-Menú **Copias de seguridad** (solo administradores). Todas las copias van **cifradas**: sin la clave no se pueden abrir, y si se pierde la clave **no hay forma de recuperarla**.
+Menú **Copias de seguridad** (solo superusuarios: una copia lleva todos los usuarios con sus contraseñas cifradas). Todas las copias van **cifradas**: sin la clave no se pueden abrir, y si se pierde la clave **no hay forma de recuperarla**.
 
 * **Descargar una copia:** escriba una clave (y guárdela en un lugar seguro) y descargue el archivo. Guárdelo fuera de este computador (memoria USB, nube).
 * **Crear copia en el servidor:** guarda una copia en la carpeta de respaldos del equipo (y en la nube si está configurada).
