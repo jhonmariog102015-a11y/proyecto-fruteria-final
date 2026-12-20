@@ -207,6 +207,7 @@ class VentasYLotesTests(TestCase):
 
     def setUp(self):
         self.user = get_user_model().objects.create_user('caja', password='x', is_staff=True)
+        from principal.models import PerfilUsuario; PerfilUsuario.objects.filter(usuario=self.user).update(rol='admin')  # editar o anular ventas es de administrador
         self.client.login(username='caja', password='x')
         self.prod = _producto(stock='0')
         hoy = timezone.localdate()
@@ -294,6 +295,7 @@ class VentasYLotesTests(TestCase):
 class RecepcionPedidoTests(TestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user('bod', password='x', is_staff=True)
+        from principal.models import PerfilUsuario; PerfilUsuario.objects.filter(usuario=self.user).update(rol='bodeguero')
         self.client.login(username='bod', password='x')
         self.prov = Proveedor.objects.create(razon_social='Finca', nit_rut='900')
         self.prod = _producto(costo_bulto=Decimal('40000'), medida_bulto=Decimal('20'), merma_kg=Decimal('0'))
@@ -449,6 +451,7 @@ class ReabastecimientoTests(TestCase):
 class BodegaApiTests(TestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user('bod', password='x', is_staff=True)
+        from principal.models import PerfilUsuario; PerfilUsuario.objects.filter(usuario=self.user).update(rol='bodeguero')
         self.client.login(username='bod', password='x')
         self.prod = _producto(stock='0')
 

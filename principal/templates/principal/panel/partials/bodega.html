@@ -29,9 +29,11 @@ a /dashboard/bodega/… solo cuando se abre la pestaña.
   </div>
 
   <div class="pn-actions bd-acciones">
+    {% if es_bodega %}
     <button type="button" class="pn-btn pn-btn--primary" data-bd-accion="entrada">+ Entrada de mercancía</button>
     <button type="button" class="pn-btn" data-bd-accion="merma">Registrar merma</button>
     <button type="button" class="pn-btn" data-bd-accion="conteo">Conteo físico</button>
+    {% endif %}
   </div>
   <p class="bd-aviso" id="bdAviso" role="status" aria-live="polite" hidden></p>
 

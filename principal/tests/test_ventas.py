@@ -144,7 +144,8 @@ class VentasTestCase(TestCase):
         self.assertContains(response, 'abrirModalNuevaVenta')
 
     def test_crear_venta_dashboard(self):
-        self.client.login(username='cajero_test', password='password123')
+        # Descuento del 14 %: más de lo que puede dar un cajero (ver VentasPorRolTests).
+        self.client.force_login(get_user_model().objects.create_superuser('jefe_crear', password='x'))
         response = self.client.post(reverse('dashboard_crear_venta'), {
             'origen_venta': 'Tienda Virtual',
             'subtotal': '35000',
@@ -157,7 +158,8 @@ class VentasTestCase(TestCase):
         self.assertTrue(Venta.objects.filter(origen_venta='Tienda Virtual', total_neto=Decimal('30000.00')).exists())
 
     def test_editar_venta_dashboard(self):
-        self.client.login(username='cajero_test', password='password123')
+        # Editar o anular ventas es solo de administrador (ver VentasPorRolTests).
+        self.client.force_login(get_user_model().objects.create_superuser('jefe_editar', password='x'))
         response = self.client.post(reverse('dashboard_editar_venta', args=[self.venta.pk]), {
             'origen_venta': 'Venta Mayorista',
             'subtotal': '50000',

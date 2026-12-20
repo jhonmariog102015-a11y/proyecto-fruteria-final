@@ -17,7 +17,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
 from ..models import LoteProducto, Producto
-from ..permisos import personal_requerido
+from ..permisos import bodega_requerido, personal_requerido
 from ..servicios import inventario
 from ..servicios.numeros import decimal_finito
 
@@ -154,7 +154,7 @@ def _respuesta_ok(producto, mensaje):
     return JsonResponse({'ok': True, 'mensaje': mensaje, 'producto': _producto_json(producto)})
 
 
-@personal_requerido
+@bodega_requerido
 @require_POST
 def registrar_merma_api(request):
     datos = _leer_json(request)
@@ -181,7 +181,7 @@ def registrar_merma_api(request):
     return _respuesta_ok(producto, f'Merma registrada: {_n(cantidad)} {producto.unidad_medida} de {producto.nombre}.')
 
 
-@personal_requerido
+@bodega_requerido
 @require_POST
 def registrar_entrada_api(request):
     """Mercancía que llega sin pedido (p. ej. comprada en la plaza): crea un lote."""
@@ -210,7 +210,7 @@ def registrar_entrada_api(request):
     return _respuesta_ok(producto, f'Entraron {_n(cantidad)} {producto.unidad_medida} de {producto.nombre}.')
 
 
-@personal_requerido
+@bodega_requerido
 @require_POST
 def registrar_conteo_api(request):
     """Conteo físico: el stock queda igual a lo contado (si falta, sale de los lotes que vencen primero)."""
@@ -236,7 +236,7 @@ def registrar_conteo_api(request):
     return _respuesta_ok(producto, mensaje)
 
 
-@personal_requerido
+@bodega_requerido
 @require_POST
 def dar_baja_lote_api(request, id_lote):
     """Saca de la bodega lo que queda de un lote (por defecto: se venció)."""
@@ -262,7 +262,7 @@ def dar_baja_lote_api(request, id_lote):
     return _respuesta_ok(producto, f'Se dio de baja el lote {lote.codigo}: {_n(cantidad)} {producto.unidad_medida}.')
 
 
-@personal_requerido
+@bodega_requerido
 @require_POST
 def cambiar_vencimiento_api(request, id_lote):
     datos = _leer_json(request) or {}

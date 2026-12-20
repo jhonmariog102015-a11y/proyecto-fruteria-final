@@ -26,7 +26,7 @@ from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_GET, require_POST
 
 from ..models import DetalleVenta, Merma, Producto, Venta
-from ..permisos import personal_requerido
+from ..permisos import descuento_maximo, personal_requerido
 from ..servicios.numeros import decimal_finito
 from .ventas import _guardar_detalles_venta, _sincronizar_stock_venta
 
@@ -175,6 +175,9 @@ def caja_registrar_venta(request):
         subtotal += round(precio * cantidad, 2)
 
     descuento = min(max(_dec(datos.get('descuento')), Decimal('0.00')), subtotal)
+    tope = descuento_maximo(request.user, subtotal)
+    if descuento > tope:
+        return _error(f'El descuento máximo que puede dar es ${tope:,.0f}. Para más, pida ayuda a un administrador.')
     total = subtotal - descuento
     medio = str(datos.get('medio_pago') or 'Efectivo').strip()
     if medio not in MEDIOS_PAGO:

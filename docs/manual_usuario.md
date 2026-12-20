@@ -218,8 +218,14 @@ Menú **Usuarios** (solo administradores).
 |---|---|
 | **Super Admin** (superusuario) | Todo lo del administrador, más la administración técnica (`/admin/`). Solo otro superusuario puede editar, desactivar, borrar o generar un enlace de clave para su cuenta. Se crea con `manage.py createsuperuser` o desde `/admin/`, nunca desde el panel. |
 | **Administrador** | Todo el panel: usuarios, copias de seguridad, eliminar productos, categorías y ventas. No entra a `/admin/` ni puede tocar cuentas de superusuario. |
-| **Cajero** | Caja, ventas, inventario, bodega y proveedores. No administra usuarios ni copias. |
-| **Bodeguero** | Lo mismo que el cajero; su trabajo diario está en Bodega e Inventario. |
+| **Bodeguero** | Bodega (entradas, mermas, conteos, lotes), pedidos a proveedores y recepción de mercancía, caja y ventas nuevas. Ve el inventario, pero no crea ni edita productos ni precios. |
+| **Cajero** | Caja y ventas nuevas. Consulta el inventario, la bodega y el cierre del día, sin cambiar nada. |
+
+Reglas comunes a cajero y bodeguero:
+
+* **Descuentos:** como máximo el **10 %** de la venta (el administrador no tiene tope; el porcentaje se cambia con `DESCUENTO_MAXIMO_PERSONAL_PCT`).
+* **Ventas ya registradas:** solo un administrador las edita, anula o elimina. Si un cliente devuelve algo, avise al administrador.
+* **Productos, precios, costos y categorías:** solo el administrador los crea o los cambia.
 
 * **+ Nuevo usuario:** nombre, usuario, correo, rol y contraseña (mínimo 8 caracteres, que no sea fácil de adivinar).
 * **Editar:** cambiar datos, rol o desactivar la cuenta. Un usuario desactivado no puede entrar, pero sus ventas se conservan.

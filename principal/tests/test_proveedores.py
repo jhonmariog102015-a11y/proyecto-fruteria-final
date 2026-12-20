@@ -44,6 +44,7 @@ class ProveedorDashboardCrudTestCase(TestCase):
     def setUp(self):
         User = get_user_model()
         self.user = User.objects.create_user(username='admin_prov', password='password123', is_staff=True)
+        from principal.models import PerfilUsuario; PerfilUsuario.objects.filter(usuario=self.user).update(rol='admin')
         self.client.login(username='admin_prov', password='password123')
 
     def test_crear_proveedor_dashboard(self):

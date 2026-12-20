@@ -12,6 +12,7 @@ class CrudProductoFbvTests(TestCase):
         usuario = get_user_model().objects.create_user(
             username="gestor", password="Clave-segura-123", is_staff=True
         )
+        from principal.models import PerfilUsuario; PerfilUsuario.objects.filter(usuario=usuario).update(rol='admin')  # crear y editar productos es de administrador
         self.client.force_login(usuario)
         self.categoria = Categoria.objects.create(nombre="Frutas")
         self.producto = Producto.objects.create(
@@ -91,6 +92,7 @@ class CrudCategoriaCbvTests(TestCase):
         usuario = get_user_model().objects.create_user(
             username="gestor_cat", password="Clave-segura-123", is_staff=True
         )
+        from principal.models import PerfilUsuario; PerfilUsuario.objects.filter(usuario=usuario).update(rol='admin')
         self.client.force_login(usuario)
         self.categoria = Categoria.objects.create(nombre="Tropicales")
 

@@ -251,6 +251,8 @@ class ReciboTests(CajaBase):
         self.assertContains(respuesta, 'Nequi')
 
 
+# El descuento de 500 sobre un limón pasa del 10 % que puede dar un cajero (ver DescuentoTopeTests).
+@override_settings(DESCUENTO_MAXIMO_PERSONAL_PCT=50)
 class CierreTests(CajaBase):
     def setUp(self):
         super().setUp()
@@ -357,3 +359,22 @@ class HabladoresTests(CajaBase):
 
     def test_sin_productos(self):
         self.assertContains(self.client.get(reverse('op_habladores')), 'No hay productos para imprimir')
+
+
+class DescuentoTopeTests(CajaBase):
+    """Hallazgo 3: el cajero da como máximo el 10 % de descuento; el administrador, lo que quiera."""
+
+    def test_cajero_no_pasa_del_diez_por_ciento(self):
+        # Mango a 3.500: 2 kg = 7.000; el 10 % son 700.
+        r = self.cobrar({'items': [{'id': self.mango.pk, 'cantidad': 2}], 'medio_pago': 'Nequi', 'descuento': '701'})
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('descuento máximo', r.json()['error'])
+        self.assertFalse(Venta.objects.exists())
+        r = self.cobrar({'items': [{'id': self.mango.pk, 'cantidad': 2}], 'medio_pago': 'Nequi', 'descuento': '700'})
+        self.assertEqual(r.status_code, 200, r.content)
+
+    def test_administrador_sin_tope(self):
+        from django.contrib.auth import get_user_model
+        self.client.force_login(get_user_model().objects.create_superuser('jefe_desc', password='x'))
+        r = self.cobrar({'items': [{'id': self.mango.pk, 'cantidad': 2}], 'medio_pago': 'Nequi', 'descuento': '3500'})
+        self.assertEqual(r.status_code, 200, r.content)

@@ -158,6 +158,11 @@ class NavegadorTests(StaticLiveServerTestCase):
         pagina.wait_for_load_state('domcontentloaded')
         return pagina
 
+    def dar_rol(self, rol):
+        """La usuaria de prueba es cajera; algunas pantallas son de administrador o bodeguero."""
+        from principal.models import PerfilUsuario
+        PerfilUsuario.objects.filter(usuario=self.usuario).update(rol=rol)
+
     def captura(self, pagina, nombre, **opciones):
         if GUARDAR_CAPTURAS:
             CARPETA_CAPTURAS.mkdir(parents=True, exist_ok=True)
@@ -286,7 +291,17 @@ class NavegadorTests(StaticLiveServerTestCase):
         self.captura(pagina, 'recibo_58mm')
         self.assertEqual(self.errores, [])
 
+    def test_cajero_no_ve_acciones_de_bodega_ni_editar(self):
+        pagina = self.entrar(self.abrir(), '/dashboard/#bodega')
+        expect(pagina.locator('#seccion-bodega')).to_be_visible()
+        expect(pagina.locator('[data-bd-accion]')).to_have_count(0)
+        pagina.goto(self.live_server_url + '/dashboard/#inventario')
+        expect(pagina.locator('#pnTablaInventario tbody tr').first).to_be_visible()
+        expect(pagina.locator('#pnTablaInventario [onclick^="abrirModalEditar("]')).to_have_count(0)
+        self.assertEqual(self.errores, [])
+
     def test_bodega_entrada_lote_y_merma(self):
+        self.dar_rol('bodeguero')
         pagina = self.entrar(self.abrir(), '/dashboard/#bodega')
         expect(pagina.locator('#seccion-bodega')).to_be_visible()
 
@@ -324,6 +339,7 @@ class NavegadorTests(StaticLiveServerTestCase):
         self.assertEqual(self.errores, [])
 
     def test_inventario_editar_dias_en_buen_estado(self):
+        self.dar_rol('admin')
         pagina = self.entrar(self.abrir(), '/dashboard/#inventario')
         buscar = pagina.locator('#pnBuscarInventario')
         buscar.fill('Lulo')
@@ -411,6 +427,7 @@ class NavegadorTests(StaticLiveServerTestCase):
         self.assertEqual(self.errores, [])
 
     def test_portada_perfil_registro_y_buscador(self) -> None:
+        self.dar_rol('admin')
         pagina = self.abrir()
         pagina.goto(self.live_server_url + '/')
         expect(pagina.locator('#titular')).to_contain_text('en Sogamoso')

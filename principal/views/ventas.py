@@ -13,7 +13,7 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 from ..models import Cliente, DetalleVenta, Producto, Venta
-from ..permisos import admin_requerido, personal_requerido
+from ..permisos import admin_requerido, descuento_maximo, personal_requerido
 from ..servicios.navegacion import redirigir_dashboard
 from ..servicios import inventario
 from ..servicios.numeros import decimal_finito as _decimal_finito
@@ -205,6 +205,13 @@ def crear_venta_dashboard(request):
             if items_post:
                 _guardar_detalles_venta(nueva_venta, items_post, request.user)
             _cuadrar_totales_con_lineas(nueva_venta, _decimal_finito(request.POST.get('descuento')))
+            # Cajeros y bodegueros: descuento limitado (permisos.descuento_maximo).
+            tope = descuento_maximo(request.user, nueva_venta.subtotal)
+            if nueva_venta.descuento > tope:
+                transaction.set_rollback(True)
+                messages.error(request, f"El descuento máximo que puede dar es ${tope:,.0f}. "
+                                        "Para un descuento mayor pida ayuda a un administrador.")
+                return redirigir_dashboard(request, 'ventas')
             _sincronizar_stock_venta(nueva_venta, usuario=request.user)
 
         messages.success(
@@ -215,7 +222,7 @@ def crear_venta_dashboard(request):
     return redirigir_dashboard(request, 'ventas')
 
 
-@personal_requerido
+@admin_requerido
 def editar_venta_dashboard(request, id_venta):
     """
     CRUD VENTAS: MODIFICACIÓN DE VENTA DESDE EL DASHBOARD CON AJUSTE DE STOCK SI CAMBIA ESTADO

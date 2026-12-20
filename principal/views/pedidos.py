@@ -13,7 +13,7 @@ from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 from ..forms import ProveedorForm
 from ..models import HistorialMercadoProveedor, PedidoProveedor, Producto, Proveedor, limpiar_telefono_whatsapp
-from ..permisos import admin_requerido, personal_requerido
+from ..permisos import admin_requerido, bodega_requerido, personal_requerido
 from ..servicios import inventario
 from ..servicios.navegacion import redirigir_dashboard
 from ..servicios.numeros import decimal_finito
@@ -38,7 +38,7 @@ def _fecha_vencimiento_post(request, producto):
             pass
     return inventario.vencimiento_sugerido(producto)
 
-@personal_requerido
+@bodega_requerido
 def guardar_pedido_proveedor_dashboard(request):
     """
     PLANILLA DE PEDIDOS POR SEDE Y LIQUIDACIÓN (HOJAS 2, 4, 6 Y 7 DE precios_(2).xlsm)
@@ -163,7 +163,7 @@ def guardar_pedido_proveedor_dashboard(request):
     return redirigir_dashboard(request, 'proveedores')
 
 
-@personal_requerido
+@bodega_requerido
 def confirmar_recepcion_pedido_dashboard(request, id_pedido):
     """
     PUENTE #PROVEEDORES -> #INVENTARIO (HOJA 4: FORMATO PEDIDOS Ped vs Recb)
@@ -339,7 +339,7 @@ def orden_pedido_proveedor_view(request):
     return render(request, 'principal/panel/orden_pedido.html', context)
 
 
-@personal_requerido
+@bodega_requerido
 def crear_proveedor_dashboard(request):
     """
     CREACIÓN DE PROVEEDOR AGRÍCOLA DESDE EL DASHBOARD
@@ -355,7 +355,7 @@ def crear_proveedor_dashboard(request):
     return redirigir_dashboard(request, 'proveedores')
 
 
-@personal_requerido
+@bodega_requerido
 def editar_proveedor_dashboard(request, id_proveedor):
     """
     EDICIÓN DE PROVEEDOR AGRÍCOLA DESDE EL DASHBOARD

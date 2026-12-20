@@ -33,6 +33,13 @@ if CAJA_BALANZA_MODO not in ('peso', 'precio'):
     CAJA_BALANZA_MODO = 'peso'
 CAJA_ANCHO_TICKET = 58 if os.environ.get('CAJA_ANCHO_TICKET', '80').strip() == '58' else 80
 
+# Descuento máximo (en % de la venta) que puede dar un cajero o bodeguero; el administrador no
+# tiene tope (principal/permisos.py, descuento_maximo).
+try:
+    DESCUENTO_MAXIMO_PERSONAL_PCT = max(0, min(100, int(os.environ.get('DESCUENTO_MAXIMO_PERSONAL_PCT', '10'))))
+except ValueError:
+    DESCUENTO_MAXIMO_PERSONAL_PCT = 10
+
 # --- 1. VARIABLES DE ENTORNO (.env) ---
 # Compatible con django-environ o con os.environ para que cualquier persona pueda ejecutar el proyecto.
 try:

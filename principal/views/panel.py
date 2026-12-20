@@ -16,7 +16,7 @@ from django.urls import reverse
 from django.utils import timezone
 from ..forms import CategoriaForm, ProductoForm
 from ..models import Categoria, Cliente, PerfilUsuario, Producto, Proveedor
-from ..permisos import admin_requerido, es_administrador, personal_requerido
+from ..permisos import admin_requerido, es_administrador, es_bodega, personal_requerido
 from ..servicios import inventario
 from ..servicios.metricas import _calcular_metricas_reales
 from ..servicios.navegacion import redirigir_dashboard
@@ -70,6 +70,7 @@ def _contexto_dashboard(request):
         'clientes': Cliente.objects.all(),
         'total_proveedores': len(proveedores),
         'es_admin': es_administrador(request.user),
+        'es_bodega': es_bodega(request.user),
     }
 
 
@@ -121,7 +122,7 @@ def dashboard_view(request):
     return render(request, 'principal/panel/dashboard.html', contexto)
 
 
-@personal_requerido
+@admin_requerido
 def crear_producto_dashboard(request):
     """
     CREACIÓN DIRECTA DE PRODUCTOS DESDE EL DASHBOARD CON LIQUIDACIÓN DE MERMA Y HOJA3
@@ -145,7 +146,7 @@ def crear_producto_dashboard(request):
     return redirigir_dashboard(request, 'inventario')
 
 
-@personal_requerido
+@admin_requerido
 def editar_producto_dashboard(request, id_producto):
     """
     EDICIÓN RÁPIDA DE PRECIOS, COSTOS POR BULTO, MERMA, OFERTAS Y STOCK DESDE EL DASHBOARD
@@ -208,7 +209,7 @@ def eliminar_producto_dashboard(request, id_producto):
     return redirigir_dashboard(request, 'inventario')
 
 
-@personal_requerido
+@admin_requerido
 def crear_categoria_dashboard(request):
     """
     CREACIÓN DE CATEGORÍA DESDE EL DASHBOARD CON VALIDACIÓN

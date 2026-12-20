@@ -7,6 +7,8 @@ from functools import wraps
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
+from django.conf import settings
+from django.http import JsonResponse
 from django.shortcuts import redirect
 
 # Roles internos que pueden entrar al panel administrativo.
@@ -38,6 +40,26 @@ def es_personal_operativo(user):
         return True
     perfil = getattr(user, 'perfil', None)
     return perfil is not None and perfil.rol in ROLES_PERSONAL
+
+
+def es_bodega(user):
+    """Administrador o bodeguero: puede mover la bodega (entradas, mermas, conteos, lotes, pedidos)."""
+    if es_administrador(user):
+        return True
+    perfil = getattr(user, 'perfil', None) if user and user.is_authenticated else None
+    return perfil is not None and perfil.rol == 'bodeguero'
+
+
+def descuento_maximo(user, subtotal):
+    """
+    Descuento máximo que puede dar este usuario sobre `subtotal`. El administrador, todo; el
+    resto del personal, hasta DESCUENTO_MAXIMO_PERSONAL_PCT % (10 % por defecto).
+    """
+    from decimal import Decimal
+    if es_administrador(user):
+        return subtotal
+    porcentaje = Decimal(str(getattr(settings, 'DESCUENTO_MAXIMO_PERSONAL_PCT', 10)))
+    return (subtotal * porcentaje / Decimal('100')).quantize(Decimal('0.01'))
 
 
 def personal_requerido(view_func):
@@ -105,3 +127,20 @@ class AdminRequeridoMixin(PersonalRequeridoMixin):
             from .servicios.navegacion import redirigir_dashboard
             return redirigir_dashboard(self.request)
         return super().handle_no_permission()
+
+
+def bodega_requerido(view_func):
+    """Acciones de bodega y pedidos a proveedor: administrador o bodeguero."""
+    @wraps(view_func)
+    @personal_requerido
+    def _wrapped_view(request, *args, **kwargs):
+        if not es_bodega(request.user):
+            mensaje = "Solo un administrador o el bodeguero pueden hacer cambios en la bodega."
+            # Las acciones de Bodega responden JSON (bodega.js); los formularios vuelven al panel.
+            if request.content_type == 'application/json' or 'application/json' in request.headers.get('Accept', ''):
+                return JsonResponse({'ok': False, 'error': mensaje}, status=403)
+            messages.error(request, mensaje)
+            from .servicios.navegacion import redirigir_dashboard
+            return redirigir_dashboard(request)
+        return view_func(request, *args, **kwargs)
+    return _wrapped_view

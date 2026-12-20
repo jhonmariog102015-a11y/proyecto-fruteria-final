@@ -17,7 +17,7 @@
   <script defer src="{% static 'panelj/perfil.js' %}"></script>
 </head>
 
-<body class="panel-admin" data-es-admin="{% if es_admin %}1{% else %}0{% endif %}" data-version="{{ version_datos }}">
+<body class="panel-admin" data-es-admin="{% if es_admin %}1{% else %}0{% endif %}" data-es-bodega="{% if es_bodega %}1{% else %}0{% endif %}" data-version="{{ version_datos }}">
 
   <div class="pn-shell">
 
@@ -295,8 +295,10 @@
               </p>
             </div>
             <div class="pn-actions">
+              {% if es_admin %}
               <button type="button" class="pn-btn pn-btn--primary" onclick="abrirModalNuevoProducto()">+ Nuevo producto</button>
               <button type="button" class="pn-btn" onclick="abrirModalNuevaCategoria()">+ Categoría</button>
+              {% endif %}
               {% if es_admin %}<a class="pn-btn" href="{% url 'dashboard_exportar_inventario_csv' %}">Descargar Excel (CSV)</a>{% endif %}
               <a class="pn-btn" href="{% url 'op_habladores' %}?cambio=1" target="_blank" rel="noopener" title="Etiquetas de precio de los productos cuyo precio cambió">Imprimir habladores</a>
             </div>
@@ -500,7 +502,7 @@
               <label class="pn-switch" title="Equivale a la macro «FILTRAR» del Excel: oculta los productos sin pedido">
                 <input type="checkbox" id="pnSoloPedidos"> Mostrar solo lo pedido
               </label>
-              <button type="button" class="pn-btn pn-btn--primary" onclick="abrirModalPedidoProveedor()">+ Registrar pedido</button>
+              {% if es_bodega %}<button type="button" class="pn-btn pn-btn--primary" onclick="abrirModalPedidoProveedor()">+ Registrar pedido</button>{% endif %}
               <a class="pn-btn" href="{% url 'dashboard_orden_pedido' %}" target="_blank" rel="noopener">Imprimir o enviar por WhatsApp</a>
               {% if es_admin %}
               <form action="{% url 'dashboard_macro_limpiar_pedidos' %}" method="post" class="pn-inline-form"
@@ -549,7 +551,7 @@
                   <td class="num">{{ ped.costo_bulto|cop }}</td>
                   <td class="num"><strong>{{ ped.total_liquidacion|cop }}</strong></td>
                   <td class="acciones">
-                    {% if not ped.recibido_confirmado and ped.cantidad_pedida > 0 %}
+                    {% if es_bodega and not ped.recibido_confirmado and ped.cantidad_pedida > 0 %}
                     <form action="{% url 'dashboard_confirmar_recepcion_pedido' ped.id_pedido %}" method="post" class="pn-receive">
                       {% csrf_token %}
                       <label class="pn-sr" for="recb-{{ ped.id_pedido }}">Bultos recibidos</label>
@@ -635,7 +637,7 @@
               <p class="pn-muted">Fincas y distribuidores con los que se trabaja.</p>
             </div>
             <div class="pn-actions">
-              <button type="button" class="pn-btn pn-btn--primary" onclick="abrirModalNuevoProveedor()">+ Nuevo proveedor</button>
+              {% if es_bodega %}<button type="button" class="pn-btn pn-btn--primary" onclick="abrirModalNuevoProveedor()">+ Nuevo proveedor</button>{% endif %}
             </div>
           </header>
           <div class="pn-table-wrap">
@@ -654,6 +656,7 @@
                   </td>
                   <td><span class="pn-badge {% if prov.estado == 'Activo' %}pn-badge--ok{% else %}pn-badge--neutral{% endif %}">{{ prov.estado }}</span></td>
                   <td class="acciones">
+                    {% if es_bodega %}
                     <button type="button" class="pn-icon-btn"
                       data-id="{{ prov.id_proveedor }}"
                       data-razon="{{ prov.razon_social }}"
@@ -664,6 +667,7 @@
                       data-calificacion="{{ prov.calificacion_estrellas|unlocalize }}"
                       data-estado="{{ prov.estado }}"
                       onclick="abrirModalEditarProveedor(this)">Editar</button>
+                    {% endif %}
                     {% if es_admin %}
                     <button type="button" class="pn-icon-btn pn-icon-btn--danger"
                       data-id="{{ prov.id_proveedor }}" data-razon="{{ prov.razon_social }}"

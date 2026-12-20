@@ -29,7 +29,7 @@ def producto_listar(request):
     )
 
 
-@personal_requerido
+@admin_requerido
 def producto_crear(request):
     datos = request.POST if request.method == "POST" else None
     formulario = ProductoForm(datos)
@@ -48,7 +48,7 @@ def producto_crear(request):
     )
 
 
-@personal_requerido
+@admin_requerido
 def producto_editar(request, pk):
     producto = get_object_or_404(Producto, pk=pk)
     stock_previo = producto.stock_actual
@@ -110,7 +110,7 @@ class CategoriaListaView(PersonalRequeridoMixin, ListView):
         return contexto
 
 
-class CategoriaCrearView(PersonalRequeridoMixin, SuccessMessageMixin, CreateView):
+class CategoriaCrearView(AdminRequeridoMixin, SuccessMessageMixin, CreateView):
     model = Categoria
     form_class = CategoriaForm
     template_name = "principal/gestion/categorias/formulario.html"
@@ -123,7 +123,7 @@ class CategoriaCrearView(PersonalRequeridoMixin, SuccessMessageMixin, CreateView
         return contexto
 
 
-class CategoriaEditarView(PersonalRequeridoMixin, SuccessMessageMixin, UpdateView):
+class CategoriaEditarView(AdminRequeridoMixin, SuccessMessageMixin, UpdateView):
     model = Categoria
     form_class = CategoriaForm
     template_name = "principal/gestion/categorias/formulario.html"

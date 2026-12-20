@@ -3,13 +3,13 @@
      CRUD con vistas basadas en clases (CBV - Guía 4)
      ============================================================================== -->
 {% extends "principal/gestion/base.html" %}
-{% load static %}
+{% load static roles %}
 
 {% block titulo_documento %}{{ titulo }} | Al Paso Frutería{% endblock %}
 {% block contenido %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <h1 class="h2 mb-0">{{ titulo }}</h1>
-    <a class="btn btn-success" href="{% url 'principal:categoria_crear' %}">+ Crear categoría</a>
+    {% if request.user|es_admin %}<a class="btn btn-success" href="{% url 'principal:categoria_crear' %}">+ Crear categoría</a>{% endif %}
 </div>
 <div class="card shadow-sm border-0">
     <div class="card-body">
@@ -28,11 +28,13 @@
                         <td><strong>{{ categoria.nombre }}</strong></td>
                         <td>{{ categoria.descripcion|default:"Sin descripción registrada" }}</td>
                         <td class="text-nowrap text-center">
+                            {% if request.user|es_admin %}
                             <a class="btn btn-sm btn-outline-primary" href="{% url 'principal:categoria_editar' categoria.pk %}">Editar</a>
                             <form method="post" action="{% url 'principal:categoria_eliminar' categoria.pk %}" id="eliminar-categoria-{{ categoria.pk }}" class="d-none">
                                 {% csrf_token %}
                             </form>
                             <button type="button" class="btn btn-sm btn-outline-danger js-confirmar-eliminacion" data-form-eliminar="eliminar-categoria-{{ categoria.pk }}" data-nombre="{{ categoria.nombre }}">Eliminar</button>
+                            {% else %}<span class="text-muted small">Solo administrador</span>{% endif %}
                         </td>
                     </tr>
                     {% empty %}

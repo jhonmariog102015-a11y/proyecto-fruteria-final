@@ -505,13 +505,13 @@
             <td>${badgeEstadoVenta(v.estado_venta)}</td>
             <td class="acciones">
               <a class="pn-icon-btn" href="/dashboard/venta/${Number(v.id_venta)}/recibo/" target="_blank" rel="noopener">Recibo</a>
-              <button type="button" class="pn-icon-btn"
+              ${ES_ADMIN ? `<button type="button" class="pn-icon-btn"
                 data-id="${Number(v.id_venta)}" data-cliente="${v.id_cliente ? Number(v.id_cliente) : ''}"
                 data-origen="${esc(v.origen_venta)}" data-medio="${esc(v.medio_pago)}"
                 data-subtotal="${Number(v.subtotal)}" data-descuento="${Number(v.descuento)}"
                 data-total="${Number(v.total_neto)}" data-estado="${esc(v.estado_venta)}"
                 data-lineas="${Number(v.items_count) || 0}"
-                onclick="abrirModalEditarVenta(this)">Editar</button>
+                onclick="abrirModalEditarVenta(this)">Editar</button>` : ''}
               ${eliminar}
             </td>
           </tr>`;
@@ -641,7 +641,7 @@
         <td>${cambio}</td>
         <td class="acciones">
           <button type="button" class="pn-icon-btn" data-detalle aria-expanded="${abierto}" title="Ver bulto y merma">Detalle</button>
-          <button type="button" class="pn-icon-btn"
+          ${ES_ADMIN ? `<button type="button" class="pn-icon-btn"
             data-id="${Number(p.id)}" data-codigo="${esc(p.codigo_original)}" data-tipo="${esc(p.tipo_item || 'P')}"
             data-proveedor="${p.proveedor_id ?? ''}" data-nombre="${esc(p.nombre)}" data-categoria="${p.categoria_id ?? ''}"
             data-costo-bulto="${Number(p.costo_bulto) || 0}" data-medida-bulto="${Number(p.medida_bulto) || 0}"
@@ -651,7 +651,7 @@
             data-oferta="${p.en_oferta ? 'true' : 'false'}" data-precio-oferta="${p.precio_oferta ?? ''}"
             data-stock="${Number(p.stock_actual) || 0}" data-stock-min="${Number(p.stock_minimo) || 0}" data-vida-util="${Number(p.vida_util_dias) || 0}"
             data-unidad="${unidad}" data-origen="${esc(p.origen)}" data-imagen="${esc(p.imagen_url)}" data-estado="${esc(p.estado)}"
-            onclick="abrirModalEditar(this)">Editar</button>
+            onclick="abrirModalEditar(this)">Editar</button>` : ''}
           ${eliminar}
         </td>
       </tr>

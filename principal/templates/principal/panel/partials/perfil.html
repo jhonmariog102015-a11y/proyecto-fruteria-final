@@ -11,9 +11,9 @@
     <a href="#resumen"><img width="18" height="18" src="{% static 'assets/icons/sidebar/resumen.svg' %}" alt="">Resumen</a>
     <details name="grupo-perfil">
       <summary><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#wrench"></use></svg>Herramientas<svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#chevron-down"></use></svg></summary>
-      <a href="?abrir=producto#inventario" data-accion="producto"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#package"></use></svg>Registrar producto</a>
+      {% if es_admin %}<a href="?abrir=producto#inventario" data-accion="producto"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#package"></use></svg>Registrar producto</a>{% endif %}
       <a href="?abrir=venta#ventas" data-accion="venta"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#shopping-bag"></use></svg>Registrar venta</a>
-      <a href="?abrir=pedido#proveedores" data-accion="pedido"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#truck"></use></svg>Registrar pedido</a>
+      {% if es_bodega %}<a href="?abrir=pedido#proveedores" data-accion="pedido"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#truck"></use></svg>Registrar pedido</a>{% endif %}
       <a href="{% url 'op_habladores' %}"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#book-open"></use></svg>Imprimir habladores</a>
     </details>
     <details name="grupo-perfil">

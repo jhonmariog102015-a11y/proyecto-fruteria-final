@@ -14,6 +14,8 @@
   const num = (v) => (Number(v) || 0).toLocaleString('es-CO', { maximumFractionDigits: 3 });
   const num1 = (v) => (Number(v) || 0).toLocaleString('es-CO', { maximumFractionDigits: 1 });
   const $ = (id) => document.getElementById(id);
+  // Entradas, mermas, conteos y cambios de lote: solo administrador o bodeguero (el servidor también lo exige).
+  const ES_BODEGA = document.body.dataset.esBodega === '1';
 
   const NIVELES = {
     vencido: ['pn-badge--danger', 'Vencido'],
@@ -137,10 +139,10 @@
         <td class="num"><strong>${num(l.disponible)}</strong> ${esc(l.unidad)}<small class="pn-muted pn-block">de ${num(l.inicial)}</small></td>
         <td class="num">${cop(l.valor)}</td>
         <td>${esc(l.ingreso)}</td>
-        <td class="acciones">
+        <td class="acciones">${ES_BODEGA ? `
           <button type="button" class="pn-icon-btn" data-lote-merma="${l.id}" data-producto="${l.producto_id}">Merma</button>
           <button type="button" class="pn-icon-btn" data-lote-fecha="${l.id}" data-vence="${esc(l.vence_iso)}">Cambiar fecha</button>
-          <button type="button" class="pn-icon-btn pn-icon-btn--danger" data-lote-baja="${l.id}" data-texto="${esc(`${num(l.disponible)} ${l.unidad} de ${l.producto} (${l.codigo})`)}">Dar de baja</button>
+          <button type="button" class="pn-icon-btn pn-icon-btn--danger" data-lote-baja="${l.id}" data-texto="${esc(`${num(l.disponible)} ${l.unidad} de ${l.producto} (${l.codigo})`)}">Dar de baja</button>` : ''}
         </td>
       </tr>`).join('');
   }

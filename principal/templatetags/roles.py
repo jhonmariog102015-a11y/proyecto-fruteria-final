@@ -6,7 +6,7 @@
 
 from django import template
 
-from ..permisos import es_personal_operativo
+from ..permisos import es_administrador, es_personal_operativo
 
 register = template.Library()
 
@@ -15,3 +15,9 @@ register = template.Library()
 def es_personal(user):
     """True si el usuario puede entrar al panel de control."""
     return es_personal_operativo(user)
+
+
+@register.filter
+def es_admin(user):
+    """True si el usuario es administrador (crea, edita y borra productos y categorías)."""
+    return es_administrador(user)
