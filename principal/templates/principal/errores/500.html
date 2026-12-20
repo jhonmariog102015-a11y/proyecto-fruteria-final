@@ -39,9 +39,11 @@
             <a href="{% url 'index' %}" class="error-btn-primary">
                 Regresar a la Tienda
             </a>
-            <a href="https://wa.me/573001234567" target="_blank" rel="noopener noreferrer" class="error-btn-whatsapp">
+            {% if tienda_whatsapp %}
+            <a href="https://wa.me/{{ tienda_whatsapp }}" target="_blank" rel="noopener noreferrer" class="error-btn-whatsapp">
                 Atención vía WhatsApp
             </a>
+            {% endif %}
         </div>
     </div>
 </main>

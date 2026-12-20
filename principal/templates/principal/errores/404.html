@@ -45,9 +45,11 @@
             </a>
         </div>
 
+        {% if tienda_whatsapp %}
         <div class="error-footer-help">
-            ¿Necesitas ayuda para un pedido especial? <a href="https://wa.me/573001234567" target="_blank" rel="noopener noreferrer" class="error-link-whatsapp">Escríbenos por WhatsApp</a>
+            ¿Necesitas ayuda para un pedido especial? <a href="https://wa.me/{{ tienda_whatsapp }}" target="_blank" rel="noopener noreferrer" class="error-link-whatsapp">Escríbenos por WhatsApp</a>
         </div>
+        {% endif %}
     </div>
 </main>
 {% endblock %}

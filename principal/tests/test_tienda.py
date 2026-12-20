@@ -4,7 +4,7 @@ import json
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 from principal.models import Categoria, PerfilUsuario, Producto, Venta
@@ -164,3 +164,33 @@ class TiendaPublicaTests(TestCase):
         respuesta = self.client.get(reverse('dashboard'), follow=True)
         self.assertContains(respuesta, 'id="mensajesServidor"')
         self.assertContains(respuesta, 'Acceso restringido')
+
+
+class ContactoTiendaTests(TestCase):
+    """Hallazgo 5: el WhatsApp y el teléfono salen del .env; sin configurar no se muestra nada."""
+
+    @override_settings(TIENDA_WHATSAPP='', TIENDA_TELEFONO='')
+    def test_sin_configurar_no_hay_numero_ni_boton(self):
+        for url in ('/', '/catalogo/', '/404/'):
+            with self.subTest(url=url):
+                resp = self.client.get(url)
+                self.assertNotContains(resp, 'wa.me', status_code=resp.status_code)
+                self.assertNotContains(resp, '573001234567', status_code=resp.status_code)
+                self.assertNotContains(resp, 'id="btnSendWhatsapp"', status_code=resp.status_code)
+        self.assertContains(self.client.get('/'), 'id="pedidosNoDisponibles"')
+
+    @override_settings(TIENDA_WHATSAPP='573109998877', TIENDA_TELEFONO='310 999 8877')
+    def test_configurado_usa_el_numero_del_env(self):
+        resp = self.client.get('/')
+        self.assertContains(resp, 'https://wa.me/573109998877')
+        self.assertContains(resp, 'data-whatsapp="573109998877"')
+        self.assertContains(resp, 'href="tel:3109998877"')
+        self.assertContains(resp, 'id="btnSendWhatsapp"')
+        self.assertContains(self.client.get('/404/'), 'https://wa.me/573109998877', status_code=404)
+
+    def test_check_deploy_avisa_si_falta(self):
+        from principal.checks import revisar_contacto_tienda
+        with override_settings(TIENDA_WHATSAPP=''):
+            self.assertEqual([a.id for a in revisar_contacto_tienda(None)], ['principal.W001'])
+        with override_settings(TIENDA_WHATSAPP='573109998877'):
+            self.assertEqual(revisar_contacto_tienda(None), [])

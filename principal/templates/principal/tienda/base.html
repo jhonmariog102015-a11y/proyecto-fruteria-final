@@ -13,7 +13,7 @@
 
 <link rel="stylesheet" href="{% static 'tienda/integracion.css' %}?v=3.1">
 </head>
-<body class="{% block estilo %}bienvenida{% endblock %}" id="inicio">
+<body class="{% block estilo %}bienvenida{% endblock %}" id="inicio" data-whatsapp="{{ tienda_whatsapp }}">
 <a class="skip" href="#principal">Ir al contenido</a>
 {% include 'principal/tienda/iconos.html' %}
 <div class="franja"><div class="wrap">
@@ -43,7 +43,7 @@
 <img alt="Frutas y verduras en un puesto de mercado" width="1000" height="667" src="{% static 'tienda/plaza.webp' %}" loading="lazy">
 <div><div class="kicker"><svg class="ico" aria-hidden="true"><use href="#map-pin"/></svg> Sogamoso, Boyacá</div><h2>Horario de atención</h2>
 <dl id="contacto"><div><dt>Lunes a sábado</dt><dd>6:30 a. m. – 6 p. m.</dd></div><div><dt>Domingos y festivos</dt><dd>7 a. m. – 1 p. m.</dd></div></dl>
-<div class="contactos"><a href="tel:+573001234567">300 123 4567</a><a href="https://wa.me/573001234567" target="_blank" rel="noopener">WhatsApp</a></div>
+{% if tienda_telefono or tienda_whatsapp %}<div class="contactos">{% if tienda_telefono %}<a href="tel:{{ tienda_telefono_enlace }}">{{ tienda_telefono }}</a>{% endif %}{% if tienda_whatsapp %}<a href="https://wa.me/{{ tienda_whatsapp }}" target="_blank" rel="noopener">WhatsApp</a>{% endif %}</div>{% endif %}
 <a href="{% block destino %}{% url 'catalogo_frutas' %}{% endblock %}" class="boton principal">{% block volver %}Ver productos{% endblock %} <svg class="ico" aria-hidden="true"><use href="#arrow-right"/></svg></a></div>
 </div></section>
 </main>
@@ -84,7 +84,8 @@
   </ol>
   <a class="boton" href="{% url 'catalogo_frutas' %}">Ver productos</a>
 </template>
-    <a href="https://wa.me/573001234567?text=Hola%20Al%20Paso%20Fruter%C3%ADa,%20quisiera%20hacer%20un%20pedido"
+    {% if tienda_whatsapp %}
+    <a href="https://wa.me/{{ tienda_whatsapp }}?text=Hola%20Al%20Paso%20Fruter%C3%ADa,%20quisiera%20hacer%20un%20pedido"
        target="_blank"
        rel="noopener noreferrer"
        class="whatsapp-floating-btn"
@@ -94,6 +95,7 @@
         </svg>
         <span class="floating-tooltip">¿Deseas pedir? Escríbenos</span>
     </a>
+    {% endif %}
 
     <!-- ====================================================================== -->
     <!-- 5. BARRA INFERIOR FIJA DE CANASTA EN MÓVIL (Mobile Floating Cart Bar)  -->
@@ -160,6 +162,7 @@
                 <span>Total Estimado:</span>
                 <strong id="cartTotalAmount">$0</strong>
             </div>
+            {% if tienda_whatsapp %}
             <button type="button" class="btn-whatsapp-order disabled" id="btnSendWhatsapp" disabled>
                 <svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20">
                     <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/>
@@ -167,6 +170,9 @@
                 </svg>
                 <span>Pedir por WhatsApp</span>
             </button>
+            {% else %}
+            <p class="btn-whatsapp-order disabled" id="pedidosNoDisponibles">Los pedidos por WhatsApp estarán disponibles pronto. Visítanos en la tienda.</p>
+            {% endif %}
             <button type="button" class="btn-clear-cart oculto" id="btnClearCart">
                 Vaciar canasta / Iniciar nuevo pedido
             </button>

@@ -22,7 +22,7 @@ from pathlib import Path
 from django.contrib.auth import get_user_model
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
 from django.core.servers.basehttp import WSGIServer
-from django.test import tag
+from django.test import override_settings, tag
 from django.test.testcases import LiveServerThread
 from django.utils import timezone
 
@@ -463,6 +463,7 @@ class NavegadorTests(StaticLiveServerTestCase):
         expect(pagina.locator('#id_username')).to_be_visible()
         self.assertEqual(self.errores, [])
 
+    @override_settings(TIENDA_WHATSAPP='573109998877')  # el botón de pedir solo sale con número configurado
     def test_catalogo_favoritos_y_pedido_sin_enviar_mensajes(self) -> None:
         pagina = self.abrir()
         pagina.goto(self.live_server_url + '/')

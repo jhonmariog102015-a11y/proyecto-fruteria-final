@@ -18,7 +18,8 @@
 
     const STORAGE_KEY = 'el_paso_frutas_cart';
     const ACTIVE_ORDER_KEY = 'el_paso_active_venta_id';
-    const WHATSAPP_PHONE = '573001234567';
+    // Número de la tienda (TIENDA_WHATSAPP en el .env); sin él la plantilla no dibuja el botón.
+    const WHATSAPP_PHONE = (document.body.dataset.whatsapp || '').replace(/\D/g, '');
     const INTERVALO_CATALOGO_MS = 15000;
     const IMAGEN_RESPALDO = '/static/img/productos/default_fruta.jpg';
 

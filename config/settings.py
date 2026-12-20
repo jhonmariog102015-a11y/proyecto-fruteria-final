@@ -33,6 +33,11 @@ if CAJA_BALANZA_MODO not in ('peso', 'precio'):
     CAJA_BALANZA_MODO = 'peso'
 CAJA_ANCHO_TICKET = 58 if os.environ.get('CAJA_ANCHO_TICKET', '80').strip() == '58' else 80
 
+# Contacto de la tienda (TIENDA_WHATSAPP solo dígitos con código de país, p. ej. 57300...; TIENDA_TELEFONO
+# como se muestra, p. ej. "300 000 0000"). Vacíos: la tienda no muestra el botón de WhatsApp ni el número.
+TIENDA_WHATSAPP = ''.join(c for c in os.environ.get('TIENDA_WHATSAPP', '') if c.isdigit())
+TIENDA_TELEFONO = os.environ.get('TIENDA_TELEFONO', '').strip()
+
 # Descuento máximo (en % de la venta) que puede dar un cajero o bodeguero; el administrador no
 # tiene tope (principal/permisos.py, descuento_maximo).
 try:
@@ -128,6 +133,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'principal.contexto.tienda',
             ],
         },
     },
