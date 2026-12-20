@@ -136,13 +136,16 @@ def guardar_pedido_proveedor_dashboard(request):
                 )
 
             # Sincronizar vínculo Producto -> Proveedor y costo real unitario.
+            # El costo del producto solo cambia cuando la mercancía LLEGA (se recibe en esta misma
+            # solicitud): un pedido que apenas se anota no debe mover el costo del inventario ni las
+            # ganancias. Al recibirlo después, confirmar_recepcion_pedido_dashboard lo actualiza.
             # El precio de venta público solo se sobrescribe si el usuario lo confirma explícitamente
             # o si el producto no tenía precio de venta configurado.
             # El proveedor de la hoja DATOS es el proveedor habitual: en el Excel real ~22% de las filas de
             # pedido se compran a un proveedor distinto de DATOS, por lo que solo se asigna si no tenía uno.
             if producto.proveedor_id is None:
                 producto.proveedor = proveedor
-            if costo_bulto_nuevo > 0:
+            if costo_bulto_nuevo > 0 and unidades_ingreso > 0:
                 if producto.costo_bulto > 0 and costo_bulto_nuevo != producto.costo_bulto:
                     producto.costo_bulto_anterior = producto.costo_bulto
                 producto.costo_bulto = costo_bulto_nuevo
@@ -200,8 +203,9 @@ def confirmar_recepcion_pedido_dashboard(request, id_pedido):
                     nota=f'Pedido #{pedido.pk}: {recb_val:g} bultos',
                 )
 
-            # Actualizar costo unitario real con Merma; precio público solo bajo confirmación o si no tenía precio
-            if pedido.costo_bulto > 0:
+            # Actualizar costo unitario real con Merma (solo la primera vez que llega la mercancía);
+            # precio público solo bajo confirmación o si no tenía precio.
+            if pedido.costo_bulto > 0 and not ya_estaba_recibido:
                 if producto.costo_bulto > 0 and producto.costo_bulto != pedido.costo_bulto:
                     producto.costo_bulto_anterior = producto.costo_bulto
                 producto.costo_bulto = pedido.costo_bulto

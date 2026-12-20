@@ -656,3 +656,37 @@ class ValidacionEntradasTests(TestCase):
             'subtotal': '1e30', 'descuento': '0'})
         self.assertEqual(r.status_code, 302)
         self.assertFalse(Venta.objects.exists())
+
+
+class CostoSoloAlRecibirTests(TestCase):
+    """Hallazgo 10: el costo del producto y las ganancias pasadas no cambian por anotar un pedido."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_superuser('jefe_costo', password='x')
+        self.client.force_login(self.user)
+        self.prov = Proveedor.objects.create(razon_social='Finca', nit_rut='77')
+        self.prod = _producto(costo_bulto=Decimal('40000'), medida_bulto=Decimal('20'), merma_kg=Decimal('0'),
+                              costo_compra=Decimal('2000'), stock='10')
+
+    def test_anotar_no_cambia_el_costo_y_recibir_si(self):
+        venta = Venta.objects.create(id_usuario_cajero=self.user, subtotal=Decimal('3000'),
+                                     total_neto=Decimal('3000'), estado_venta='Completada')
+        DetalleVenta.objects.create(venta=venta, producto=self.prod, cantidad=Decimal('1'),
+                                    precio_unitario=Decimal('3000'), costo_unitario=Decimal('2000'))
+        self.client.post(reverse('dashboard_guardar_pedido_proveedor'), {
+            'producto_id': str(self.prod.pk), 'proveedor_id': str(self.prov.pk), 'cant_nobsa': '1',
+            'costo_bulto': '1000000'})
+        self.prod.refresh_from_db()
+        self.assertEqual((self.prod.costo_compra, self.prod.costo_bulto), (Decimal('2000.00'), Decimal('40000.00')))
+        pedido = PedidoProveedor.objects.get()
+        self.client.post(reverse('dashboard_confirmar_recepcion_pedido', args=[pedido.pk]), {'cantidad_recibida': '1'})
+        self.prod.refresh_from_db()
+        self.assertEqual(self.prod.costo_compra, Decimal('50000.00'))
+        # La venta ya hecha conserva el costo de cuando se vendió.
+        from principal.servicios.metricas import _calcular_metricas_reales
+        self.assertEqual(_calcular_metricas_reales()['periodos_comparados']['general']['ganancia'], 1000.0)
+        # Confirmar otra vez no vuelve a mover el costo.
+        Producto.objects.filter(pk=self.prod.pk).update(costo_bulto=Decimal('60000'))
+        self.client.post(reverse('dashboard_confirmar_recepcion_pedido', args=[pedido.pk]), {'cantidad_recibida': '1'})
+        self.prod.refresh_from_db()
+        self.assertEqual(self.prod.costo_bulto, Decimal('60000.00'))

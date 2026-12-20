@@ -191,7 +191,7 @@ Pestaña **Mermas**: lo que se perdió en 7, 14 o 30 días, valorado a costo, po
 Menú **Proveedores**, con tres pestañas: **Pedido del día**, **Pagos a proveedores** y **Directorio**.
 
 * **Pedido del día:** la planilla del mercado. Con **+ Registrar pedido** se anota cuántos bultos se piden de cada producto por sede (Tibasosa, Nobsa, Firavitoba, Aquitania, La 14, La 18, Santa Rosa).
-* **Recibir la mercancía** (en la misma planilla): cuando llega el pedido, escriba los **bultos que llegaron**, revise la **fecha en que vence el lote** (se propone con los días en buen estado del producto) y pulse **Recibir**. El sistema suma al inventario lo útil de cada bulto (descontando la merma) y crea el lote con esa fecha de vencimiento, que luego se ve en Bodega.
+* **Recibir la mercancía** (en la misma planilla): cuando llega el pedido, escriba los **bultos que llegaron**, revise la **fecha en que vence el lote** (se propone con los días en buen estado del producto) y pulse **Recibir**. El sistema suma al inventario lo útil de cada bulto (descontando la merma) y crea el lote con esa fecha de vencimiento, que luego se ve en Bodega. El **costo del producto** se actualiza en ese momento (al recibir), no al anotar el pedido: así un pedido que todavía no llega no cambia el valor del inventario ni las ganancias.
 * **Orden de pedido (imprimir / WhatsApp):** hoja imprimible del pedido, general o por proveedor, con botón para enviarla por WhatsApp.
 * **Iniciar nuevo día de mercado** limpia la planilla para el siguiente mercado.
 * **Pagos a proveedores:** cuánto se le debe a cada uno en este mercado y en el anterior, y los abonos.

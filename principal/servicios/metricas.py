@@ -373,6 +373,11 @@ def _filtros_periodos(hoy):
     return actual, anterior
 
 
+# Ganancia histórica: cada línea de venta (DetalleVenta) guarda el costo unitario del momento en que
+# se vendió, y las métricas usan ese costo, así que cambiar después el costo del producto no altera
+# la ganancia de ventas pasadas. Solo las ventas antiguas SIN líneas de productos (ventas rápidas por
+# monto o anteriores al detalle) se estiman con el margen promedio del catálogo de HOY: esa cifra sí
+# cambia cuando cambian los costos, y el panel la marca como «estimada».
 def _ventas_completadas(ratio):
     """
     Ventas completadas con su costo real (líneas) y, para las ventas antiguas sin detalle

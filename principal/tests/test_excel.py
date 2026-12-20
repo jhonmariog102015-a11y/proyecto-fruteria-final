@@ -225,9 +225,9 @@ class ExcelMacroWebIntegrationTestCase(TestCase):
             'estado_pago': 'Abonado',
         })
         prod.refresh_from_db()
-        # El costo se actualiza (120000 / 20 = 6000), pero el precio de venta se mantiene en 7000
-        self.assertEqual(prod.costo_bulto, Decimal('120000.00'))
-        self.assertEqual(prod.costo_compra, Decimal('6000.00'))
+        # Hallazgo 10: anotar el pedido no cambia el costo del producto: la mercancía aún no llega.
+        self.assertEqual(prod.costo_bulto, Decimal('100000.00'))
+        self.assertEqual(prod.costo_compra, Decimal('5000.00'))
         self.assertEqual(prod.precio_venta_unitario, Decimal('7000.00'))
 
         ped = self.PedidoProveedor.objects.get(producto=prod)
@@ -244,9 +244,12 @@ class ExcelMacroWebIntegrationTestCase(TestCase):
             'costo_bulto': '120000',
             'estado_pago': 'Abonado',
             'actualizar_precio_venta': 'on',
+            'confirmar_recepcion_stock': 'on',
         })
         prod.refresh_from_db()
-        # 6000 * 1.40 = 8400
+        # Al recibirlo sí: costo 120000 / 20 útiles = 6000, y el precio confirmado 6000 * 1.40 = 8400
+        self.assertEqual(prod.costo_compra, Decimal('6000.00'))
+        self.assertEqual(prod.costo_bulto_anterior, Decimal('100000.00'))
         self.assertEqual(prod.precio_venta_unitario, Decimal('8400.00'))
 
     def test_detalle_venta_descuenta_y_reintegra_stock_con_ganancia_real(self):
