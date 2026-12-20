@@ -317,7 +317,7 @@ def exportar_inventario_csv(request):
             f"{p.precio_venta_anterior:.2f}",
             f"{p.precio_venta_unitario:.2f}",
             'SI' if p.cambio_precio_venta else 'NO',
-            'Sí' if p.en_oferta else 'No',
+            'Sí' if p.oferta_vigente else 'No',
             f"{p.precio_efectivo:.2f}",
             f"{p.margen_ganancia:.2f}",
             f"{p.porcentaje_margen:.1f}%",

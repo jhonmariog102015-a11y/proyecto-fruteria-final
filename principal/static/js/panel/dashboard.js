@@ -574,7 +574,7 @@
     switch (filtro) {
       case 'P': case 'G': case 'E': return tipoFiltro(p) === filtro;
       case 'cambio': return Boolean(p.cambio_precio_venta);
-      case 'oferta': return Boolean(p.en_oferta);
+      case 'oferta': return Boolean(p.oferta_vigente);
       case 'bajo': return Boolean(p.en_bajo_stock);
       case 'agotado': return Boolean(p.agotado);
       default: return true;
@@ -601,7 +601,7 @@
     const unidad = esc(p.unidad_medida || 'kg');
     const tags = [
       p.visible_en_tienda ? '' : ' · <span class="pn-tag">Oculto en tienda</span>',
-      p.en_oferta ? ' · <span class="pn-tag pn-tag--offer">Oferta</span>' : '',
+      p.oferta_vigente ? ' · <span class="pn-tag pn-tag--offer">Oferta</span>' : '',
     ].join('');
 
     let stock;
@@ -615,7 +615,8 @@
       stock = `<div class="pn-stock"><span><strong>${numero(p.stock_actual)}</strong> ${unidad}</span>${medidor}${aviso}</div>`;
     }
 
-    const precio = p.en_oferta && p.precio_oferta
+    // Solo una oferta vigente (rebaja de verdad el precio) se muestra tachando el precio normal.
+    const precio = p.oferta_vigente
       ? `<strong class="pn-text-offer">${cop(p.precio_oferta)}</strong> <s class="pn-muted">${cop(p.precio_venta_unitario)}</s>`
       : `<strong>${cop(p.precio_venta_unitario)}</strong>`;
     const margen = Number(p.porcentaje_margen) || 0;
@@ -867,7 +868,7 @@
     if (p.agotado) stock = '<span class="pn-badge pn-badge--danger">Agotado</span>';
     else if (p.en_bajo_stock) stock = `<span class="pn-badge pn-badge--warn">${numero(p.stock_actual)} ${unidad}</span>`;
     else stock = `<span class="pn-badge pn-badge--ok">${numero(p.stock_actual)} ${unidad}</span>`;
-    const precio = p.en_oferta && p.precio_oferta
+    const precio = p.oferta_vigente
       ? `<strong class="pn-text-offer">${cop(p.precio_oferta)}</strong><s>${cop(p.precio_venta_unitario)}</s>`
       : `<strong>${cop(p.precio_venta_unitario)}</strong>`;
     return `

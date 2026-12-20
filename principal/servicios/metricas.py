@@ -140,7 +140,8 @@ def _calcular_metricas_reales(usar_cache=False):
             'costo_compra': float(p.costo_compra),
             'precio_venta_unitario': float(p.precio_venta_unitario),
             'precio_oferta': float(p.precio_oferta) if p.precio_oferta else None,
-            'en_oferta': bool(p.en_oferta),
+            'en_oferta': bool(p.en_oferta),  # lo que está marcado (formulario de edición)
+            'oferta_vigente': bool(p.oferta_vigente),  # lo que de verdad se cobra (panel, filtros)
             'precio_efectivo': float(p.precio_efectivo),
             'porcentaje_descuento': int(p.porcentaje_descuento),
             'margen_unitario': float(p.margen_ganancia),

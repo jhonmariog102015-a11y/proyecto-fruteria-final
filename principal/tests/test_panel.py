@@ -421,3 +421,28 @@ class CostosPorRolTests(TestCase):
         self.assertNotIn('Ganancia', conceptos)
         self.assertNotIn('Mermas del día (a costo)', conceptos)
         self.assertEqual([c.value for c in libro['Productos'][1]], ['Producto', 'Cantidad', 'Unidad', 'Vendido'])
+
+
+class OfertaVigenteTests(TestCase):
+    """Hallazgo 9: una oferta que no rebaja el precio no se muestra como oferta en el panel ni en el CSV."""
+
+    def setUp(self):
+        self.client.force_login(get_user_model().objects.create_superuser('jefe_oferta', password='x'))
+        cat = Categoria.objects.create(nombre='Granos')
+        self.frijol = Producto.objects.create(categoria=cat, nombre='Frijol', costo_compra=Decimal('5000'),
+                                              precio_venta_unitario=Decimal('8100'), en_oferta=True,
+                                              precio_oferta=Decimal('9700'), stock_actual=Decimal('5'))
+        self.lenteja = Producto.objects.create(categoria=cat, nombre='Lenteja', costo_compra=Decimal('3000'),
+                                               precio_venta_unitario=Decimal('6000'), en_oferta=True,
+                                               precio_oferta=Decimal('5000'), stock_actual=Decimal('5'))
+
+    def test_api_y_csv(self):
+        productos = {p['nombre']: p for p in self.client.get(reverse('api_estado_tiempo_real')).json()['productos_resumen']}
+        self.assertFalse(productos['Frijol']['oferta_vigente'])
+        self.assertTrue(productos['Frijol']['en_oferta'])  # sigue marcada en el formulario
+        self.assertTrue(productos['Lenteja']['oferta_vigente'])
+        contenido = self.client.get(reverse('dashboard_exportar_inventario_csv')).content.decode('utf-8-sig')
+        filas = {f.split(';')[1]: f.split(';') for f in contenido.splitlines()[1:]}
+        encabezado = contenido.splitlines()[0].split(';')
+        col = encabezado.index('En Oferta')
+        self.assertEqual((filas['Frijol'][col], filas['Lenteja'][col]), ('No', 'Sí'))
