@@ -4,6 +4,10 @@
 
 from decimal import Decimal, InvalidOperation
 
+# Topes de dinero que caben en los DecimalField de 12 dígitos con 2 decimales y siguen siendo
+# razonables para una frutería: por encima, el valor es un error de digitación o un ataque.
+MAX_PESOS = Decimal('99999999')        # 99 millones: costo unitario, recibido en caja, venta por monto
+
 
 def decimal_finito(valor, defecto=Decimal('0.00')):
     """

@@ -603,3 +603,44 @@ class BorradoProtegidoTests(TestCase):
     def test_producto_solo_con_lotes_se_borra_desde_gestion(self):
         self.client.post(reverse('principal:producto_eliminar', args=[self.prod.pk]))
         self.assertFalse(Producto.objects.filter(pk=self.prod.pk).exists())
+
+
+class ValidacionEntradasTests(TestCase):
+    """Hallazgo 7: valores absurdos o de otro tipo dan error de validación, nunca 500."""
+
+    def setUp(self):
+        from principal.models import PerfilUsuario
+        self.user = get_user_model().objects.create_user('bod_val', password='x', is_staff=True)
+        PerfilUsuario.objects.filter(usuario=self.user).update(rol='admin')
+        self.client.force_login(self.user)
+        self.prod = _producto(stock='0')
+
+    def _post(self, nombre, datos, *args):
+        return self.client.post(reverse(nombre, args=args), json.dumps(datos), content_type='application/json')
+
+    def test_costo_gigante_se_rechaza_y_bodega_sigue_funcionando(self):
+        for costo in ('1e15', '1e30', '100000000'):
+            r = self._post('bodega_entrada', {'producto': self.prod.pk, 'cantidad': '1', 'costo_unitario': costo})
+            self.assertEqual(r.status_code, 400, costo)
+        self.assertFalse(LoteProducto.objects.exists())
+        self.assertEqual(self._post('bodega_entrada', {'producto': self.prod.pk, 'cantidad': '1',
+                                                       'costo_unitario': '99999999'}).status_code, 200)
+        self.assertEqual(self.client.get(reverse('bodega_vencimientos')).status_code, 200)
+        self.assertEqual(self.client.get(reverse('bodega_lotes_producto', args=[self.prod.pk])).status_code, 200)
+
+    def test_motivo_que_no_es_texto(self):
+        self._post('bodega_entrada', {'producto': self.prod.pk, 'cantidad': '3'})
+        lote = LoteProducto.objects.get()
+        for motivo in (['danado'], {'a': 1}, 5, None):
+            r = self._post('bodega_merma', {'producto': self.prod.pk, 'cantidad': '1', 'motivo': motivo})
+            self.assertEqual(r.status_code, 400, motivo)
+        r = self._post('bodega_lote_baja', {'motivo': ['vencido']}, lote.pk)
+        self.assertEqual(r.status_code, 400)
+        self.assertFalse(Merma.objects.exists())
+
+    def test_venta_por_monto_gigante(self):
+        r = self.client.post(reverse('dashboard_crear_venta'), {
+            'origen_venta': 'Tienda Física', 'medio_pago': 'Efectivo', 'estado_venta': 'Completada',
+            'subtotal': '1e30', 'descuento': '0'})
+        self.assertEqual(r.status_code, 302)
+        self.assertFalse(Venta.objects.exists())

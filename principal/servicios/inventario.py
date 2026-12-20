@@ -188,7 +188,7 @@ def registrar_entrada(producto, cantidad, usuario=None, *, costo_unitario=None, 
 def registrar_merma(producto, cantidad, motivo, usuario=None, *, lote=None, nota=''):
     """Saca la merma del stock (primero del lote indicado) y la deja registrada. Devuelve las mermas."""
     cantidad = _q(cantidad)
-    if motivo not in MOTIVOS_MERMA:
+    if not isinstance(motivo, str) or motivo not in MOTIVOS_MERMA:
         raise ErrorInventario('Elija el motivo de la merma.')
     if cantidad <= CERO:
         raise ErrorInventario('La cantidad de la merma debe ser mayor que cero.')

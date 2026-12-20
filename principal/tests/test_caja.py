@@ -381,3 +381,12 @@ class DescuentoTopeTests(CajaBase):
         self.client.force_login(get_user_model().objects.create_superuser('jefe_desc', password='x'))
         r = self.cobrar({'items': [{'id': self.mango.pk, 'cantidad': 2}], 'medio_pago': 'Nequi', 'descuento': '3500'})
         self.assertEqual(r.status_code, 200, r.content)
+
+
+class RecibidoGiganteTests(CajaBase):
+    def test_recibido_absurdo_da_400(self):
+        for recibido in ('1e13', '1e40', '100000000'):
+            r = self.cobrar({'items': [{'id': self.mango.pk, 'cantidad': 1}], 'medio_pago': 'Efectivo',
+                             'recibido': recibido})
+            self.assertEqual(r.status_code, 400, recibido)
+        self.assertFalse(Venta.objects.exists())

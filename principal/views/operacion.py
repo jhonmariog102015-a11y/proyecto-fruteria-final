@@ -27,7 +27,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from ..models import DetalleVenta, Merma, Producto, Venta
 from ..permisos import descuento_maximo, nivel_finanzas, personal_requerido
-from ..servicios.numeros import decimal_finito
+from ..servicios.numeros import MAX_PESOS, decimal_finito
 from .ventas import _guardar_detalles_venta, _sincronizar_stock_venta
 
 logger = logging.getLogger('principal.operacion')
@@ -183,6 +183,8 @@ def caja_registrar_venta(request):
     if medio not in MEDIOS_PAGO:
         return _error('Medio de pago no válido.')
     recibido = max(_dec(datos.get('recibido')), Decimal('0'))
+    if recibido > MAX_PESOS:
+        return _error('El dinero recibido no es válido.')
     if medio == 'Efectivo' and recibido and recibido < total:
         return _error('El dinero recibido no alcanza para el total.')
 

@@ -19,7 +19,7 @@ from django.views.decorators.http import require_GET, require_POST
 from ..models import LoteProducto, Producto
 from ..permisos import bodega_requerido
 from ..servicios import inventario
-from ..servicios.numeros import decimal_finito
+from ..servicios.numeros import MAX_PESOS, decimal_finito
 
 logger = logging.getLogger('principal.bodega')
 
@@ -195,6 +195,8 @@ def registrar_entrada_api(request):
     if vence is False:
         return _error('La fecha de vencimiento no es válida.')
     costo = _dec(datos.get('costo_unitario'), Decimal('-1'))
+    if costo > MAX_PESOS:
+        return _error('El costo unitario no es válido.')
     with transaction.atomic():
         producto = _producto_bloqueado(datos)
         if producto is None:

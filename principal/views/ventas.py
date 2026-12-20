@@ -16,7 +16,7 @@ from ..models import Cliente, DetalleVenta, Producto, Venta
 from ..permisos import admin_requerido, descuento_maximo, personal_requerido
 from ..servicios.navegacion import redirigir_dashboard
 from ..servicios import inventario
-from ..servicios.numeros import decimal_finito as _decimal_finito
+from ..servicios.numeros import MAX_PESOS, decimal_finito as _decimal_finito
 
 
 ESTADOS_VENTA_VALIDOS = ('Completada', 'Pendiente', 'Anulada')
@@ -44,6 +44,8 @@ def _extraer_datos_venta(post_data):
 
     subtotal = max(Decimal('0.00'), _decimal_finito(post_data.get('subtotal')))
     descuento = max(Decimal('0.00'), _decimal_finito(post_data.get('descuento')))
+    if subtotal > MAX_PESOS:
+        raise ValueError('El valor de la venta no es válido.')
     if descuento > subtotal:
         descuento = subtotal
     total_neto = subtotal - descuento
