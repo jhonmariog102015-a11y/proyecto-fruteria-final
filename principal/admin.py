@@ -273,8 +273,11 @@ class PerfilUsuarioAdmin(FruteriaAdminMediaMixin, admin.ModelAdmin):
 
     @admin.display(description="Rol Asignado", ordering="rol")
     def mostrar_rol(self, obj):
-        if obj.usuario.is_superuser or obj.rol == 'admin':
+        if obj.usuario.is_superuser:
             return mark_safe('<span style="background:#fee2e2; color:#b91c1c; padding:3px 8px; border-radius:4px; font-weight:700;">Super Admin</span>')
+        if obj.rol == 'admin':
+            # El rol «admin» NO es superusuario (no entra a /admin/ ni a las copias de seguridad).
+            return mark_safe('<span style="background:#ffedd5; color:#9a3412; padding:3px 8px; border-radius:4px; font-weight:700;">Administrador</span>')
         elif obj.rol == 'bodeguero':
             return mark_safe('<span style="background:#fef3c7; color:#b45309; padding:3px 8px; border-radius:4px; font-weight:700;">Bodeguero</span>')
         elif obj.rol == 'cajero':
@@ -313,8 +316,11 @@ class CustomUserAdmin(FruteriaAdminMediaMixin, BaseUserAdmin):
 
     @admin.display(description="Rol en el Sistema", ordering="perfil__rol")
     def mostrar_rol(self, obj):
-        if obj.is_superuser or (hasattr(obj, 'perfil') and obj.perfil.rol == 'admin'):
+        if obj.is_superuser:
             return mark_safe('<span style="background:#fee2e2; color:#b91c1c; padding:3px 8px; border-radius:4px; font-weight:700;">Super Admin</span>')
+        if hasattr(obj, 'perfil') and obj.perfil.rol == 'admin':
+            # El rol «admin» NO es superusuario (no entra a /admin/ ni a las copias de seguridad).
+            return mark_safe('<span style="background:#ffedd5; color:#9a3412; padding:3px 8px; border-radius:4px; font-weight:700;">Administrador</span>')
         rol = getattr(obj.perfil, 'rol', None) if hasattr(obj, 'perfil') else None
         if rol == 'bodeguero':
             return mark_safe('<span style="background:#fef3c7; color:#b45309; padding:3px 8px; border-radius:4px; font-weight:700;">Bodeguero</span>')
