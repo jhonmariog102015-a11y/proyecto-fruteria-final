@@ -27,7 +27,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from ..models import DetalleVenta, Merma, Producto, Venta
 from ..permisos import descuento_maximo, nivel_finanzas, personal_requerido
-from ..servicios.numeros import fila_segura, pesos, es_id, MAX_PESOS, decimal_finito
+from ..servicios.numeros import fila_segura, pesos, es_id, MAX_PESOS, decimal_finito, nombre_medio_pago
 from .ventas import _guardar_detalles_venta, _sincronizar_stock_venta
 
 logger = logging.getLogger('principal.operacion')
@@ -278,7 +278,7 @@ def _datos_cierre(fecha):
         total += neto
         bruto += v.subtotal or Decimal('0')
         descuentos += v.descuento or Decimal('0')
-        medio = v.medio_pago or 'Efectivo'
+        medio = nombre_medio_pago(v.medio_pago)
         por_medio[medio][0] += 1
         por_medio[medio][1] += neto
         cajero = v.id_usuario_cajero.username if v.id_usuario_cajero else 'Tienda web'

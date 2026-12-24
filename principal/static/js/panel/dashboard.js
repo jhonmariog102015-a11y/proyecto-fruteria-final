@@ -54,6 +54,7 @@
 
   const TEXTO_PERIODO = { dia: 'de hoy', mes: 'de este mes', anio: 'de este año', general: 'en total' };
   const TEXTO_ANTERIOR = { dia: 'vs ayer', mes: 'vs mes anterior', anio: 'vs año anterior' };
+  const SIN_VENTAS_ANTES = { dia: 'Sin ventas ayer', mes: 'Sin ventas el mes anterior', anio: 'Sin ventas el año anterior' };
 
   // --------------------------------------------------------------------------
   // Formato
@@ -74,7 +75,8 @@
   function pintarDelta(el, actual, anterior, opciones = {}) {
     if (!el) return;
     el.className = 'pn-delta';
-    if (estado.periodo === 'general' || !anterior) {
+    // 0 es un período anterior real (sin ventas): solo «sin dato» muestra «Histórico completo».
+    if (estado.periodo === 'general' || anterior == null) {
       el.textContent = 'Histórico completo';
       el.classList.add('pn-delta--flat');
       return;
@@ -83,7 +85,7 @@
     const a = Number(actual) || 0;
     const b = Number(anterior) || 0;
     if (b === 0) {
-      el.textContent = a > 0 ? `Sin datos ${etiqueta.replace('vs ', 'del ')}` : `Igual ${etiqueta}`;
+      el.textContent = a > 0 ? SIN_VENTAS_ANTES[estado.periodo] : `Igual ${etiqueta}`;
       el.classList.add('pn-delta--flat');
       return;
     }
@@ -601,6 +603,7 @@
   function filaInventario(p) {
     const unidad = esc(p.unidad_medida || 'kg');
     const tags = [
+      p.proximamente ? ' · <span class="pn-tag">Próximamente / sin precio</span>' : '',
       p.visible_en_tienda ? '' : ' · <span class="pn-tag">Oculto en tienda</span>',
       p.oferta_vigente ? ' · <span class="pn-tag pn-tag--offer">Oferta</span>' : '',
     ].join('');
@@ -621,6 +624,8 @@
       ? `<strong class="pn-text-offer">${cop(p.precio_oferta)}</strong> <s class="pn-muted">${cop(p.precio_venta_unitario)}</s>`
       : `<strong>${cop(p.precio_venta_unitario)}</strong>`;
     const margen = Number(p.porcentaje_margen) || 0;
+    // Sin costo o sin precio el margen no dice nada (salía 0 % en rojo).
+    const sinCosto = !(Number(p.costo_compra) > 0) || !(Number(p.precio_efectivo) > 0);
     const claseMargen = margen >= 30 ? 'pn-badge--ok' : (margen >= 15 ? 'pn-badge--warn' : 'pn-badge--danger');
     const sube = Number(p.diferencia_precio_venta) > 0;
     const cambio = p.cambio_precio_venta
@@ -642,7 +647,7 @@
         <td>${stock}</td>
         ${VE_COSTOS ? `<td class="num">${cop(p.costo_compra)}<small class="pn-muted">/${unidad}</small></td>` : ''}
         <td class="num">${precio}</td>
-        ${ES_ADMIN ? `<td class="num"><span class="pn-badge ${claseMargen}">${pct(margen)}</span><small class="pn-muted pn-block">${cop(p.margen_unitario)} por ${unidad}</small></td>` : ''}
+        ${ES_ADMIN ? `<td class="num">${sinCosto ? '<span class="pn-badge">Sin costo</span><small class="pn-muted pn-block">Registre el costo</small>' : `<span class="pn-badge ${claseMargen}">${pct(margen)}</span><small class="pn-muted pn-block">${cop(p.margen_unitario)} por ${unidad}</small>`}</td>` : ''}
         <td>${cambio}</td>
         <td class="acciones">
           <button type="button" class="pn-icon-btn" data-detalle aria-expanded="${abierto}" title="Ver bulto y merma">Detalle</button>
@@ -752,7 +757,8 @@
     const venta = document.getElementById('nv_sel_fruta');
     if (venta) {
       const actual = venta.value;
-      venta.innerHTML = '<option value="" data-precio="0">-- Elegir fruta del inventario --</option>' + estado.productos.map(p =>
+      // Un producto sin precio («Próximamente») no se puede vender: no se ofrece.
+      venta.innerHTML = '<option value="" data-precio="0">-- Elegir fruta del inventario --</option>' + estado.productos.filter(p => !p.proximamente && Number(p.precio_efectivo) > 0).map(p =>
         `<option value="${Number(p.id)}" data-precio="${Number(p.precio_efectivo) || 0}">${esc(p.nombre)} (${cop(p.precio_efectivo)}/${esc(p.unidad_medida)})</option>`).join('');
       venta.value = actual;
     }
@@ -1133,9 +1139,22 @@
         },
       };
       const rk = data.resumen_kpis || {};
-      const fijar = (sel, valor) => { const el = document.querySelector(sel); if (el && valor !== undefined) el.textContent = valor; };
+      // Todas las cifras repetidas en la página (alerta, tarjeta, menú) cambian a la vez.
+      const fijar = (sel, valor) => {
+        if (valor === undefined) return;
+        document.querySelectorAll(sel).forEach(el => { el.textContent = valor; });
+      };
       fijar('[data-valor="agotados"]', rk.total_agotados);
       fijar('[data-valor="bajo_stock"]', rk.total_bajo_stock);
+      fijar('[data-valor="cambio_precio"]', rk.total_cambio_precio);
+      const navInv = document.getElementById('pnNavInvCount');
+      if (navInv && rk.total_agotados !== undefined) {
+        const n = (Number(rk.total_agotados) || 0) + (Number(rk.total_bajo_stock) || 0);
+        navInv.textContent = n;
+        navInv.hidden = n <= 0;
+      }
+      if (rk.inversion_total !== undefined) setTexto('pnKpiInvertido', cop(rk.inversion_total));
+      if (rk.valor_venta_potencial !== undefined) setTexto('pnKpiVale', cop(rk.valor_venta_potencial));
       setTexto('pnInvCosto', cop(rk.inversion_total));
       setTexto('pnInvGanancia', cop(rk.ganancia_potencial));
       setTexto('pnInvVenta', cop(rk.valor_venta_potencial));

@@ -39,7 +39,7 @@
         </button>
         <button type="button" class="pn-nav-item" data-section="inventario" onclick="mostrarSeccion('inventario')">
           <svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#package"></use></svg> Inventario
-          {% if total_bajo_stock or total_agotados %}<span class="pn-nav-count pn-nav-count--warn" title="Productos con stock bajo o agotados">{{ total_bajo_stock|add:total_agotados }}</span>{% endif %}
+          <span class="pn-nav-count pn-nav-count--warn" id="pnNavInvCount" title="Productos con stock bajo o agotados" {% if not total_bajo_stock and not total_agotados %}hidden{% endif %}>{{ total_bajo_stock|add:total_agotados }}</span>
         </button>
         {% if es_bodega %}
         <button type="button" class="pn-nav-item" data-section="bodega" onclick="mostrarSeccion('bodega')">
@@ -278,18 +278,18 @@
           {% if es_admin %}
           <article class="pn-kpi">
             <span class="ap-kicon"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#wallet"></use></svg></span><span class="pn-kpi-label">Invertido en bodega</span>
-            <strong class="pn-kpi-value">{{ inversion_total|cop }}</strong>
-            <span class="pn-kpi-foot">Vale {{ valor_venta_potencial|cop }} a precio de venta</span>
+            <strong class="pn-kpi-value" id="pnKpiInvertido">{{ inversion_total|cop }}</strong>
+            <span class="pn-kpi-foot">Vale <span id="pnKpiVale">{{ valor_venta_potencial|cop }}</span> a precio de venta</span>
           </article>
           {% endif %}
           <article class="pn-kpi {% if total_bajo_stock %}pn-kpi--warn{% endif %}">
             <span class="ap-kicon"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#triangle-alert"></use></svg></span><span class="pn-kpi-label">Stock bajo</span>
-            <strong class="pn-kpi-value">{{ total_bajo_stock }}</strong>
+            <strong class="pn-kpi-value" data-valor="bajo_stock">{{ total_bajo_stock }}</strong>
             <span class="pn-kpi-foot">En o por debajo del mínimo</span>
           </article>
           <article class="pn-kpi {% if total_agotados %}pn-kpi--danger{% endif %}">
             <span class="ap-kicon"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#package-x"></use></svg></span><span class="pn-kpi-label">Agotados</span>
-            <strong class="pn-kpi-value">{{ total_agotados }}</strong>
+            <strong class="pn-kpi-value" data-valor="agotados">{{ total_agotados }}</strong>
             <span class="pn-kpi-foot">{{ total_ofertas }} producto{{ total_ofertas|pluralize }} en oferta{% if total_proximamente %} · {{ total_proximamente }} próximamente{% endif %}</span>
           </article>
         </div>

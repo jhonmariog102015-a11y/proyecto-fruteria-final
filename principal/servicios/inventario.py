@@ -80,7 +80,7 @@ def _guardar_stock(producto, cantidad):
 
 def vencimiento_sugerido(producto, desde=None):
     """Fecha de vencimiento de un lote que llega hoy, según los días en buen estado del producto."""
-    dias = int(producto.vida_util_dias or 0)
+    dias = min(int(producto.vida_util_dias or 0), 3650)  # un valor viejo absurdo no da error
     if dias <= 0:
         return None
     return (desde or timezone.localdate()) + timedelta(days=dias)

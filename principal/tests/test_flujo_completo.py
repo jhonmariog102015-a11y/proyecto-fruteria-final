@@ -116,7 +116,7 @@ class FlujoProductoVentaGraficasTests(TestCase):
         self.assertEqual(top['cantidad'], 3.0)
         self.assertFalse(despues['top_productos_es_estimado'])
         # Gráfica "Cómo pagan": Transferencia suma la venta
-        self.assertEqual(self._medio(despues, 'dia', 'Transferencia')['ingresos'], 10500.0)
+        self.assertEqual(self._medio(despues, 'dia', 'Transferencia Bancaria')['ingresos'], 10500.0)
         # Inventario: el valor en bodega baja 3 × 2.000
         self.assertEqual(
             antes['resumen_kpis']['inversion_total'] - despues['resumen_kpis']['inversion_total'], 6000.0

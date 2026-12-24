@@ -319,8 +319,10 @@ function abrirModalEditar(btn) {
   if (document.getElementById('edit_redondeo')) document.getElementById('edit_redondeo').checked = redondeo;
   if (document.getElementById('edit_modo_redondeo')) document.getElementById('edit_modo_redondeo').value = modoRedondeo;
 
-  document.getElementById('edit_costo').value = parseFloat(costo) || '';
-  document.getElementById('edit_precio').value = parseFloat(precio) || '';
+  // 0 es un valor válido: con '' el formulario no dejaba guardar un producto sin costo o sin precio.
+  const numeroCampo = (v) => (Number.isFinite(parseFloat(v)) ? parseFloat(v) : '');
+  document.getElementById('edit_costo').value = numeroCampo(costo);
+  document.getElementById('edit_precio').value = numeroCampo(precio);
   document.getElementById('edit_stock').value = parseFloat(stock) || 0;
   document.getElementById('edit_stock_min').value = parseFloat(stockMin) || 0;
   const vidaUtil = document.getElementById('edit_vida_util');
@@ -340,7 +342,7 @@ function abrirModalEditar(btn) {
   const utiles = Math.max(0.01, mNum - mermaNum);
   const resumenEdit = document.getElementById('resumenMermaEdit');
   if (resumenEdit) {
-    resumenEdit.innerHTML = `Unidades útiles actuales: <strong>${utiles.toFixed(1)} ${unidad || 'kg'}</strong> (${mNum} - ${mermaNum} merma) • Costo Bulto: <strong>$${Math.round(parseFloat(costoBulto) || 0).toLocaleString('es-CO')}</strong>`;
+    resumenEdit.innerHTML = `Unidades útiles actuales: <strong>${utiles.toFixed(1)} ${escaparHtml(unidad || 'kg')}</strong> (${mNum} - ${mermaNum} merma) • Costo Bulto: <strong>$${Math.round(parseFloat(costoBulto) || 0).toLocaleString('es-CO')}</strong>`;
   }
 
   calcularMargenEditar();

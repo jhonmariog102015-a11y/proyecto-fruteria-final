@@ -3,12 +3,15 @@
 # Valida reglas de negocio, tipos de datos y persistencia con Django ModelForm.
 # ==============================================================================
 
+import re
 from decimal import Decimal
 from typing import ClassVar
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm
 from .models import Producto, Categoria, Proveedor
 from .permisos import es_personal_operativo
+
+MAX_VIDA_UTIL_DIAS = 3650
 
 
 class ProductoForm(forms.ModelForm):
@@ -211,7 +214,16 @@ class ProductoForm(forms.ModelForm):
         unidad_medida = self.cleaned_data.get('unidad_medida', '').strip()
         if not unidad_medida:
             return 'kg'
+        if re.search(r'[<>"\'&]', unidad_medida):
+            raise forms.ValidationError("La unidad solo puede tener letras y números (kg, und, lb…).")
         return unidad_medida
+
+    def clean_vida_util_dias(self):
+        # El tope de 365 era solo del navegador: con 99999999999 la bodega daba error 500.
+        dias = self.cleaned_data.get('vida_util_dias') or 0
+        if dias < 0 or dias > MAX_VIDA_UTIL_DIAS:
+            raise forms.ValidationError(f"Los días en buen estado van de 0 a {MAX_VIDA_UTIL_DIAS}.")
+        return dias
 
     def clean_origen(self):
         origen = self.cleaned_data.get('origen', '').strip()

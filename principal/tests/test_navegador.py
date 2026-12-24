@@ -187,7 +187,7 @@ class NavegadorTests(StaticLiveServerTestCase):
         expect(pagina.locator('#pnTitulo')).to_have_text('Resumen')
         expect(pagina.locator('.pn-user-info strong')).to_contain_text('Lucía')
         # La tarjeta de stock bajo avisa del lulo (3 kg con mínimo de 4).
-        expect(pagina.locator('[data-valor="bajo_stock"]')).to_have_text('1')
+        expect(pagina.locator('.pn-alert-num[data-valor="bajo_stock"]')).to_have_text('1')
         for seccion in ('caja', 'inventario', 'bodega', 'ventas', 'proveedores'):
             pagina.click(f'.pn-nav-item[data-section="{seccion}"]')
             expect(pagina.locator(f'#seccion-{seccion}')).to_be_visible()

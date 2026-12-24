@@ -28,7 +28,7 @@ from ..models import (
     Merma,
 )
 from .inventario import conteo_alertas_vencimiento
-from .numeros import cantidad_texto, pesos
+from .numeros import cantidad_texto, nombre_medio_pago, pesos
 
 _CACHE_METRICAS = {
     "timestamp": 0.0,
@@ -456,7 +456,7 @@ def _resumen_ventas_sql(hoy, ratio):
         aggs_medios[f'{k}__n'] = Count('pk', filter=q)
         aggs_medios[f'{k}__ing'] = Sum('total_neto', filter=q)
     for f in Venta.objects.filter(estado_venta='Completada').order_by().values('medio_pago').annotate(**aggs_medios):
-        medio = (f['medio_pago'] or 'Efectivo').strip() or 'Efectivo'
+        medio = nombre_medio_pago(f['medio_pago'])
         for k in PERIODOS_PANEL:
             if f[f'{k}__n']:
                 m = medios[k].setdefault(medio, {'medio': medio, 'ingresos': Decimal('0.00'), 'ventas': 0})

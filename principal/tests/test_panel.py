@@ -489,3 +489,50 @@ class CsvParaExcelColombiaTests(TestCase):
         self.assertNotIn('119.000', inventario)
         ventas = self.client.get(reverse('dashboard_exportar_ventas_csv')).content.decode('utf-8-sig')
         self.assertIn(';12500,50;', ventas)
+
+
+class Revision3PanelTests(TestCase):
+    """Revisión del 24 dic: stock bajo sin agotados, medios de pago unidos, cambios de precio en vivo."""
+
+    def setUp(self):
+        self.jefe = get_user_model().objects.create_superuser('jefe_r3p', password='x')
+        self.client.force_login(self.jefe)
+        self.cat = Categoria.objects.create(nombre='Frutas')
+
+    def test_agotados_y_proximamente_no_son_stock_bajo(self):
+        agotado = Producto.objects.create(categoria=self.cat, nombre='A', costo_compra=Decimal('1'),
+                                          precio_venta_unitario=Decimal('2'), stock_actual=Decimal('0'),
+                                          stock_minimo=Decimal('5'))
+        proximo = Producto.objects.create(categoria=self.cat, nombre='B', costo_compra=Decimal('0'),
+                                          precio_venta_unitario=Decimal('0'), stock_actual=Decimal('0'),
+                                          stock_minimo=Decimal('5'), estado='Próximamente')
+        bajo = Producto.objects.create(categoria=self.cat, nombre='C', costo_compra=Decimal('1'),
+                                       precio_venta_unitario=Decimal('2'), stock_actual=Decimal('3'),
+                                       stock_minimo=Decimal('5'))
+        self.assertEqual((agotado.en_bajo_stock, proximo.en_bajo_stock, bajo.en_bajo_stock), (False, False, True))
+
+    def test_medios_viejos_y_nuevos_se_unen(self):
+        from principal.servicios.numeros import nombre_medio_pago
+        self.assertEqual(nombre_medio_pago('Transferencia'), 'Transferencia Bancaria')
+        self.assertEqual(nombre_medio_pago(' tarjeta '), 'Tarjeta Débito/Crédito')
+        self.assertEqual(nombre_medio_pago(''), 'Efectivo')
+        for medio in ('Transferencia', 'Transferencia Bancaria'):
+            Venta.objects.create(id_usuario_cajero=self.jefe, subtotal=Decimal('1000'), total_neto=Decimal('1000'),
+                                 estado_venta='Completada', medio_pago=medio)
+        datos = self.client.get(reverse('api_estado_tiempo_real')).json()
+        medios = [m['medio'] for m in datos['medios_pago']['general']]
+        self.assertEqual(medios.count('Transferencia Bancaria'), 1)
+        self.assertNotIn('Transferencia', medios)
+        self.assertIn('total_cambio_precio', datos['resumen_kpis'])
+
+    def test_vida_util_con_tope(self):
+        from principal.forms import ProductoForm
+        form = ProductoForm(data={'nombre': 'X', 'categoria': self.cat.pk, 'costo_compra': '1',
+                                  'precio_venta_unitario': '2', 'vida_util_dias': '99999', 'unidad_medida': 'kg',
+                                  'estado': 'Disponible'})
+        self.assertFalse(form.is_valid())
+        self.assertIn('vida_util_dias', form.errors)
+        form = ProductoForm(data={'nombre': 'X', 'categoria': self.cat.pk, 'costo_compra': '1',
+                                  'precio_venta_unitario': '2', 'vida_util_dias': '5', 'unidad_medida': '<svg/onload=x>',
+                                  'estado': 'Disponible'})
+        self.assertIn('unidad_medida', form.errors)

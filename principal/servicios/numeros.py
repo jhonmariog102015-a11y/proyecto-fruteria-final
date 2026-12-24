@@ -48,6 +48,16 @@ def celda_segura(valor):
     return valor
 
 
+# Ventas viejas guardaron «Transferencia» y «Tarjeta»; la caja usa los nombres largos. Al
+# agrupar se unen, para que «Cómo pagan los clientes» y el cierre no muestren dos barras.
+ALIAS_MEDIOS_PAGO = {'transferencia': 'Transferencia Bancaria', 'tarjeta': 'Tarjeta Débito/Crédito'}
+
+
+def nombre_medio_pago(medio):
+    medio = str(medio or '').strip() or 'Efectivo'
+    return ALIAS_MEDIOS_PAGO.get(medio.lower(), medio)
+
+
 def numero_csv(valor, decimales=2):
     """
     Número para CSV que Excel en español (Colombia) lee como número: coma decimal y sin separador

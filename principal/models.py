@@ -449,7 +449,7 @@ class Producto(models.Model):
         """Fecha en que vencería un lote que llega hoy (None si el producto no vence)."""
         if not self.vida_util_dias:
             return None
-        return timezone.localdate() + timedelta(days=int(self.vida_util_dias))
+        return timezone.localdate() + timedelta(days=min(int(self.vida_util_dias), 3650))
 
     @property
     def proximamente(self):
@@ -463,8 +463,12 @@ class Producto(models.Model):
 
     @property
     def en_bajo_stock(self):
-        """Retorna True solo cuando existe un stock mínimo configurado (> 0) y el stock actual está en o por debajo."""
-        return bool(self.stock_minimo > 0 and self.stock_actual <= self.stock_minimo)
+        """
+        Stock mínimo configurado (> 0) y el stock está en o por debajo. Un agotado ya cuenta en
+        «Agotados» y un «Próximamente» no se vende: ninguno de los dos cuenta como stock bajo.
+        """
+        return bool(self.stock_minimo > 0 and self.stock_actual <= self.stock_minimo
+                    and not self.agotado and not self.proximamente)
 
     @property
     def imagen_resuelta(self):

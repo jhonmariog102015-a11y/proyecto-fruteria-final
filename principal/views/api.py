@@ -304,6 +304,7 @@ def datos_estado_tiempo_real(m=None, nivel='admin'):
             'total_ofertas': m['total_ofertas'],
             'total_bajo_stock': m['total_bajo_stock'],
             'total_agotados': m['total_agotados'],
+            'total_cambio_precio': m['total_cambio_precio'],
             'inversion_total': float(m['inversion_total']),
             'valor_venta_potencial': float(m['valor_venta_potencial']),
             'ganancia_potencial': float(m['ganancia_potencial']),
