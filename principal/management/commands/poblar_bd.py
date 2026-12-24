@@ -50,17 +50,18 @@ class Command(BaseCommand):
                 self.stdout.write(self.style.ERROR(f"Error al exportar fixture: {e}"))
             return
 
-        self.stdout.write(self.style.NOTICE("1. Verificando y aplicando migraciones pendientes..."))
-        call_command('migrate', interactive=False)
-
         # Los datos de ejemplo usan los mismos usuarios y productos que la tienda real: cargarlos
-        # sobre una base con datos los sobrescribía sin preguntar.
-        if not options.get('forzar') and (Producto.objects.exists() or Venta.objects.exists()):
+        # sobre una base con datos los sobrescribía sin preguntar. Se revisa ANTES de migrar, para
+        # no aplicar migraciones a una base real que no se va a poblar.
+        if not options.get('forzar') and _tiene_datos():
             self.stdout.write(self.style.ERROR(
                 "La base ya tiene productos o ventas: no se cargaron los datos de ejemplo para no "
-                "sobrescribirlos. Si de verdad quiere hacerlo, haga primero una copia de seguridad y use "
-                "'python manage.py poblar_bd --forzar'."))
+                "sobrescribirlos (tampoco se aplicaron migraciones). Si de verdad quiere hacerlo, haga "
+                "primero una copia de seguridad y use 'python manage.py poblar_bd --forzar'."))
             return
+
+        self.stdout.write(self.style.NOTICE("1. Verificando y aplicando migraciones pendientes..."))
+        call_command('migrate', interactive=False)
 
         if not os.path.exists(fixture_path):
             self.stdout.write(self.style.ERROR(f"No se encontró el archivo de datos: {fixture_path}"))
@@ -161,3 +162,12 @@ def _quitar_claves_y_registros(ruta):
         limpios.append(obj)
     with open(ruta, 'w', encoding='utf-8') as f:
         json.dump(limpios, f, ensure_ascii=False, indent=2)
+
+
+def _tiene_datos():
+    """True si la base ya tiene productos o ventas (una base nueva sin tablas cuenta como vacía)."""
+    from django.db import DatabaseError
+    try:
+        return Producto.objects.exists() or Venta.objects.exists()
+    except DatabaseError:
+        return False
