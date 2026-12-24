@@ -27,6 +27,7 @@ from pathlib import Path
 
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+from django.db.models import Q
 
 from principal.models import Categoria, Producto, Proveedor
 
@@ -207,6 +208,11 @@ class Command(BaseCommand):
             categorias = {t: Categoria.objects.get_or_create(nombre=n, defaults={"descripcion": d})[0] for t, (n, d) in CATEGORIAS_POR_TIPO.items()}
             proveedores = {}
             telefonos_vistos = {}
+            # Los productos que se crearon a mano no tienen código: sin esto, importar otra vez
+            # el Excel los duplicaba todos. Se reconocen por el nombre (sin tildes ni mayúsculas).
+            sin_codigo = {}
+            for p in Producto.objects.filter(Q(codigo__isnull=True) | Q(codigo='')).order_by('pk'):
+                sin_codigo.setdefault(_nombre_normalizado(p.nombre), p)
 
             for f in filas:
                 tipo = f["tipo"] if f["tipo"] in TIPOS_VALIDOS else "O"
@@ -271,6 +277,10 @@ class Command(BaseCommand):
                 precio_venta = Producto.redondear_hoja3(costo_unit * factor, "cercano") if costo_unit > 0 else Decimal("0.00")
 
                 existente = Producto.objects.filter(codigo__iexact=f["codigo"]).first()
+                if existente is None:
+                    existente = sin_codigo.pop(_nombre_normalizado(f["nombre"]), None)
+                    if existente is not None:
+                        existente.codigo = f["codigo"]
                 if existente:
                     existente.nombre = f["nombre"]
                     existente.tipo_item = tipo
@@ -319,3 +329,11 @@ class Command(BaseCommand):
             f"  - Códigos en hojas de pedido que no existen en DATOS: {', '.join(huerfanos) if huerfanos else 'ninguno'}\n"
             "  - Stock de productos nuevos: 0 (cargar por 'Recibir → Stock' o inventario físico)"
         )
+
+
+def _nombre_normalizado(nombre):
+    """«Limón  Tahití» y «limon tahiti» son el mismo producto."""
+    import unicodedata
+    texto = unicodedata.normalize('NFKD', str(nombre or ''))
+    texto = ''.join(c for c in texto if not unicodedata.combining(c))
+    return ' '.join(texto.lower().split())

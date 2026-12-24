@@ -445,6 +445,23 @@ class ExcelMacroWebIntegrationTestCase(TestCase):
             if os.path.exists(ruta):
                 os.remove(ruta)
 
+    def test_productos_sin_codigo_se_reconocen_por_nombre(self):
+        """Revisión del 24 dic: los productos creados a mano no tienen código y reimportar los duplicaba."""
+        import os
+        from django.core.management import call_command
+        cat = Categoria.objects.create(nombre='Mía')
+        manual = Producto.objects.create(nombre='agua  hazz pj', categoria=cat, costo_compra=Decimal('1'),
+                                         precio_venta_unitario=Decimal('2'), stock_actual=Decimal('5'))
+        ruta = self._crear_excel_con_layout_real()
+        try:
+            call_command('importar_excel', archivo=ruta)
+            call_command('importar_excel', archivo=ruta)
+        finally:
+            os.remove(ruta)
+        manual.refresh_from_db()
+        self.assertEqual((manual.codigo, manual.stock_actual), ('ZA13', Decimal('5.000')))
+        self.assertEqual(Producto.objects.filter(nombre__iexact='Agua Hazz Pj').count(), 1)
+
     def test_pedido_no_sobrescribe_proveedor_habitual_del_producto(self):
         """En el Excel real ~22% de los pedidos van a un proveedor distinto al de DATOS: no se debe pisar el habitual."""
         from principal.models import Proveedor

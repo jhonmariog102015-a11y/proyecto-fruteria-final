@@ -119,6 +119,8 @@ class Command(BaseCommand):
 
     def handle(self, *args, archivo=None, revisar=False, **opciones):
         bloque = generar_mermaid()
+        if revisar and not archivo:
+            raise CommandError('Con --revisar indique también el archivo: --archivo docs/diagrama_er.md')
         if not archivo:
             self.stdout.write(bloque)
             return

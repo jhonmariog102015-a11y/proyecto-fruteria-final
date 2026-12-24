@@ -135,3 +135,18 @@ class MigracionCategoriasTests(TransactionTestCase):
         Prod = apps.get_model('principal', 'Producto')
         self.assertEqual(sorted(Cat.objects.values_list('pk', flat=True)), sorted([nueva.pk, sola.pk]))
         self.assertEqual(Prod.objects.filter(categoria_id=nueva.pk).count(), 3)
+
+
+class Revision3ComandosTests(TestCase):
+    """Revisión del 24 dic: /admin/ valida categorías repetidas y diagrama_er --revisar pide archivo."""
+
+    def test_admin_no_crea_categoria_repetida(self):
+        from principal.admin import CategoriaAdminForm
+        Categoria.objects.create(nombre='Frutas')
+        form = CategoriaAdminForm(data={'nombre': '  frutas ', 'descripcion': ''})
+        self.assertFalse(form.is_valid())
+
+    def test_diagrama_revisar_sin_archivo(self):
+        from django.core.management import CommandError, call_command
+        with self.assertRaises(CommandError):
+            call_command('diagrama_er', revisar=True)

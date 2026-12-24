@@ -46,7 +46,8 @@ class Command(BaseCommand):
         self.stdout.write(f'{len(filas)} productos revisados; {sum(cambios.values())} cambiarían de línea:')
         for (actual, nuevo), n in sorted(cambios.items(), key=lambda x: -x[1]):
             self.stdout.write(f'  {n:4d}  {actual} → {nuevo} ({NOMBRES.get(nuevo, nuevo)})')
-        ocultos = sum(n for (actual, nuevo), n in cambios.items() if nuevo == 'E')
+        # Solo cuentan los que HOY se ven en la tienda (los «Próximamente» ya estaban ocultos).
+        ocultos = sum(1 for p, actual, nuevo, _ in filas if nuevo == 'E' and actual != 'E' and p.visible_en_tienda)
         if ocultos:
             self.stdout.write(f'  Ojo: {ocultos} producto(s) pasan a Empaques (E) y dejan de verse en la tienda.')
         self.stdout.write(f'Detalle: {archivo}')

@@ -12,6 +12,8 @@
 #   mediante 'superuser_only_has_permission'.
 # ==============================================================================
 
+from typing import ClassVar
+
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.models import User
@@ -21,6 +23,7 @@ from .models import (
     Categoria, Proveedor, Producto, PedidoProveedor, HistorialMercadoProveedor,
     Cliente, RegistroLogin, PerfilUsuario, Venta, DetalleVenta, LoteProducto, Merma
 )
+from .forms import CategoriaForm
 from .servicios import inventario
 
 
@@ -33,8 +36,15 @@ class FruteriaAdminMediaMixin:
         }
 
 
+class CategoriaAdminForm(CategoriaForm):
+    """La validación del panel (no deja crear «frutas» si ya existe «Frutas»), con los campos de /admin/."""
+    class Meta(CategoriaForm.Meta):
+        widgets: ClassVar[dict] = {}
+
+
 @admin.register(Categoria)
 class CategoriaAdmin(FruteriaAdminMediaMixin, admin.ModelAdmin):
+    form = CategoriaAdminForm
     list_display = ('id_categoria', 'nombre', 'descripcion')
     search_fields = ('nombre',)
 
