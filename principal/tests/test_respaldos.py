@@ -253,3 +253,62 @@ class CopiaConKardexTests(BaseRespaldoTests):
         resultado = respaldos.convertir_kardex_antiguo(datos)
         self.assertEqual([f['model'] for f in resultado], ['principal.detalleventa'])
         self.assertNotIn('lotes_salida', resultado[0]['fields'])
+
+
+class Revision3RespaldoTests(BaseRespaldoTests):
+    """Revisión del 24 dic: copias rechazadas sin copia previa y límites de lo que se conserva."""
+
+    def test_copia_con_datos_ajenos_no_deja_copia_previa(self):
+        import json
+        paquete = respaldos.leer_respaldo(respaldos.crear_respaldo(CLAVE, 'x'), CLAVE)
+        paquete['datos'].append({'model': 'auth.permission', 'pk': 999,
+                                 'fields': {'name': 'x', 'content_type': ['auth', 'user'], 'codename': 'x'}})
+        with self.assertRaises(respaldos.ErrorRespaldo):
+            respaldos.validar_paquete(paquete)
+        paquete['datos'] = json.loads('[{"model": "principal.producto", "pk": "no-numero", "fields": {}}]')
+        with self.assertRaises(respaldos.ErrorRespaldo):
+            respaldos.validar_paquete(paquete)
+        self.assertEqual(list(self.carpeta.glob('antes_de_restaurar_*')), [])
+
+    def test_limpiar_nunca_borra_la_ultima_copia(self):
+        import os
+        import time
+        self.carpeta.mkdir(parents=True, exist_ok=True)
+        for i in range(3):
+            ruta = self.carpeta / f'alpaso_2026-12-0{i + 1}_000000.respaldo'
+            ruta.write_bytes(b'x')
+            os.utime(ruta, (time.time() + i, time.time() + i))
+        for i in range(7):
+            ruta = self.carpeta / f'antes_de_restaurar_2026-12-0{i + 1}_000000.respaldo'
+            ruta.write_bytes(b'x')
+            os.utime(ruta, (time.time() + i, time.time() + i))
+        respaldos.limpiar_antiguas(self.carpeta, 0)
+        self.assertEqual([r.name for r in self.carpeta.glob('alpaso_*')], ['alpaso_2026-12-03_000000.respaldo'])
+        self.assertEqual(len(list(self.carpeta.glob('antes_de_restaurar_*'))), 5)
+
+
+class Revision3DatosDeEjemploTests(TestCase):
+    def test_fixture_sin_hashes_de_contrasenas(self):
+        from django.conf import settings
+        texto = (Path(settings.BASE_DIR) / 'principal' / 'fixtures' / 'datos_iniciales.json').read_text(encoding='utf-8')
+        self.assertNotIn('pbkdf2', texto)
+        self.assertNotIn('principal.registrologin', texto)
+
+    def test_poblar_no_sobrescribe_una_base_con_datos(self):
+        cat = Categoria.objects.create(nombre='Mía')
+        Producto.objects.create(nombre='Producto real', categoria=cat, costo_compra=Decimal('1'),
+                                precio_venta_unitario=Decimal('2'))
+        salida = StringIO()
+        call_command('poblar_bd', stdout=salida)
+        self.assertIn('no se cargaron', salida.getvalue())
+        self.assertEqual(Producto.objects.count(), 1)
+
+    def test_venta_rapida_de_cero_se_rechaza(self):
+        jefe = get_user_model().objects.create_superuser('jefe_rapida', password='x')
+        self.client.force_login(jefe)
+        self.client.post(reverse('dashboard_crear_venta'), {'subtotal': '0.0001', 'descuento': '0',
+                                                            'estado_venta': 'Completada', 'medio_pago': 'Efectivo'})
+        self.assertFalse(Venta.objects.exists())
+        self.client.post(reverse('dashboard_crear_venta'), {'subtotal': '5000', 'descuento': '0',
+                                                            'estado_venta': 'Completada', 'medio_pago': 'Efectivo'})
+        self.assertEqual(Venta.objects.get().total_neto, Decimal('5000.00'))

@@ -193,13 +193,14 @@ def respaldo_restaurar_view(request):
     clave = request.POST.get('clave', '')
     try:
         paquete = respaldos.leer_respaldo(ruta.read_bytes(), clave)
+        objetos = respaldos.validar_paquete(paquete)
         # Antes de reemplazar nada se guarda cómo está todo ahora (cifrado con la misma clave).
         previa = respaldos.guardar_en_carpetas(
             respaldos.crear_respaldo(clave, creado_por=f'{request.user.username} (antes de restaurar)'),
             respaldos.nombre_archivo('antes_de_restaurar'),
             carpetas=[respaldos.carpeta_local()],
         )[0]
-        respaldos.restaurar_respaldo(paquete)
+        respaldos.restaurar_respaldo(paquete, objetos)
     except respaldos.ErrorRespaldo as exc:
         messages.error(request, str(exc))
         return _volver()

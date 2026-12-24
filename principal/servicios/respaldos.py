@@ -222,16 +222,30 @@ def convertir_kardex_antiguo(datos):
 
 
 @transaction.atomic
-def restaurar_respaldo(paquete):
+def validar_paquete(paquete):
+    """
+    Lee los registros de la copia sin tocar la base y revisa que solo traiga datos de la tienda.
+    Devuelve los objetos listos para restaurar_respaldo. Se llama ANTES de guardar la copia previa:
+    así un archivo rechazado no deja copias «antes_de_restaurar» de más.
+    """
+    datos = convertir_kardex_antiguo(paquete['datos'])
+    try:
+        objetos = list(serializers.deserialize('json', json.dumps(datos), handle_forward_references=True))
+    except serializers.base.DeserializationError as exc:
+        raise ErrorRespaldo('La copia tiene registros dañados o de otra versión de la tienda.') from exc
+    modelos_permitidos = set(MODELOS_RESPALDO)
+    if any(type(o.object) not in modelos_permitidos for o in objetos):
+        raise ErrorRespaldo('La copia contiene datos que no pertenecen a la tienda.')
+    return objetos
+
+
+def restaurar_respaldo(paquete, objetos=None):
     """
     Reemplaza TODOS los datos de la tienda por los de la copia, en una sola transacción:
     si algo falla no se cambia nada. Conserva los mismos números (ventas #VTA-, productos).
     """
-    datos = convertir_kardex_antiguo(paquete['datos'])
-    objetos = list(serializers.deserialize('json', json.dumps(datos), handle_forward_references=True))
-    modelos_permitidos = set(MODELOS_RESPALDO)
-    if any(type(o.object) not in modelos_permitidos for o in objetos):
-        raise ErrorRespaldo('La copia contiene datos que no pertenecen a la tienda.')
+    if objetos is None:
+        objetos = validar_paquete(paquete)
 
     # Se borra en orden inverso para respetar las relaciones protegidas (PROTECT).
     for modelo in reversed(MODELOS_RESPALDO):
@@ -288,11 +302,18 @@ def guardar_en_carpetas(contenido, nombre, carpetas=None):
 
 
 def limpiar_antiguas(carpeta, conservar):
-    """Deja solo las 'conservar' copias automáticas más recientes de la carpeta."""
-    copias = sorted(carpeta.glob(f'alpaso_*{EXTENSION}'), key=lambda r: r.stat().st_mtime, reverse=True)
-    for viejo in copias[conservar:]:
-        viejo.unlink()
-    return len(copias[conservar:])
+    """
+    Deja solo las 'conservar' copias automáticas más recientes de la carpeta (como mínimo 1:
+    con 0 se borraba también la copia recién hecha) y las 5 copias «antes de restaurar» más nuevas.
+    """
+    conservar = max(1, int(conservar or 1))
+    borradas = 0
+    for patron, cuantas in ((f'alpaso_*{EXTENSION}', conservar), (f'antes_de_restaurar_*{EXTENSION}', 5)):
+        copias = sorted(carpeta.glob(patron), key=lambda r: r.stat().st_mtime, reverse=True)
+        for viejo in copias[cuantas:]:
+            viejo.unlink()
+            borradas += 1
+    return borradas
 
 
 def listar_copias():

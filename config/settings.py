@@ -300,7 +300,11 @@ RESPALDO_CARPETA_NUBE = os.environ.get('RESPALDO_CARPETA_NUBE', '').strip()
 # Clave de las copias automáticas (comando copia_seguridad). Mínimo 12 caracteres.
 # Si se pierde, esas copias no se pueden abrir: guárdela también fuera de este equipo.
 RESPALDO_CLAVE = env('RESPALDO_CLAVE', default='')
-RESPALDO_CONSERVAR = int(os.environ.get('RESPALDO_CONSERVAR', '14'))
+try:
+    # Mínimo 1: con 0 se borraba también la copia recién hecha; un valor mal escrito no tumba el sitio.
+    RESPALDO_CONSERVAR = max(1, int(os.environ.get('RESPALDO_CONSERVAR', '14')))
+except ValueError:
+    RESPALDO_CONSERVAR = 14
 
 # --- 6. REGISTRO DE ERRORES (LOGGING) ---
 # Correos que reciben el detalle de cada error 500 en producción (DJANGO_ADMINS, separados por coma).

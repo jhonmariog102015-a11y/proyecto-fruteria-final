@@ -44,8 +44,10 @@ def _extraer_datos_venta(post_data):
 
     subtotal = max(Decimal('0.00'), _decimal_finito(post_data.get('subtotal')))
     descuento = max(Decimal('0.00'), _decimal_finito(post_data.get('descuento')))
-    if subtotal > MAX_PESOS:
+    if subtotal > MAX_PESOS or descuento > MAX_PESOS:
         raise ValueError('El valor de la venta no es válido.')
+    subtotal = subtotal.quantize(Decimal('0.01'))
+    descuento = descuento.quantize(Decimal('0.01'))
     if descuento > subtotal:
         descuento = subtotal
     total_neto = subtotal - descuento
@@ -209,6 +211,9 @@ def crear_venta_dashboard(request):
                 )
                 if items_post:
                     _guardar_detalles_venta(nueva_venta, items_post, request.user)
+                elif nueva_venta.subtotal < 1:
+                    # Venta rápida por monto: sin productos, el valor tiene que ser de al menos $1.
+                    raise ValueError('Escriba el valor de la venta (mínimo $1) o agregue productos.')
                 _cuadrar_totales_con_lineas(nueva_venta, _decimal_finito(request.POST.get('descuento')))
                 # Cajeros y bodegueros: descuento limitado (permisos.descuento_maximo).
                 tope = descuento_maximo(request.user, nueva_venta.subtotal)

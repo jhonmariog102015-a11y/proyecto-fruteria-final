@@ -2,7 +2,7 @@
 {
   "model": "auth.user",
   "fields": {
-    "password": "pbkdf2_sha256$1200000$amCSrNeT5LgeyPcOperbqd$E0S/z49IxIORpoXyd1pjWi0eCz7LizpsYxHrUWosXsA=",
+    "password": "!sin-clave-use-createsuperuser-o-changepassword",
     "last_login": "2026-10-19T16:48:38.054Z",
     "is_superuser": true,
     "username": "admin",
@@ -19,7 +19,7 @@
 {
   "model": "auth.user",
   "fields": {
-    "password": "pbkdf2_sha256$1500000$LIm9jzJ4BZW3z2N6smTjZu$oq0kpGdNGnUhrxGkeAvkxDC8Yrgqbc3qi9TGdxr63UQ=",
+    "password": "!sin-clave-use-createsuperuser-o-changepassword",
     "last_login": null,
     "is_superuser": false,
     "username": "empleado_caja",
@@ -36,7 +36,7 @@
 {
   "model": "auth.user",
   "fields": {
-    "password": "pbkdf2_sha256$1500000$ox4Mh7VN4vHpScv5ZviTJT$5vtZSaZFhOTuyD7RkgxQkkM5Z5OH3qOXIZda8bnupq4=",
+    "password": "!sin-clave-use-createsuperuser-o-changepassword",
     "last_login": null,
     "is_superuser": false,
     "username": "empleado_bodega",
@@ -53,7 +53,7 @@
 {
   "model": "auth.user",
   "fields": {
-    "password": "pbkdf2_sha256$1500000$QOcJvufJzASAQKHvXV8mCi$3sXFkjAhj7aeQ/MYwlz6qH+LYXYKQAMoCXiMCujUm/w=",
+    "password": "!sin-clave-use-createsuperuser-o-changepassword",
     "last_login": "2026-10-27T12:54:53.930Z",
     "is_superuser": true,
     "username": "guti",
@@ -70,7 +70,7 @@
 {
   "model": "auth.user",
   "fields": {
-    "password": "pbkdf2_sha256$1500000$iJ8JJgjvc2auEzRPJzgGQk$jPcctQB111NnuHFNeU0/9oW/eEWB2EQ7LO4OebNsiB4=",
+    "password": "!sin-clave-use-createsuperuser-o-changepassword",
     "last_login": null,
     "is_superuser": true,
     "username": "juan",
@@ -87,7 +87,7 @@
 {
   "model": "auth.user",
   "fields": {
-    "password": "pbkdf2_sha256$1500000$knCdQkNHaupUeexhjyFMIR$yF+HnaRxaaOYr0IqgauAFtv1l3i28bL/P76RDfQGV6c=",
+    "password": "!sin-clave-use-createsuperuser-o-changepassword",
     "last_login": "2026-10-19T15:52:09.094Z",
     "is_superuser": false,
     "username": "cajero",
@@ -104,7 +104,7 @@
 {
   "model": "auth.user",
   "fields": {
-    "password": "pbkdf2_sha256$1500000$QvZDF0vx96fpDGIzFCNarL$ECYFfEE8tuUcuJOoN+JrdzU90hbDTM/AXc9EWP/Cink=",
+    "password": "!sin-clave-use-createsuperuser-o-changepassword",
     "last_login": null,
     "is_superuser": false,
     "username": "bodega",
@@ -121,7 +121,7 @@
 {
   "model": "auth.user",
   "fields": {
-    "password": "pbkdf2_sha256$1500000$aca0cZJRtq9gk7VRwBFA5p$uUbaIQAsTU08mhpTk6TwSY2bw44O2Z2tt/l0QqlL0xI=",
+    "password": "!sin-clave-use-createsuperuser-o-changepassword",
     "last_login": null,
     "is_superuser": false,
     "username": "empleado_ventas",
@@ -138,7 +138,7 @@
 {
   "model": "auth.user",
   "fields": {
-    "password": "pbkdf2_sha256$1500000$fHcVTZBUkSsAzzWxiVAQuD$o+c15wCOmH5kxEfRXQ1oP9dqkpfKgIiwsm2aYLiRLZ4=",
+    "password": "!sin-clave-use-createsuperuser-o-changepassword",
     "last_login": "2026-10-15T17:04:50.961Z",
     "is_superuser": false,
     "username": "mario perez",
@@ -155,7 +155,7 @@
 {
   "model": "auth.user",
   "fields": {
-    "password": "pbkdf2_sha256$1200000$OkSevI9bQSJnRzp9WcvkcY$S/aVwkV59K0p8UvKDPO2UctZSAkxkOGZfvHmzeip9Og=",
+    "password": "!sin-clave-use-createsuperuser-o-changepassword",
     "last_login": "2026-10-22T12:24:40.668Z",
     "is_superuser": true,
     "username": "Jhon Mario",
@@ -172,7 +172,7 @@
 {
   "model": "auth.user",
   "fields": {
-    "password": "pbkdf2_sha256$1500000$CP5fFYl9y6FGa4oECJP04D$Ie0OSLZY0HE/fqzj/F/o6QG/jdTdJtVFKiPj6BZoc0E=",
+    "password": "!sin-clave-use-createsuperuser-o-changepassword",
     "last_login": "2026-10-22T12:32:49.850Z",
     "is_superuser": false,
     "username": "Steven Perez",
@@ -189,7 +189,7 @@
 {
   "model": "auth.user",
   "fields": {
-    "password": "pbkdf2_sha256$1200000$qtmlRc8EzKMLqFO7TK4Ppi$jfEvaG4O4PC7VgDzsxNECaUIgT3I4y5eOemQoK6hg4w=",
+    "password": "!sin-clave-use-createsuperuser-o-changepassword",
     "last_login": null,
     "is_superuser": true,
     "username": "mario",
@@ -625,127 +625,6 @@
     "tipo_cliente": "MAYORISTA",
     "cupo_credito": "2500000.00",
     "puntos_fidelidad": 500
-  }
-},
-{
-  "model": "principal.registrologin",
-  "pk": 1,
-  "fields": {
-    "usuario": [
-      "guti"
-    ],
-    "identificador": "guti",
-    "telefono": "3129876543",
-    "rol": "admin",
-    "estado": "exitoso",
-    "fecha_creacion": "2026-10-23T15:35:57.698Z",
-    "ip_origen": "127.0.0.1"
-  }
-},
-{
-  "model": "principal.registrologin",
-  "pk": 2,
-  "fields": {
-    "usuario": null,
-    "identificador": "guti",
-    "telefono": null,
-    "rol": null,
-    "estado": "fallido",
-    "fecha_creacion": "2026-10-23T15:35:58.490Z",
-    "ip_origen": "127.0.0.1"
-  }
-},
-{
-  "model": "principal.registrologin",
-  "pk": 3,
-  "fields": {
-    "usuario": null,
-    "identificador": "jhonmariog102015@gmail.com",
-    "telefono": null,
-    "rol": null,
-    "estado": "fallido",
-    "fecha_creacion": "2026-10-26T16:02:50.034Z",
-    "ip_origen": "127.0.0.1"
-  }
-},
-{
-  "model": "principal.registrologin",
-  "pk": 4,
-  "fields": {
-    "usuario": null,
-    "identificador": "mario",
-    "telefono": null,
-    "rol": null,
-    "estado": "fallido",
-    "fecha_creacion": "2026-10-26T16:02:56.106Z",
-    "ip_origen": "127.0.0.1"
-  }
-},
-{
-  "model": "principal.registrologin",
-  "pk": 5,
-  "fields": {
-    "usuario": null,
-    "identificador": "mario",
-    "telefono": null,
-    "rol": null,
-    "estado": "fallido",
-    "fecha_creacion": "2026-10-26T16:03:06.606Z",
-    "ip_origen": "127.0.0.1"
-  }
-},
-{
-  "model": "principal.registrologin",
-  "pk": 6,
-  "fields": {
-    "usuario": null,
-    "identificador": "mario",
-    "telefono": null,
-    "rol": null,
-    "estado": "fallido",
-    "fecha_creacion": "2026-10-26T16:03:33.385Z",
-    "ip_origen": "127.0.0.1"
-  }
-},
-{
-  "model": "principal.registrologin",
-  "pk": 7,
-  "fields": {
-    "usuario": null,
-    "identificador": "Jhon Mario",
-    "telefono": null,
-    "rol": null,
-    "estado": "fallido",
-    "fecha_creacion": "2026-10-26T16:10:08.858Z",
-    "ip_origen": "127.0.0.1"
-  }
-},
-{
-  "model": "principal.registrologin",
-  "pk": 8,
-  "fields": {
-    "usuario": null,
-    "identificador": "jhonmariog102015@gmail.com",
-    "telefono": null,
-    "rol": null,
-    "estado": "fallido",
-    "fecha_creacion": "2026-10-26T16:10:09.838Z",
-    "ip_origen": "127.0.0.1"
-  }
-},
-{
-  "model": "principal.registrologin",
-  "pk": 9,
-  "fields": {
-    "usuario": [
-      "guti"
-    ],
-    "identificador": "guti",
-    "telefono": "3129876543",
-    "rol": "admin",
-    "estado": "exitoso",
-    "fecha_creacion": "2026-10-27T12:54:53.921Z",
-    "ip_origen": "127.0.0.1"
   }
 },
 {
