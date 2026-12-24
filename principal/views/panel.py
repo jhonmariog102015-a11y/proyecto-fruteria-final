@@ -14,7 +14,7 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.utils import timezone
-from ..servicios.numeros import fila_segura
+from ..servicios.numeros import fila_segura, numero_csv
 from ..forms import CategoriaForm, ProductoForm
 from ..models import Categoria, Cliente, PerfilUsuario, Producto, Proveedor
 from ..permisos import (
@@ -271,7 +271,7 @@ def exportar_inventario_csv(request):
     """
     response = HttpResponse(content_type='text/csv; charset=utf-8')
     fecha_str = timezone.localdate().strftime('%Y-%m-%d')
-    response['Content-Disposition'] = f'attachment; filename="inventario_el_paso_{fecha_str}.csv"'
+    response['Content-Disposition'] = f'attachment; filename="inventario_al_paso_{fecha_str}.csv"'
     response.write('\ufeff')  # BOM una sola vez para que Excel detecte UTF-8
 
     writer = csv.writer(response, delimiter=';')
@@ -314,25 +314,25 @@ def exportar_inventario_csv(request):
             p.codigo_mostrar,
             p.etiqueta_tipo_item,
             p.proveedor.razon_social if p.proveedor else 'Sin asignar',
-            f"{p.costo_bulto:.2f}",
-            f"{p.medida_bulto:.2f}",
-            f"{p.merma_kg:.2f}",
-            f"{p.unidades_utiles_bulto:.2f}",
-            f"{p.factor_utilidad:.2f}",
-            f"{p.costo_compra:.2f}",
-            f"{p.precio_venta_anterior:.2f}",
-            f"{p.precio_venta_unitario:.2f}",
+            numero_csv(p.costo_bulto, 2),
+            numero_csv(p.medida_bulto, 2),
+            numero_csv(p.merma_kg, 2),
+            numero_csv(p.unidades_utiles_bulto, 2),
+            numero_csv(p.factor_utilidad, 2),
+            numero_csv(p.costo_compra, 2),
+            numero_csv(p.precio_venta_anterior, 2),
+            numero_csv(p.precio_venta_unitario, 2),
             'SI' if p.cambio_precio_venta else 'NO',
             'Sí' if p.oferta_vigente else 'No',
-            f"{p.precio_efectivo:.2f}",
-            f"{p.margen_ganancia:.2f}",
-            f"{p.porcentaje_margen:.1f}%",
-            f"{p.stock_actual:.3f}",
+            numero_csv(p.precio_efectivo, 2),
+            numero_csv(p.margen_ganancia, 2),
+            numero_csv(p.porcentaje_margen, 1) + "%",
+            numero_csv(p.stock_actual, 3),
             p.unidad_medida,
             p.estado,
             p.origen,
-            f"{inversion_prod:.2f}",
-            f"{venta_prod:.2f}"
+            numero_csv(inversion_prod, 2),
+            numero_csv(venta_prod, 2)
         ]))
 
     return response

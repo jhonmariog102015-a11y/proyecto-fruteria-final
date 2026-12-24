@@ -16,7 +16,7 @@ from ..models import Cliente, DetalleVenta, Producto, Venta
 from ..permisos import admin_requerido, descuento_maximo, personal_requerido
 from ..servicios.navegacion import redirigir_dashboard
 from ..servicios import inventario
-from ..servicios.numeros import fila_segura, pesos, es_id, MAX_CANTIDAD, MAX_PESOS, decimal_finito as _decimal_finito
+from ..servicios.numeros import fila_segura, numero_csv, pesos, es_id, MAX_CANTIDAD, MAX_PESOS, decimal_finito as _decimal_finito
 
 
 ESTADOS_VENTA_VALIDOS = ('Completada', 'Pendiente', 'Anulada')
@@ -324,9 +324,9 @@ def exportar_ventas_csv(request):
             cliente_str,
             v.origen_venta,
             v.medio_pago,
-            f'{v.subtotal:.2f}',
-            f'{descuento_val:.2f}',
-            f'{v.total_neto:.2f}',
+            numero_csv(v.subtotal),
+            numero_csv(descuento_val),
+            numero_csv(v.total_neto),
             v.estado_venta,
         ]))
 

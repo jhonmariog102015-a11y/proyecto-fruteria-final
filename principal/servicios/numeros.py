@@ -48,6 +48,16 @@ def celda_segura(valor):
     return valor
 
 
+def numero_csv(valor, decimales=2):
+    """
+    Número para CSV que Excel en español (Colombia) lee como número: coma decimal y sin separador
+    de miles. Con punto, «119.000» (119 kg) se leía como 119000 y «6000.00» quedaba como texto.
+    """
+    from decimal import ROUND_HALF_UP
+    cuanto = Decimal(1).scaleb(-decimales)
+    return f"{decimal_finito(valor).quantize(cuanto, rounding=ROUND_HALF_UP):f}".replace('.', ',')
+
+
 def fila_segura(valores):
     return [celda_segura(v) for v in valores]
 

@@ -119,7 +119,7 @@ class ExportarInventarioCsvTestCase(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn('text/csv', response['Content-Type'])
         self.assertIn('charset=utf-8', response['Content-Type'])
-        self.assertIn('inventario_el_paso_', response['Content-Disposition'])
+        self.assertIn('inventario_al_paso_', response['Content-Disposition'])
         # El BOM va una sola vez al inicio (no en cada fila)
         self.assertTrue(response.content.startswith('﻿'.encode('utf-8')))
         self.assertEqual(response.content.count('﻿'.encode('utf-8')), 1)
@@ -469,3 +469,23 @@ class AgotadosSinProximamenteTests(TestCase):
         self.assertTrue(productos['Agotado de verdad']['agotado'])
         self.assertEqual((productos['Por llegar']['agotado'], productos['Por llegar']['proximamente']), (False, True))
         self.assertContains(self.client.get(reverse('dashboard')), 'data-filtro="proximamente"')
+
+
+class CsvParaExcelColombiaTests(TestCase):
+    """Los números del CSV van con coma decimal y sin miles: Excel en español los suma bien."""
+
+    def test_numeros_con_coma_decimal(self):
+        from principal.servicios.numeros import numero_csv
+        self.assertEqual((numero_csv('119'), numero_csv('119', 3), numero_csv('6000.005')), ('119,00', '119,000', '6000,01'))
+        self.client.force_login(get_user_model().objects.create_superuser('jefe_csv2', password='x'))
+        cat = Categoria.objects.create(nombre='Frutas')
+        Producto.objects.create(categoria=cat, nombre='Arroz', costo_compra=Decimal('2500'),
+                                precio_venta_unitario=Decimal('6000'), stock_actual=Decimal('119'))
+        Venta.objects.create(id_usuario_cajero=get_user_model().objects.get(username='jefe_csv2'), subtotal=Decimal('12500.50'),
+                             total_neto=Decimal('12500.50'), estado_venta='Completada')
+        inventario = self.client.get(reverse('dashboard_exportar_inventario_csv')).content.decode('utf-8-sig')
+        self.assertIn(';119,000;', inventario)
+        self.assertIn(';6000,00;', inventario)
+        self.assertNotIn('119.000', inventario)
+        ventas = self.client.get(reverse('dashboard_exportar_ventas_csv')).content.decode('utf-8-sig')
+        self.assertIn(';12500,50;', ventas)
