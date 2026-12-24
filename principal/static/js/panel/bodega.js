@@ -289,7 +289,8 @@
   async function alCambiarProductoForm() {
     const p = productoPorId($('bdCampoProducto').value);
     const info = $('bdCampoStock');
-    if (info) info.textContent = p ? `En el sistema: ${num(p.stock_actual)} ${p.unidad_medida || ''}` : '';
+    // Sin punto de miles: «1.500» se confundía con 1,5 al copiarlo en la cantidad.
+    if (info) info.textContent = p ? `En el sistema: ${(Number(p.stock_actual) || 0).toLocaleString('es-CO', { useGrouping: false, maximumFractionDigits: 3 })} ${p.unidad_medida || ''}` : '';
     if (estado.accion === 'entrada') {
       $('bdCampoVence').value = p && Number(p.vida_util_dias) > 0 ? hoyMas(Number(p.vida_util_dias)) : '';
     }
@@ -299,6 +300,8 @@
       if (!p) return;
       try {
         const d = await pedir(`/dashboard/bodega/lotes/${p.id}/`);
+        // Si mientras tanto se eligió otro producto, esta respuesta ya no sirve.
+        if (String($('bdCampoProducto').value) !== String(p.id) || estado.accion !== 'merma') return;
         sel.innerHTML += d.lotes.map(l => `<option value="${l.id}">${esc(l.codigo)} · quedan ${num(l.disponible)} · ${l.vence ? 'vence ' + esc(l.vence) : 'sin fecha'}</option>`).join('');
         if (estado.loteElegido) sel.value = String(estado.loteElegido);
       } catch (e) { /* sin lotes: se usa el que vence primero */ }
@@ -323,12 +326,15 @@
     $('bdCampoMotivo').value = opciones.motivo || 'danado';
     $('bdFormError').hidden = true;
     alCambiarProductoForm();
-    $('modalBodega').classList.add('open');
+    // Igual que los demás formularios del panel: el foco queda dentro y vuelve al botón al cerrar.
+    if (typeof mostrarDialogo === 'function') mostrarDialogo($('modalBodega'));
+    else $('modalBodega').classList.add('open');
     setTimeout(() => (sel.value ? $('bdCampoCantidad') : sel).focus(), 50);
   }
 
   function cerrarFormulario() {
-    $('modalBodega').classList.remove('open');
+    if (typeof ocultarDialogo === 'function') ocultarDialogo($('modalBodega'));
+    else $('modalBodega').classList.remove('open');
   }
 
   async function enviarFormulario(e) {
@@ -430,6 +436,10 @@
   document.addEventListener('DOMContentLoaded', () => {
     const sec = $('seccion-bodega');
     if (!sec) return;
+    // El formulario vive dentro de la sección; se pasa al <body> para que, al abrirlo, el resto del
+    // panel quede inerte (mostrarDialogo) sin dejar inerte también al formulario.
+    const modal = $('modalBodega');
+    if (modal && modal.parentElement !== document.body) document.body.appendChild(modal);
     try { estado.productos = JSON.parse($('data-inventario')?.textContent || '[]'); } catch (e) { estado.productos = []; }
 
     sec.querySelectorAll('.pn-tab').forEach(t => t.addEventListener('click', () => {

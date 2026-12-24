@@ -559,9 +559,11 @@ class BodegaApiTests(TestCase):
         lote = LoteProducto.objects.get()
         Producto.objects.filter(pk=self.prod.pk).update(stock_actual=0)
         codigo, r = self._post('bodega_lote_baja', {}, lote.pk)
-        self.assertIn('cerrado', r['mensaje'])
+        # Revisión del 24 dic: ya no se cierra sin dejar rastro, queda como merma del lote entero.
+        self.assertIn('Se dio de baja', r['mensaje'])
         lote.refresh_from_db()
         self.assertEqual(lote.cantidad_disponible, 0)
+        self.assertEqual(Merma.objects.get().cantidad, Decimal('4.000'))
 
     def test_alertas_de_lotes_llegan_al_panel_en_vivo(self):
         self._post('bodega_entrada', {'producto': self.prod.pk, 'cantidad': '4',
@@ -769,3 +771,69 @@ class StockSinDesbordeTests(TestCase):
         self.prod.refresh_from_db()
         lotes = sum(l.cantidad_disponible for l in LoteProducto.objects.filter(producto=self.prod))
         self.assertEqual((self.prod.stock_actual, lotes), (Decimal('3.000'), Decimal('3.000')))
+
+
+class Revision3BodegaTests(TestCase):
+    """Revisión del 24 dic: entrada con stock negativo, vencidos en ventas, baja completa y entradas raras."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_superuser('jefe_r3b', password='x')
+        self.client.force_login(self.user)
+        self.prod = _producto(stock='0', unidad_medida='und')
+        self.hoy = timezone.localdate()
+
+    def _post(self, nombre, datos, *args):
+        return self.client.post(reverse(nombre, args=args), json.dumps(datos), content_type='application/json')
+
+    def _lotes(self):
+        return sum(l.cantidad_disponible for l in LoteProducto.objects.filter(producto=self.prod))
+
+    def test_entrada_con_stock_negativo_deja_lotes_iguales_al_stock(self):
+        Producto.objects.filter(pk=self.prod.pk).update(stock_actual=Decimal('-3'))
+        self._post('bodega_entrada', {'producto': self.prod.pk, 'cantidad': '4'})
+        self.prod.refresh_from_db()
+        self.assertEqual((self.prod.stock_actual, self._lotes()), (Decimal('1.000'), Decimal('1.000')))
+        self._post('bodega_conteo', {'producto': self.prod.pk, 'cantidad': '4'})
+        self.prod.refresh_from_db()
+        self.assertEqual((self.prod.stock_actual, self._lotes()), (Decimal('4.000'), Decimal('4.000')))
+
+    def test_las_ventas_no_sacan_de_lo_vencido_si_hay_fresco(self):
+        with transaction.atomic():
+            inventario.registrar_entrada(_bloqueado(self.prod), Decimal('5'), fecha_vencimiento=self.hoy - timedelta(days=1))
+            inventario.registrar_entrada(_bloqueado(self.prod), Decimal('5'), fecha_vencimiento=self.hoy + timedelta(days=4))
+        vencido, fresco = LoteProducto.objects.order_by('fecha_vencimiento')
+        venta = Venta.objects.create(id_usuario_cajero=self.user, subtotal=Decimal('1'), total_neto=Decimal('1'),
+                                     estado_venta='Completada')
+        detalle = DetalleVenta.objects.create(venta=venta, producto=self.prod, cantidad=Decimal('2'),
+                                              precio_unitario=Decimal('3000'))
+        with transaction.atomic():
+            inventario.descontar_detalle(detalle, _bloqueado(self.prod))
+        self.assertEqual(detalle.lotes_salida, [{'lote': fresco.pk, 'cantidad': '2.000'}])
+        vencido.refresh_from_db()
+        self.assertEqual(vencido.cantidad_disponible, Decimal('5.000'))
+
+    def test_dar_de_baja_saca_todo_el_lote_como_merma(self):
+        self._post('bodega_entrada', {'producto': self.prod.pk, 'cantidad': '4'})
+        lote = LoteProducto.objects.get()
+        Producto.objects.filter(pk=self.prod.pk).update(stock_actual=Decimal('1'))
+        self.assertEqual(self._post('bodega_lote_baja', {'motivo': 'xyz'}, lote.pk).status_code, 400)
+        r = self._post('bodega_lote_baja', {}, lote.pk)
+        self.assertEqual(r.status_code, 200)
+        lote.refresh_from_db()
+        self.assertEqual(lote.cantidad_disponible, Decimal('0.000'))
+        self.assertEqual(Merma.objects.get().cantidad, Decimal('4.000'))
+        self.assertEqual(self._post('bodega_lote_baja', {}, 99999).status_code, 404)
+        self.assertEqual(self._post('bodega_lote_vencimiento', {'fecha_vencimiento': '2027-01-01'}, 99999).json()['ok'], False)
+
+    def test_numeros_con_punto_de_miles_y_fechas_absurdas(self):
+        Producto.objects.filter(pk=self.prod.pk).update(stock_actual=Decimal('1500'))
+        r = self._post('bodega_conteo', {'producto': self.prod.pk, 'cantidad': '1.500'})
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('sin punto de miles', r.json()['error'])
+        self.prod.refresh_from_db()
+        self.assertEqual(self.prod.stock_actual, Decimal('1500.000'))
+        self.assertFalse(Merma.objects.exists())
+        self.assertEqual(self._post('bodega_entrada', {'producto': self.prod.pk, 'cantidad': '1', 'costo_unitario': '-5'}).status_code, 400)
+        self.assertEqual(self._post('bodega_entrada', {'producto': self.prod.pk, 'cantidad': '1', 'costo_unitario': 'abc'}).status_code, 400)
+        self.assertEqual(self._post('bodega_entrada', {'producto': self.prod.pk, 'cantidad': '1', 'fecha_vencimiento': '9999-12-31'}).status_code, 400)
+        self.assertEqual(self._post('bodega_entrada', {'producto': self.prod.pk, 'cantidad': '1,5'}).status_code, 200)

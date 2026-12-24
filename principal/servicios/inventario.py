@@ -86,9 +86,11 @@ def vencimiento_sugerido(producto, desde=None):
     return (desde or timezone.localdate()) + timedelta(days=dias)
 
 
-def _consumir_lotes(producto, cantidad, lote_preferido=None):
+def _consumir_lotes(producto, cantidad, lote_preferido=None, vencidos_al_final=False):
     """
     Descuenta `cantidad` (positiva) de los lotes con existencias (vence primero, sale primero).
+    Con vencidos_al_final (ventas), lo ya vencido sale de último: no se vende mercancía vencida
+    mientras haya fresca, y lo vencido queda en Vencimientos para darlo de baja como merma.
     Devuelve [(lote, cantidad_tomada), ...]; lo que ningún lote cubre va como (None, resto).
     """
     lotes = list(
@@ -96,6 +98,9 @@ def _consumir_lotes(producto, cantidad, lote_preferido=None):
         .filter(producto=producto, cantidad_disponible__gt=0)
         .order_by(F('fecha_vencimiento').asc(nulls_last=True), 'fecha_ingreso', 'id_lote')
     )
+    if vencidos_al_final:
+        hoy = timezone.localdate()
+        lotes.sort(key=lambda lote: bool(lote.fecha_vencimiento and lote.fecha_vencimiento < hoy))
     if lote_preferido is not None:
         lotes.sort(key=lambda lote: lote.pk != lote_preferido.pk)
 
@@ -141,7 +146,7 @@ def descontar_detalle(detalle, producto):
     cantidad = _q(detalle.cantidad)
     if cantidad <= CERO:
         return
-    partes = _consumir_lotes(producto, cantidad)
+    partes = _consumir_lotes(producto, cantidad, vencidos_al_final=True)
     detalle.lotes_salida = [
         {'lote': lote.pk, 'cantidad': str(tomado)} for lote, tomado in partes if lote is not None
     ]
@@ -186,6 +191,12 @@ def registrar_entrada(producto, cantidad, usuario=None, *, costo_unitario=None, 
                               f'{producto.unidad_medida}: revise la cantidad.')
     lote = _crear_lote(producto, cantidad, costo_unitario=costo_unitario, fecha_vencimiento=fecha_vencimiento,
                        proveedor=proveedor, pedido=pedido, nota=nota)
+    # Si el stock estaba negativo (se vendió sin existencias), esa parte ya salió: el lote queda
+    # solo con lo que de verdad hay, así la suma de los lotes sigue igual al stock.
+    faltante = max(-_q(producto.stock_actual), CERO)
+    if faltante > CERO:
+        lote.cantidad_disponible = max(cantidad - faltante, CERO)
+        lote.save(update_fields=['cantidad_disponible'])
     _guardar_stock(producto, cantidad)
     return lote
 

@@ -6,6 +6,7 @@
 # ==============================================================================
 
 import json
+import re
 import logging
 from datetime import date
 from decimal import Decimal
@@ -39,8 +40,16 @@ def _leer_json(request):
     return datos if isinstance(datos, dict) else None
 
 
+# «1.500» con punto de miles se leía como 1,5 (y un conteo así registraba una merma enorme).
+PATRON_MILES = re.compile(r'^\d{1,3}(\.\d{3})+$')
+AYUDA_CANTIDAD = ' Escríbala sin punto de miles: 1500, o 1,5 si lleva decimales.'
+
+
 def _dec(valor, defecto=Decimal('-1')):
-    return decimal_finito(str(valor if valor is not None else '').replace(',', '.'), defecto)
+    texto = str(valor if valor is not None else '').strip()
+    if PATRON_MILES.match(texto):
+        return defecto
+    return decimal_finito(texto.replace(',', '.'), defecto)
 
 
 def _entero(valor, permitidos=None, defecto=None, minimo=1, maximo=60):
@@ -58,9 +67,10 @@ def _fecha(texto):
     if not texto:
         return None
     try:
-        return date.fromisoformat(texto)
+        fecha = date.fromisoformat(texto)
     except ValueError:
         return False
+    return fecha if 2000 <= fecha.year <= 2100 else False
 
 
 _n = inventario.texto_cantidad
@@ -162,7 +172,7 @@ def registrar_merma_api(request):
         return _error('Solicitud no válida.')
     cantidad = _dec(datos.get('cantidad'))
     if cantidad <= 0 or cantidad > MAX_CANTIDAD:
-        return _error('Escriba una cantidad válida.')
+        return _error('Escriba una cantidad válida.' + AYUDA_CANTIDAD)
     with transaction.atomic():
         producto = _producto_bloqueado(datos)
         if producto is None:
@@ -192,13 +202,14 @@ def registrar_entrada_api(request):
         return _error('Solicitud no válida.')
     cantidad = _dec(datos.get('cantidad'))
     if cantidad <= 0 or cantidad > MAX_CANTIDAD:
-        return _error('Escriba una cantidad válida.')
+        return _error('Escriba una cantidad válida.' + AYUDA_CANTIDAD)
     vence = _fecha(datos.get('fecha_vencimiento'))
     if vence is False:
         return _error('La fecha de vencimiento no es válida.')
     costo = _dec(datos.get('costo_unitario'), Decimal('-1'))
-    if costo > MAX_PESOS:
-        return _error('El costo unitario no es válido.')
+    costo_escrito = str(datos.get('costo_unitario') if datos.get('costo_unitario') is not None else '').strip()
+    if costo > MAX_PESOS or (costo_escrito and costo < 0):
+        return _error('El costo unitario no es válido.' + AYUDA_CANTIDAD)
     with transaction.atomic():
         producto = _producto_bloqueado(datos)
         if producto is None:
@@ -226,7 +237,7 @@ def registrar_conteo_api(request):
         return _error('Solicitud no válida.')
     contado = _dec(datos.get('cantidad'))
     if contado < 0 or contado > MAX_CANTIDAD:
-        return _error('Escriba lo que contó (0 o más).')
+        return _error('Escriba lo que contó (0 o más).' + AYUDA_CANTIDAD)
     with transaction.atomic():
         producto = _producto_bloqueado(datos)
         if producto is None:
@@ -251,19 +262,18 @@ def dar_baja_lote_api(request, id_lote):
     if datos is None:
         return _error('Solicitud no válida.')
     motivo = datos.get('motivo') or 'vencido'
-    if motivo == 'conteo':
+    if not isinstance(motivo, str) or motivo not in inventario.MOTIVOS_MERMA or motivo == 'conteo':
         return _error('Elija el motivo de la merma.')
     with transaction.atomic():
-        lote = get_object_or_404(LoteProducto.objects.select_for_update(), pk=id_lote)
+        lote = LoteProducto.objects.select_for_update().filter(pk=id_lote).first()
+        if lote is None:
+            return _error('Ese lote no existe.', 404)
         producto = Producto.objects.select_for_update().get(pk=lote.producto_id)
         if lote.cantidad_disponible <= 0:
             return _error('Ese lote ya no tiene existencias.')
-        cantidad = min(lote.cantidad_disponible, max(producto.stock_actual, Decimal('0')))
-        if cantidad <= 0:
-            # El sistema dice que no hay stock, pero el lote tiene: se cierra el lote sin mover el stock.
-            lote.cantidad_disponible = Decimal('0')
-            lote.save(update_fields=['cantidad_disponible'])
-            return _respuesta_ok(producto, f'El lote {lote.codigo} quedó cerrado.')
+        # Se da de baja TODO lo que queda del lote, como merma (también si el stock del sistema
+        # estaba más bajo): la pérdida queda registrada y el lote no se queda a medias.
+        cantidad = lote.cantidad_disponible
         try:
             inventario.registrar_merma(producto, cantidad, motivo, request.user, lote=lote,
                                        nota=f'Baja del lote {lote.codigo}')
@@ -283,7 +293,9 @@ def cambiar_vencimiento_api(request, id_lote):
     if vence is False:
         return _error('La fecha no es válida.')
     with transaction.atomic():
-        lote = get_object_or_404(LoteProducto.objects.select_for_update().select_related('producto'), pk=id_lote)
+        lote = LoteProducto.objects.select_for_update().select_related('producto').filter(pk=id_lote).first()
+        if lote is None:
+            return _error('Ese lote no existe.', 404)
         lote.fecha_vencimiento = vence
         lote.save(update_fields=['fecha_vencimiento'])
     texto = vence.strftime('%d/%m/%Y') if vence else 'sin fecha'
