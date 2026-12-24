@@ -836,4 +836,22 @@ class Revision3BodegaTests(TestCase):
         self.assertEqual(self._post('bodega_entrada', {'producto': self.prod.pk, 'cantidad': '1', 'costo_unitario': '-5'}).status_code, 400)
         self.assertEqual(self._post('bodega_entrada', {'producto': self.prod.pk, 'cantidad': '1', 'costo_unitario': 'abc'}).status_code, 400)
         self.assertEqual(self._post('bodega_entrada', {'producto': self.prod.pk, 'cantidad': '1', 'fecha_vencimiento': '9999-12-31'}).status_code, 400)
-        self.assertEqual(self._post('bodega_entrada', {'producto': self.prod.pk, 'cantidad': '1,5'}).status_code, 200)
+        self.assertEqual(self._post('bodega_entrada', {'producto': self.prod.pk, 'cantidad': '2,0'}).status_code, 200)
+
+
+class Revision3EntradaTests(TestCase):
+    def setUp(self):
+        self.client.force_login(get_user_model().objects.create_superuser('jefe_ent', password='x'))
+        self.prod = _producto(stock='0', unidad_medida='und')
+
+    def _entrada(self, **extra):
+        datos = {'producto': self.prod.pk, 'cantidad': '2'}
+        datos.update(extra)
+        return self.client.post(reverse('bodega_entrada'), json.dumps(datos), content_type='application/json')
+
+    def test_unidades_enteras_y_vencimiento_futuro(self):
+        self.assertEqual(self._entrada(cantidad='1,5').status_code, 400)
+        ayer = (timezone.localdate() - timedelta(days=1)).isoformat()
+        self.assertEqual(self._entrada(fecha_vencimiento=ayer).status_code, 400)
+        self.assertEqual(self._entrada().status_code, 200)
+        self.assertEqual(LoteProducto.objects.count(), 1)

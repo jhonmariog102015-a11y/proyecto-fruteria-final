@@ -214,6 +214,10 @@ def registrar_entrada_api(request):
         producto = _producto_bloqueado(datos)
         if producto is None:
             return _error('Elija un producto.')
+        if str(producto.unidad_medida or '').strip().lower() in ('und', 'unidad', 'unidades') and cantidad != cantidad.to_integral_value():
+            return _error(f'{producto.nombre} se cuenta por unidades: escriba un número entero.')
+        if vence is not None and vence < timezone.localdate():
+            return _error('Esa fecha de vencimiento ya pasó: revísela (lo vencido se registra como merma).')
         try:
             inventario.registrar_entrada(
                 producto, cantidad, request.user,
