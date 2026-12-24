@@ -1147,6 +1147,9 @@
       fijar('[data-valor="agotados"]', rk.total_agotados);
       fijar('[data-valor="bajo_stock"]', rk.total_bajo_stock);
       fijar('[data-valor="cambio_precio"]', rk.total_cambio_precio);
+      // El color de las tarjetas también sigue a la cifra (antes quedaba amarilla en 0 hasta recargar).
+      if (rk.total_bajo_stock !== undefined) document.getElementById('pnKpiBajo')?.classList.toggle('pn-kpi--warn', Number(rk.total_bajo_stock) > 0);
+      if (rk.total_agotados !== undefined) document.getElementById('pnKpiAgotados')?.classList.toggle('pn-kpi--danger', Number(rk.total_agotados) > 0);
       const navInv = document.getElementById('pnNavInvCount');
       if (navInv && rk.total_agotados !== undefined) {
         const n = (Number(rk.total_agotados) || 0) + (Number(rk.total_bajo_stock) || 0);

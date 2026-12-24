@@ -282,12 +282,12 @@
             <span class="pn-kpi-foot">Vale <span id="pnKpiVale">{{ valor_venta_potencial|cop }}</span> a precio de venta</span>
           </article>
           {% endif %}
-          <article class="pn-kpi {% if total_bajo_stock %}pn-kpi--warn{% endif %}">
+          <article class="pn-kpi {% if total_bajo_stock %}pn-kpi--warn{% endif %}" id="pnKpiBajo">
             <span class="ap-kicon"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#triangle-alert"></use></svg></span><span class="pn-kpi-label">Stock bajo</span>
             <strong class="pn-kpi-value" data-valor="bajo_stock">{{ total_bajo_stock }}</strong>
             <span class="pn-kpi-foot">En o por debajo del mínimo</span>
           </article>
-          <article class="pn-kpi {% if total_agotados %}pn-kpi--danger{% endif %}">
+          <article class="pn-kpi {% if total_agotados %}pn-kpi--danger{% endif %}" id="pnKpiAgotados">
             <span class="ap-kicon"><svg class="ap-ico" aria-hidden="true"><use href="{% static 'panelj/iconos.svg' %}#package-x"></use></svg></span><span class="pn-kpi-label">Agotados</span>
             <strong class="pn-kpi-value" data-valor="agotados">{{ total_agotados }}</strong>
             <span class="pn-kpi-foot">{{ total_ofertas }} producto{{ total_ofertas|pluralize }} en oferta{% if total_proximamente %} · {{ total_proximamente }} próximamente{% endif %}</span>
