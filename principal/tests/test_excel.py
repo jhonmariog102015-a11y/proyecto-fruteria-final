@@ -455,6 +455,8 @@ class ExcelMacroWebIntegrationTestCase(TestCase):
         ruta = self._crear_excel_con_layout_real()
         try:
             call_command('importar_excel', archivo=ruta)
+            manual.refresh_from_db()
+            self.assertEqual(manual.nombre, 'agua  hazz pj')  # reconocido por nombre: conserva el suyo
             call_command('importar_excel', archivo=ruta)
         finally:
             os.remove(ruta)

@@ -210,9 +210,12 @@ class Command(BaseCommand):
             telefonos_vistos = {}
             # Los productos que se crearon a mano no tienen código: sin esto, importar otra vez
             # el Excel los duplicaba todos. Se reconocen por el nombre (sin tildes ni mayúsculas).
-            sin_codigo = {}
+            sin_codigo, repetidos = {}, set()
             for p in Producto.objects.filter(Q(codigo__isnull=True) | Q(codigo='')).order_by('pk'):
-                sin_codigo.setdefault(_nombre_normalizado(p.nombre), p)
+                clave = _nombre_normalizado(p.nombre)
+                if clave in sin_codigo:
+                    repetidos.add(p.nombre)
+                sin_codigo.setdefault(clave, p)
 
             for f in filas:
                 tipo = f["tipo"] if f["tipo"] in TIPOS_VALIDOS else "O"
@@ -277,12 +280,15 @@ class Command(BaseCommand):
                 precio_venta = Producto.redondear_hoja3(costo_unit * factor, "cercano") if costo_unit > 0 else Decimal("0.00")
 
                 existente = Producto.objects.filter(codigo__iexact=f["codigo"]).first()
+                por_nombre = False
                 if existente is None:
                     existente = sin_codigo.pop(_nombre_normalizado(f["nombre"]), None)
                     if existente is not None:
                         existente.codigo = f["codigo"]
+                        por_nombre = True
                 if existente:
-                    existente.nombre = f["nombre"]
+                    if not por_nombre:  # reconocido por nombre: se conserva el nombre que ya tenía
+                        existente.nombre = ' '.join(str(f["nombre"]).split())
                     existente.tipo_item = tipo
                     existente.categoria = categorias[tipo]
                     existente.medida_bulto = medida
@@ -314,6 +320,10 @@ class Command(BaseCommand):
             if dry_run:
                 transaction.set_rollback(True)
 
+        if repetidos:
+            self.stdout.write(self.style.WARNING(
+                "Productos sin código con el mismo nombre (solo se actualizó el de menor id; revíselos): "
+                + ", ".join(sorted(repetidos))))
         sufijo = " [DRY-RUN: no se guardó nada]" if dry_run else ""
         self.stdout.write(self.style.SUCCESS(
             f"Importación Excel completada ({ruta.name}){sufijo}: {r['creados']} productos creados, "
