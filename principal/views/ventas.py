@@ -137,15 +137,18 @@ def _guardar_detalles_venta(venta, items_list, usuario=None, precios_validados=F
 
     venta.detalles.all().delete()
 
+    guardadas = 0
     for item in items_list:
         if not isinstance(item, dict):
             continue
         raw_id = str(item.get('id') or item.get('producto_id') or '').strip()
         cantidad = _decimal_finito(str(item.get('cantidad', 1)).replace(',', '.'), Decimal('0.000'))
-        if cantidad <= Decimal('0.000'):
-            continue
         if cantidad > MAX_CANTIDAD:
             raise ValueError('Una de las cantidades de la venta no es válida.')
+        # Se redondea a gramos antes de validar: 0,0004 kg ya no queda como una línea de $1.
+        cantidad = cantidad.quantize(Decimal('0.001'))
+        if cantidad <= Decimal('0.000'):
+            continue
 
         prod = Producto.objects.filter(pk=int(raw_id)).first() if es_id(raw_id) else None
         if prod is None:
@@ -171,6 +174,9 @@ def _guardar_detalles_venta(venta, items_list, usuario=None, precios_validados=F
             costo_unitario=costo_unit,
             subtotal=subtotal_linea,
         )
+        guardadas += 1
+    if not guardadas:
+        raise ValueError('La venta no tiene ningún producto con cantidad válida.')
 
 
 def _cuadrar_totales_con_lineas(venta, descuento_pedido):
@@ -250,7 +256,10 @@ def editar_venta_dashboard(request, id_venta):
             with transaction.atomic():
                 venta = get_object_or_404(Venta.objects.select_for_update(), pk=id_venta)
                 # Un pedido web que se cobra hoy cuenta en el cierre de hoy, no en el del día del pedido.
-                if venta.estado_venta == 'Pendiente' and datos.get('estado_venta') == 'Completada':
+                # Solo pedidos web: una venta de la tienda pasada a Pendiente y otra vez a Completada
+                # no debe moverse de su día.
+                if (venta.estado_venta == 'Pendiente' and datos.get('estado_venta') == 'Completada'
+                        and venta.origen_venta == 'WhatsApp'):
                     venta.fecha_venta = timezone.now()
                 for campo, valor in datos.items():
                     setattr(venta, campo, valor)
@@ -259,6 +268,8 @@ def editar_venta_dashboard(request, id_venta):
                 if items_post:
                     _guardar_detalles_venta(venta, items_post, request.user)
                 _cuadrar_totales_con_lineas(venta, _decimal_finito(request.POST.get('descuento')))
+                if not venta.detalles.exists() and venta.subtotal < 1 and venta.estado_venta != 'Anulada':
+                    raise ValueError('Una venta sin productos debe ser de al menos $1.')
                 _sincronizar_stock_venta(venta, usuario=request.user)
         except ValueError as exc:  # cantidad fuera de rango en las líneas (el atomic ya deshizo todo)
             messages.error(request, str(exc))

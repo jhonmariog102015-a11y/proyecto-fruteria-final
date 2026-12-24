@@ -304,3 +304,29 @@ class Revision3VentasTests(TestCase):
             'subtotal': '5000', 'descuento': '0'})
         venta.refresh_from_db()
         self.assertEqual(timezone.localtime(venta.fecha_venta).date(), timezone.localdate())
+
+
+class Verificacion3VentasTests(Revision3VentasTests):
+    """Verificación del 24 dic: cantidades minúsculas, ventas de $0 al editar y fechas de ventas de la tienda."""
+
+    def test_cantidades_minusculas_o_en_cero(self):
+        self.client.force_login(self.cajero)
+        self._crear([{'id': self.mango.pk, 'cantidad': '0.0004'}])
+        self._crear([{'id': self.mango.pk, 'cantidad': '0'}])
+        self.assertFalse(Venta.objects.exists())
+
+    def test_editar_no_deja_venta_rapida_en_cero_ni_mueve_la_fecha(self):
+        from django.utils import timezone
+        venta = Venta.objects.create(id_usuario_cajero=self.cajero, origen_venta='Tienda Física',
+                                     subtotal=Decimal('5000'), total_neto=Decimal('5000'), estado_venta='Pendiente')
+        Venta.objects.filter(pk=venta.pk).update(fecha_venta=self.hace_un_mes)
+        self.client.force_login(get_user_model().objects.create_superuser('jefe_v3v', password='x'))
+        url = reverse('dashboard_editar_venta', args=[venta.pk])
+        base = {'origen_venta': 'Tienda Física', 'medio_pago': 'Efectivo', 'descuento': '0'}
+        self.client.post(url, {**base, 'estado_venta': 'Completada', 'subtotal': '0'})
+        venta.refresh_from_db()
+        self.assertEqual(venta.subtotal, Decimal('5000.00'))
+        self.client.post(url, {**base, 'estado_venta': 'Completada', 'subtotal': '5000'})
+        venta.refresh_from_db()
+        self.assertEqual(venta.estado_venta, 'Completada')
+        self.assertLess(timezone.localtime(venta.fecha_venta).date(), timezone.localdate())
