@@ -52,19 +52,28 @@ def error_datos_usuario(username, email, telefono, first_name, last_name, actual
             UnicodeUsernameValidator()(username)
         except ValidationError:
             return 'El nombre de usuario solo puede tener letras, números y los signos @ . + - _ (sin espacios).'
-    try:
-        validate_email(email)
-    except ValidationError:
-        return f"El correo '{email}' no es válido."
-    if len(email) > 254:
-        return 'El correo es demasiado largo.'
+    # Igual con el correo: cuentas viejas comparten correo o lo tienen mal escrito; si no se
+    # cambia, se pueden editar (teléfono, rol, estado) sin obligar a corregirlo.
+    correo_cambia = actual is None or email.lower() != (actual.email or '').lower()
+    if correo_cambia:
+        try:
+            validate_email(email)
+        except ValidationError:
+            return f"El correo '{email}' no es válido."
+        if len(email) > 254:
+            return 'El correo es demasiado largo.'
     if len(telefono) > 20:
         return 'El teléfono puede tener máximo 20 caracteres.'
     otros = User.objects.exclude(pk=actual.pk) if actual is not None else User.objects.all()
-    if otros.filter(username__iexact=username).exists():
-        return f"El nombre de usuario '{username}' ya está registrado."
-    if otros.filter(email__iexact=email).exists():
-        return f"El correo electrónico '{email}' ya está registrado en otra cuenta."
+    # casefold en Python: en SQLite «iexact» no iguala mayúsculas con tilde o ñ (Ñoño / ÑOÑO).
+    if actual is None or username.casefold() != actual.username.casefold():
+        clave = username.casefold()
+        if any(u.casefold() == clave for u in otros.values_list('username', flat=True)):
+            return f"El nombre de usuario '{username}' ya está registrado."
+    if correo_cambia:
+        clave = email.casefold()
+        if any((e or '').casefold() == clave for e in otros.values_list('email', flat=True)):
+            return f"El correo electrónico '{email}' ya está registrado en otra cuenta."
     return None
 
 

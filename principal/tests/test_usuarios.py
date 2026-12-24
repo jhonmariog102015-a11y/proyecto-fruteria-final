@@ -356,3 +356,28 @@ class Revision3UsuariosTests(TestCase):
         bodeguero.refresh_from_db()
         self.assertFalse(bodeguero.is_active)
         self.assertEqual(Merma.objects.get().usuario, bodeguero)
+
+
+class Revision3UsuariosViejosTests(TestCase):
+    """Verificación del 24 dic: cuentas viejas con correo repetido se editan sin cambiar el correo."""
+
+    def setUp(self):
+        User = get_user_model()
+        self.jefe = User.objects.create_superuser('jefe_v3', password='x', email='jefe3@fruteria.com')
+        self.client.force_login(self.jefe)
+        self.uno = User.objects.create_user('uno', password='x', email='mismo@correo.com', is_staff=True)
+        self.dos = User.objects.create_user('dos', password='x', email='mismo@correo.com', is_staff=True)
+
+    def test_editar_sin_cambiar_correo_repetido(self):
+        r = self.client.post(reverse('dashboard_editar_usuario', args=[self.uno.pk]), {
+            'username': 'uno', 'email': 'mismo@correo.com', 'telefono': '3001234567', 'rol': 'cajero',
+            'estado': 'activo'}, follow=True)
+        self.assertContains(r, 'actualizados')
+        self.assertEqual(self.uno.perfil.__class__.objects.get(usuario=self.uno).telefono, '3001234567')
+
+    def test_mayusculas_con_tilde_y_enie(self):
+        get_user_model().objects.create_user('Ñoño', password='x', email='n@fruteria.com')
+        self.client.post(reverse('dashboard_crear_usuario'), {
+            'username': 'ÑOÑO', 'email': 'otro@fruteria.com', 'rol': 'cajero',
+            'password': 'Clave-Segura-2026', 'confirm_password': 'Clave-Segura-2026'})
+        self.assertFalse(get_user_model().objects.filter(username='ÑOÑO').exists())
