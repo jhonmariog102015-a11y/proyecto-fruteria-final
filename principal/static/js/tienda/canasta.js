@@ -342,13 +342,28 @@
         syncTimer = setTimeout(() => sincronizarPedidoConServidor(), 250);
     }
 
+    // Una sola petición a la vez: con la red lenta, dos envíos sin número de pedido creaban
+    // dos pedidos «Pendiente» para la misma canasta.
+    let syncEnCurso = null;
+
     async function sincronizarPedidoConServidor(finalizar = false) {
         if (syncTimer) {
             clearTimeout(syncTimer);
             syncTimer = null;
         }
+        while (syncEnCurso) {
+            try { await syncEnCurso; } catch (e) { /* se reintenta abajo */ }
+        }
         if (cart.length === 0 && !activeVentaId) return null;
+        syncEnCurso = enviarCanasta(finalizar);
+        try {
+            return await syncEnCurso;
+        } finally {
+            syncEnCurso = null;
+        }
+    }
 
+    async function enviarCanasta(finalizar) {
         try {
             const data = await enviarPedido({
                 id_venta: activeVentaId,
@@ -427,12 +442,22 @@
             // Canasta: precios nuevos y retiro de productos agotados u ocultos.
             let cambio = false;
             const retirados = [];
+            const ajustados = [];
             cart = cart.filter(item => {
                 const p = porId.get(String(item.id));
                 if (!p || p.agotado) {
                     retirados.push(item.nombre);
                     cambio = true;
                     return false;
+                }
+                // Si quedan menos existencias de las que hay en la canasta, se ajusta a lo disponible.
+                const disponible = Number(p.stock_actual);
+                if (Number.isFinite(disponible) && disponible > 0 && item.cantidad > disponible) {
+                    const p1 = paso(item.unidad);
+                    item.cantidad = Math.max(p1 === 1 ? Math.floor(disponible) : Math.round(disponible * 1000) / 1000, 0);
+                    ajustados.push(item.nombre);
+                    cambio = true;
+                    if (item.cantidad <= 0) return false;
                 }
                 const nuevoPrecio = Number(p.precio_efectivo) || 0;
                 if (nuevoPrecio > 0 && Math.round(item.precio) !== Math.round(nuevoPrecio)) {
@@ -445,6 +470,8 @@
             if (cambio) saveCart(true);
             if (retirados.length) {
                 window.showToast(`Se quitó de tu canasta (agotado): ${retirados.join(', ')}`, null, null, 'warning');
+            } else if (ajustados.length) {
+                window.showToast(`Quedan menos existencias: se ajustó la cantidad de ${ajustados.join(', ')}`, null, null, 'warning');
             }
 
             // Si el personal ya completó, anuló o eliminó el pedido, la canasta inicia uno nuevo.

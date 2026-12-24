@@ -194,3 +194,35 @@ class ContactoTiendaTests(TestCase):
             self.assertEqual([a.id for a in revisar_contacto_tienda(None)], ['principal.W001'])
         with override_settings(TIENDA_WHATSAPP='573109998877'):
             self.assertEqual(revisar_contacto_tienda(None), [])
+
+
+class Revision3PedidoPublicoTests(TestCase):
+    """Revisión del 24 dic: el pedido público no pide más de lo que hay, ni fracciones raras."""
+
+    def setUp(self):
+        get_user_model().objects.create_superuser('jefe_tienda', password='x')
+        cat = Categoria.objects.create(nombre='Frutas')
+        self.mango = Producto.objects.create(categoria=cat, nombre='Mango', costo_compra=Decimal('1000'),
+                                             precio_venta_unitario=Decimal('3000'), stock_actual=Decimal('2.5'),
+                                             unidad_medida='kg')
+        self.pina = Producto.objects.create(categoria=cat, nombre='Piña', costo_compra=Decimal('1000'),
+                                            precio_venta_unitario=Decimal('5000'), stock_actual=Decimal('3'),
+                                            unidad_medida='und')
+
+    def _pedir(self, items):
+        r = self.client.post(reverse('api_pedido_whatsapp'), data=json.dumps({'items': items}),
+                             content_type='application/json')
+        return r.json()
+
+    def test_cantidades_ajustadas_a_existencias_y_unidades(self):
+        self._pedir([{'id': self.mango.pk, 'cantidad': '400'}, {'id': self.pina.pk, 'cantidad': '1.6'},
+                     {'id': self.pina.pk, 'cantidad': '1'}])
+        venta = Venta.objects.get()
+        lineas = {d.producto_id: d.cantidad for d in venta.detalles.all()}
+        self.assertEqual(lineas, {self.mango.pk: Decimal('2.500'), self.pina.pk: Decimal('3.000')})
+        self.assertEqual(venta.total_neto, Decimal('22500.00'))
+
+    def test_cantidad_minuscula_no_crea_pedido(self):
+        self._pedir([{'id': self.mango.pk, 'cantidad': '0.0001'}])
+        self.assertFalse(Venta.objects.filter(estado_venta='Pendiente').exclude(total_neto=0).exists())
+        self.assertFalse(Venta.objects.filter(detalles__isnull=False).exists())

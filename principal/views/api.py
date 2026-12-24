@@ -4,7 +4,7 @@
 # ==============================================================================
 
 import copy
-from decimal import Decimal
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 import hashlib
 import json
 from django.contrib.auth.models import User
@@ -25,6 +25,9 @@ MAX_ITEMS_PEDIDO_PUBLICO = 60
 MAX_CANTIDAD_ITEM_PUBLICO = Decimal('500')
 
 
+UNIDADES_ENTERAS = {'und', 'unidad', 'unidades', 'paca', 'bulto'}
+
+
 def _normalizar_items_publicos(items_raw):
     """
     Sanea los ítems que envía el carrito público: descarta productos inexistentes,
@@ -42,19 +45,30 @@ def _normalizar_items_publicos(items_raw):
     }
     visibles = {p.id_producto: p for p in Producto.visibles_en_tienda().filter(pk__in=ids)}
 
-    normalizados = []
-    total = Decimal('0.00')
+    # Un mismo producto repetido en la lista se suma en una sola línea.
+    pedidos = {}
     for item in items_validos:
         raw_id = str(item.get('id') or item.get('producto_id') or '').strip()
         prod = visibles.get(int(raw_id)) if es_id(raw_id) else None
         cantidad = _decimal_finito(str(item.get('cantidad', 1)).replace(',', '.'), Decimal('0'))
         if not prod or cantidad <= 0 or cantidad > MAX_CANTIDAD_ITEM_PUBLICO:
             continue
-        if prod.estado == 'Agotado' or prod.stock_actual <= 0:
+        if prod.estado == 'Agotado' or prod.stock_actual <= 0 or prod.precio_efectivo <= 0:
+            continue
+        pedidos.setdefault(prod.pk, [prod, Decimal('0')])[1] += cantidad
+
+    normalizados = []
+    total = Decimal('0.00')
+    for prod, cantidad in pedidos.values():
+        # Lo que se vende por unidad va en unidades enteras; nunca más de lo que hay en existencia
+        # (antes se aceptaba 0,0001 kg o 400 unidades de un producto con 3).
+        entero = str(prod.unidad_medida or '').strip().lower() in UNIDADES_ENTERAS
+        paso = Decimal('1') if entero else Decimal('0.001')
+        cantidad = min(cantidad.quantize(paso, rounding=ROUND_HALF_UP),
+                       prod.stock_actual.quantize(paso, rounding=ROUND_DOWN))
+        if cantidad <= 0:
             continue
         precio = prod.precio_efectivo
-        if precio <= 0:
-            continue
         normalizados.append({
             'id': prod.id_producto,
             'nombre': prod.nombre,

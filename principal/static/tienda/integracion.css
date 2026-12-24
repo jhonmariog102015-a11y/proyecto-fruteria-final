@@ -7,7 +7,7 @@ footer .wrap :is(a,button), .contactos a { display: inline-flex; align-items: ce
 .whatsapp-floating-btn { z-index: 90; width: 48px; height: 48px; }
 .whatsapp-floating-btn::before { content: none; }
 :is(.fav-drawer,.cart-drawer,.mobile-floating-cart-bar,.toast-alert) * { font-family: var(--fuente); }
-:is(.fav-drawer,.cart-drawer) { max-width: 100%; }
+/* La canasta y favoritos ocupan su ancho propio (420 y 380 px); antes este archivo los estiraba a toda la pantalla. */
 :is(.cart-item,.fav-item) { overflow-wrap: anywhere; }
 body:has(dialog[open]) { overflow: hidden; }
 .mercado > *, .opciones > *, .productos .producto > * { min-width: 0; }
