@@ -40,3 +40,15 @@ class EmailOrUsernameModelBackend(ModelBackend):
         if user.check_password(password) and self.user_can_authenticate(user):
             return user
         return None
+
+    def user_can_authenticate(self, user):
+        """Una cuenta con el perfil «inactivo» no entra, aunque en /admin/ siga marcada como activa."""
+        if not super().user_can_authenticate(user):
+            return False
+        perfil = getattr(user, 'perfil', None)
+        return getattr(perfil, 'estado', 'activo') != 'inactivo'
+
+    def get_user(self, user_id):
+        user = super().get_user(user_id)
+        # Si se desactiva el perfil, las sesiones abiertas de esa persona también se cierran.
+        return user if user is not None and self.user_can_authenticate(user) else None

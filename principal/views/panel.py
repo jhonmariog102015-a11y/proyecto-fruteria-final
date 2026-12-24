@@ -65,11 +65,20 @@ def _contexto_dashboard(request):
         total_staff=Count('pk', filter=Q(usuario__is_staff=True)),
     )
 
+    # Las cuentas desactivadas se listan aparte para poder reactivarlas (antes desaparecían del panel).
+    perfiles_inactivos = (
+        PerfilUsuario.objects.select_related('usuario')
+        .filter(Q(estado='inactivo') | Q(usuario__is_active=False))
+        .exclude(rol='cliente', usuario__is_superuser=False)
+        .order_by('usuario__username')
+    ) if es_administrador(request.user) else PerfilUsuario.objects.none()
+
     return {
         **metricas,
         **conteos,
         'proveedores': proveedores,
         'perfiles_usuarios': perfiles_usuarios,
+        'perfiles_inactivos': perfiles_inactivos,
         'clientes': Cliente.objects.all(),
         'total_proveedores': len(proveedores),
         'es_admin': es_administrador(request.user),

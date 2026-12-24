@@ -816,7 +816,8 @@
   function filtrarUsuarios() {
     const rol = estado.usuarios.filtro;
     document.querySelectorAll('#pnTablaUsuarios tbody tr.pn-row').forEach(fila => {
-      fila.hidden = !(rol === 'todos' || fila.dataset.rol === rol);
+      // «Todos» es el personal activo; las cuentas desactivadas solo se ven en «Inactivos».
+      fila.hidden = rol === 'todos' ? fila.dataset.rol === 'inactivo' : fila.dataset.rol !== rol;
     });
   }
 

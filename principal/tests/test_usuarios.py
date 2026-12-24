@@ -297,3 +297,62 @@ class SuperusuarioSoloLoGestionaOtroTests(TestCase):
         otro.refresh_from_db()
         self.assertFalse(otro.is_superuser)
         self.assertEqual(otro.perfil.rol, 'cajero')
+
+
+class Revision3UsuariosTests(TestCase):
+    """Revisión del 24 dic: validación de datos, duplicados sin importar mayúsculas, inactivos."""
+
+    def setUp(self):
+        User = get_user_model()
+        self.jefe = User.objects.create_superuser('jefe_usr', password='x', email='jefe@fruteria.com')
+        self.client.force_login(self.jefe)
+        self.User = User
+
+    def _crear(self, **extra):
+        datos = {'username': 'nuevo', 'email': 'nuevo@fruteria.com', 'telefono': '3001112233', 'rol': 'cajero',
+                 'password': 'Clave-Segura-2026', 'confirm_password': 'Clave-Segura-2026'}
+        datos.update(extra)
+        return self.client.post(reverse('dashboard_crear_usuario'), datos)
+
+    def test_datos_invalidos_no_se_guardan(self):
+        for extra in ({'email': 'no-es-correo'}, {'username': '<img src=x onerror=alert(1)>'},
+                      {'username': 'u' * 151}, {'telefono': '9' * 21}, {'email': 'JEFE@fruteria.com'},
+                      {'username': 'JEFE_USR'}):
+            self._crear(**extra)
+            self.assertFalse(self.User.objects.exclude(pk=self.jefe.pk).exists(), extra)
+        self._crear()
+        self.assertTrue(self.User.objects.filter(username='nuevo').exists())
+
+    def test_usuario_viejo_con_espacio_se_puede_editar(self):
+        viejo = self.User.objects.create_user('Jhon Prueba', password='x', email='viejo@fruteria.com', is_staff=True)
+        r = self.client.post(reverse('dashboard_editar_usuario', args=[viejo.pk]), {
+            'username': 'Jhon Prueba', 'email': 'viejo@fruteria.com', 'telefono': '3000000000', 'rol': 'cajero',
+            'estado': 'activo'}, follow=True)
+        self.assertContains(r, 'actualizados')
+
+    def test_perfil_inactivo_no_inicia_sesion_y_se_puede_reactivar(self):
+        empleado = self.User.objects.create_user('empleado', password='Clave-Segura-2026', email='e@fruteria.com',
+                                                 is_staff=True)
+        PerfilUsuario.objects.filter(usuario=empleado).update(rol='cajero', estado='inactivo')
+        self.client.logout()
+        self.assertFalse(self.client.login(username='empleado', password='Clave-Segura-2026'))
+        self.client.force_login(self.jefe)
+        r = self.client.get(reverse('dashboard'))
+        self.assertIn(empleado.perfil, list(r.context['perfiles_inactivos']))
+        self.assertContains(r, 'Editar o reactivar')
+        self.client.post(reverse('dashboard_editar_usuario', args=[empleado.pk]), {
+            'username': 'empleado', 'email': 'e@fruteria.com', 'rol': 'cajero', 'estado': 'activo'})
+        self.client.logout()
+        self.assertTrue(self.client.login(username='empleado', password='Clave-Segura-2026'))
+
+    def test_usuario_con_mermas_se_desactiva_en_vez_de_borrarse(self):
+        from decimal import Decimal
+        from principal.models import Categoria, Merma, Producto
+        bodeguero = self.User.objects.create_user('bod_usr', password='x', email='b@fruteria.com', is_staff=True)
+        prod = Producto.objects.create(categoria=Categoria.objects.create(nombre='Frutas'), nombre='Kiwi',
+                                       costo_compra=Decimal('1'), precio_venta_unitario=Decimal('2'))
+        Merma.objects.create(producto=prod, cantidad=Decimal('1'), motivo='danado', usuario=bodeguero)
+        self.client.post(reverse('dashboard_eliminar_usuario', args=[bodeguero.pk]))
+        bodeguero.refresh_from_db()
+        self.assertFalse(bodeguero.is_active)
+        self.assertEqual(Merma.objects.get().usuario, bodeguero)

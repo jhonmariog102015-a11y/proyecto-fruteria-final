@@ -17,7 +17,9 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
+from django.contrib.auth.validators import UnicodeUsernameValidator
 from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
@@ -34,6 +36,36 @@ MENSAJE_SOLO_SUPERUSUARIO = 'Solo un superusuario puede modificar la cuenta de o
 def puede_gestionar(actor, objetivo):
     """Un superusuario solo lo gestiona otro superusuario."""
     return actor.is_superuser or not objetivo.is_superuser
+
+
+def error_datos_usuario(username, email, telefono, first_name, last_name, actual=None):
+    """
+    Revisa lo escrito en el formulario de usuario. Devuelve el mensaje de error o None.
+    Antes se guardaba cualquier cosa (correo «no-es-correo», teléfono de 100 letras, el mismo
+    usuario o correo con otras mayúsculas, que confundía el inicio de sesión).
+    """
+    if len(username) > 150 or len(first_name) > 150 or len(last_name) > 150:
+        return 'El usuario, el nombre y el apellido pueden tener máximo 150 caracteres.'
+    # Un nombre de usuario viejo que ya existía (p. ej. con espacio) se puede conservar al editar.
+    if actual is None or username != actual.username:
+        try:
+            UnicodeUsernameValidator()(username)
+        except ValidationError:
+            return 'El nombre de usuario solo puede tener letras, números y los signos @ . + - _ (sin espacios).'
+    try:
+        validate_email(email)
+    except ValidationError:
+        return f"El correo '{email}' no es válido."
+    if len(email) > 254:
+        return 'El correo es demasiado largo.'
+    if len(telefono) > 20:
+        return 'El teléfono puede tener máximo 20 caracteres.'
+    otros = User.objects.exclude(pk=actual.pk) if actual is not None else User.objects.all()
+    if otros.filter(username__iexact=username).exists():
+        return f"El nombre de usuario '{username}' ya está registrado."
+    if otros.filter(email__iexact=email).exists():
+        return f"El correo electrónico '{email}' ya está registrado en otra cuenta."
+    return None
 
 
 @login_required
@@ -63,12 +95,9 @@ def crear_usuario_dashboard(request):
             messages.error(request, 'Las contraseñas ingresadas no coinciden.')
             return redirigir_dashboard(request, 'usuarios')
 
-        if User.objects.filter(username=username).exists():
-            messages.error(request, f"El nombre de usuario '{username}' ya está registrado.")
-            return redirigir_dashboard(request, 'usuarios')
-
-        if User.objects.filter(email=email).exists():
-            messages.error(request, f"El correo electrónico '{email}' ya se encuentra en uso.")
+        error = error_datos_usuario(username, email, telefono, first_name, last_name)
+        if error:
+            messages.error(request, error)
             return redirigir_dashboard(request, 'usuarios')
 
         if rol not in ROLES_PERSONAL:
@@ -133,12 +162,9 @@ def editar_usuario_dashboard(request, user_id):
             messages.error(request, 'El nombre de usuario y correo electrónico no pueden estar vacíos.')
             return redirigir_dashboard(request, 'usuarios')
 
-        if User.objects.filter(username=username).exclude(pk=target_user.pk).exists():
-            messages.error(request, f"El nombre de usuario '{username}' ya pertenece a otra cuenta.")
-            return redirigir_dashboard(request, 'usuarios')
-
-        if User.objects.filter(email=email).exclude(pk=target_user.pk).exists():
-            messages.error(request, f"El correo electrónico '{email}' ya está registrado en otra cuenta.")
+        error = error_datos_usuario(username, email, telefono, first_name, last_name, actual=target_user)
+        if error:
+            messages.error(request, error)
             return redirigir_dashboard(request, 'usuarios')
 
         if rol not in ROLES_PERSONAL:
@@ -210,14 +236,16 @@ def eliminar_usuario_dashboard(request, user_id):
             return redirigir_dashboard(request, 'usuarios')
 
         nombre_eliminado = target_user.username
-        if target_user.ventas.exists():
-            # Borrar al usuario eliminaría su historial de ventas: se desactiva en su lugar.
+        if target_user.ventas.exists() or target_user.mermas_registradas.exists():
+            # Borrar al usuario eliminaría su historial de ventas (o dejaría sus mermas sin saber
+            # quién las registró): se desactiva en su lugar y se puede reactivar desde «Inactivos».
             target_user.is_active = False
             target_user.save(update_fields=['is_active'])
             PerfilUsuario.objects.filter(usuario=target_user).update(estado='inactivo')
             messages.warning(
                 request,
-                f"'{nombre_eliminado}' tiene ventas registradas: se desactivó la cuenta para conservar el historial."
+                f"'{nombre_eliminado}' tiene ventas o mermas registradas: se desactivó la cuenta para conservar "
+                "el historial. Puede reactivarla en Usuarios › Inactivos."
             )
         else:
             target_user.delete()
@@ -238,6 +266,9 @@ def enlace_recuperacion_usuario(request, user_id):
     del correo: vence en PASSWORD_RESET_TIMEOUT (1 hora) y deja de servir al cambiar la contraseña.
     """
     usuario = get_object_or_404(User, pk=user_id, is_active=True)
+    if getattr(getattr(usuario, 'perfil', None), 'estado', 'activo') == 'inactivo':
+        messages.error(request, 'La cuenta está inactiva: reactívela antes de generar el enlace.')
+        return redirigir_dashboard(request, 'usuarios')
     if not puede_gestionar(request.user, usuario):
         messages.error(request, MENSAJE_SOLO_SUPERUSUARIO)
         return redirigir_dashboard(request, 'usuarios')

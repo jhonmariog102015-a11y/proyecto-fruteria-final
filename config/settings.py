@@ -190,9 +190,10 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 # Backends de autenticación (soporta inicio de sesión por nombre de usuario o correo electrónico)
+# Un solo backend: ya acepta usuario o correo, y revisa que el perfil esté activo. Con el
+# ModelBackend de respaldo, una cuenta con perfil «inactivo» volvía a entrar por ahí.
 AUTHENTICATION_BACKENDS = [
     'principal.backends.EmailOrUsernameModelBackend',
-    'django.contrib.auth.backends.ModelBackend',
 ]
 
 # Seguridad de sesiones para empleados y administradores

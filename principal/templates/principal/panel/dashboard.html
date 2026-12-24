@@ -748,6 +748,7 @@
             <button type="button" class="pn-chip" data-filtro="admin">Administradores <span>{{ total_admins }}</span></button>
             <button type="button" class="pn-chip" data-filtro="bodeguero">Bodegueros <span>{{ total_bodegueros }}</span></button>
             <button type="button" class="pn-chip" data-filtro="cajero">Cajeros <span>{{ total_cajeros }}</span></button>
+            {% if perfiles_inactivos %}<button type="button" class="pn-chip" data-filtro="inactivo">Inactivos <span>{{ perfiles_inactivos|length }}</span></button>{% endif %}
           </div>
           <div class="pn-table-wrap">
             <table class="pn-table" id="pnTablaUsuarios">
@@ -798,6 +799,37 @@
                 </tr>
                 {% empty %}
                 <tr><td colspan="6" class="pn-empty">No hay personal activo.</td></tr>
+                {% endfor %}
+                {% for perfil in perfiles_inactivos %}
+                <tr class="pn-row" data-rol="inactivo" hidden
+                    data-busqueda="{{ perfil.usuario.username|lower }} {{ perfil.usuario.email|lower }} {{ perfil.usuario.first_name|lower }} {{ perfil.usuario.last_name|lower }} inactivo">
+                  <td>
+                    <div class="pn-prod">
+                      <span class="pn-prod-initial" aria-hidden="true">{{ perfil.usuario.username|slice:":2"|upper }}</span>
+                      <div><strong>{{ perfil.usuario.username }}</strong><small>{{ perfil.usuario.get_full_name|default:"—" }}</small></div>
+                    </div>
+                  </td>
+                  <td>{{ perfil.usuario.email|default:"—" }}</td>
+                  <td>{{ perfil.telefono|default:"—" }}</td>
+                  <td><span class="pn-badge">Inactivo · {{ perfil.nombre_rol }}</span></td>
+                  <td class="pn-muted">{{ perfil.fecha_creacion|date:"d/m/Y" }}</td>
+                  <td class="acciones">
+                    {% if perfil.usuario.is_superuser and not request.user.is_superuser %}
+                    <span class="pn-muted" title="Solo otro superusuario puede modificar esta cuenta">Solo superusuario</span>
+                    {% else %}
+                    <button type="button" class="pn-icon-btn" title="Para reactivarla, cambie el estado a Activo"
+                      data-id="{{ perfil.usuario.id }}"
+                      data-username="{{ perfil.usuario.username }}"
+                      data-firstname="{{ perfil.usuario.first_name|default:'' }}"
+                      data-lastname="{{ perfil.usuario.last_name|default:'' }}"
+                      data-email="{{ perfil.usuario.email|default:'' }}"
+                      data-telefono="{{ perfil.telefono|default:'' }}"
+                      data-rol="{{ perfil.rol }}"
+                      data-estado="inactivo"
+                      onclick="abrirModalEditarUsuario(this)">Editar o reactivar</button>
+                    {% endif %}
+                  </td>
+                </tr>
                 {% endfor %}
               </tbody>
             </table>
