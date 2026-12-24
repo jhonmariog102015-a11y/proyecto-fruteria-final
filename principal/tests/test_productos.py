@@ -81,3 +81,16 @@ class FormulariosCrudTests(TestCase):
         )
         self.assertFalse(formulario.is_valid())
         self.assertIn("precio_venta_unitario", formulario.errors)
+
+
+class Verificacion3PrecioCeroTests(TestCase):
+    def test_precio_cero_solo_en_proximamente(self):
+        from principal.forms import ProductoForm
+        from principal.models import Categoria
+        cat = Categoria.objects.create(nombre='Empaques')
+        base = {'nombre': 'Bandeja', 'categoria': cat.pk, 'costo_compra': '0', 'precio_venta_unitario': '0',
+                'vida_util_dias': '0', 'unidad_medida': 'und', 'tipo_item': 'E', 'stock_actual': '0'}
+        self.assertTrue(ProductoForm(data={**base, 'estado': 'Próximamente'}).is_valid())
+        form = ProductoForm(data={**base, 'estado': 'Disponible'})
+        self.assertFalse(form.is_valid())
+        self.assertIn('precio_venta_unitario', form.errors)

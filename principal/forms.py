@@ -98,7 +98,7 @@ class ProductoForm(forms.ModelForm):
             'precio_oferta': forms.NumberInput(attrs={'class': 'form-control', 'min': '0', 'step': '0.01'}),
             'stock_actual': forms.NumberInput(attrs={'class': 'form-control', 'min': '0', 'step': '0.001'}),
             'stock_minimo': forms.NumberInput(attrs={'class': 'form-control', 'min': '0', 'step': '0.001'}),
-            'vida_util_dias': forms.NumberInput(attrs={'class': 'form-control', 'min': '0', 'max': '365', 'step': '1'}),
+            'vida_util_dias': forms.NumberInput(attrs={'class': 'form-control', 'min': '0', 'max': '3650', 'step': '1'}),
             'unidad_medida': forms.TextInput(attrs={'class': 'form-control'}),
             'brix_minimo': forms.NumberInput(attrs={'class': 'form-control', 'min': '0', 'step': '0.01'}),
             'origen': forms.TextInput(attrs={'class': 'form-control'}),
@@ -270,8 +270,8 @@ class ProductoForm(forms.ModelForm):
 
     def clean_precio_venta_unitario(self):
         precio = self.cleaned_data.get('precio_venta_unitario')
-        if precio is not None and precio <= 0:
-            raise forms.ValidationError("El precio de venta debe ser mayor a cero.")
+        if precio is not None and precio < 0:
+            raise forms.ValidationError("El precio de venta no puede ser negativo.")
         return precio
 
     # Campos del cálculo por bulto que nunca pueden ser negativos (el min del HTML
@@ -289,6 +289,11 @@ class ProductoForm(forms.ModelForm):
                 self.add_error(campo, f"El campo '{self.fields[campo].label or campo}' no puede ser negativo.")
         costo = cleaned_data.get('costo_compra') or Decimal('0.00')
         precio = cleaned_data.get('precio_venta_unitario')
+        # Precio 0 solo para lo que aún no se vende («Próximamente»): así se puede editar el nombre o
+        # el mínimo de esos productos sin inventarles un precio.
+        if precio is not None and precio == 0 and cleaned_data.get('estado') != 'Próximamente':
+            self.add_error('precio_venta_unitario',
+                           "El precio de venta debe ser mayor a cero (o deje el producto «Próximamente»).")
         en_oferta = cleaned_data.get('en_oferta')
         precio_oferta = cleaned_data.get('precio_oferta')
 
