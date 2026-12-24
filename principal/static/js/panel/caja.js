@@ -194,7 +194,8 @@
     const r = recibido();
     const cambio = r - total;
     const el = $('cjCambio');
-    el.textContent = r ? cop(Math.max(0, cambio)) : '$0';
+    // En pesos enteros: «Exacto» redondea el total hacia arriba y no debe anunciar $1 de cambio.
+    el.textContent = r ? cop(Math.max(0, Math.floor(cambio))) : '$0';
     el.classList.toggle('pn-text-danger', Boolean(r) && cambio < 0);
     const falta = efectivo && r > 0 && cambio < 0;
     const boton = $('cjCobrar');
@@ -484,7 +485,7 @@
     };
     const resumen = {
       total,
-      cambio: r > total ? r - total : 0,
+      cambio: r > total ? Math.floor(r - total) : 0,
       medio: medio(),
       productos: estado.lineas.map(l => `${producto(l.id)?.nombre || 'Producto'} × ${num(l.cantidad)}`),
     };

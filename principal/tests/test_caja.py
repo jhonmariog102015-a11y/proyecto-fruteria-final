@@ -395,11 +395,16 @@ class RecibidoGiganteTests(CajaBase):
 class Revision3CajaTests(CajaBase):
     """Revisión del 24 dic: precios de ventas sin conexión, fechas imposibles, totales y topes."""
 
+    def _hace(self, minutos):
+        from datetime import timedelta
+        from django.utils import timezone
+        return (timezone.now() - timedelta(minutes=minutos)).isoformat()
+
     def test_venta_sin_conexion_respeta_el_precio_que_el_producto_tuvo(self):
         Producto.objects.filter(pk=self.mango.pk).update(precio_venta_anterior=Decimal('3500'),
-                                                         precio_venta_unitario=Decimal('4000'))
+                                                         precio_venta_unitario=Decimal('3800'))
         r = self.cobrar({'ref_caja': 'offline-precio-1', 'items': [{'id': self.mango.pk, 'cantidad': 1, 'precio': 3500}],
-                         'medio_pago': 'Efectivo', 'recibido': '3500'})
+                         'medio_pago': 'Efectivo', 'recibido': '3500', 'cobrada_en': self._hace(10)})
         self.assertEqual(r.status_code, 200, r.content)
         venta = Venta.objects.get(ref_caja='offline-precio-1')
         self.assertEqual((venta.total_neto, venta.detalles.get().precio_unitario), (Decimal('3500.00'), Decimal('3500.00')))
@@ -468,3 +473,38 @@ class Revision3CierreExcelTests(CajaBase):
                                              precio_venta_unitario=Decimal('0'), estado='Próximamente')
         r = self.client.get(reverse('op_habladores') + f'?ids={self.mango.pk},{sin_precio.pk}')
         self.assertEqual([p.pk for p in r.context['productos']], [self.mango.pk])
+
+
+class Verificacion3CajaTests(Revision3CajaTests):
+    """Verificación del 24 dic: números enormes, ofertas vencidas y precio anterior dentro del tope."""
+
+    def test_cantidad_o_precio_enormes_dan_400(self):
+        for valor in ('1e25', '1e30'):
+            r = self.cobrar({'items': [{'id': self.mango.pk, 'cantidad': valor}], 'medio_pago': 'Nequi'})
+            self.assertEqual(r.status_code, 400, valor)
+        r = self.cobrar({'ref_caja': 'enorme-1', 'cobrada_en': self._hace(5),
+                         'items': [{'id': self.mango.pk, 'cantidad': 1, 'precio': '1e26'}], 'medio_pago': 'Nequi'})
+        self.assertEqual(r.json()['total'], 3500.0)
+
+    def test_oferta_que_no_esta_vigente_no_se_acepta(self):
+        Producto.objects.filter(pk=self.mango.pk).update(en_oferta=False, precio_oferta=Decimal('1000'))
+        r = self.cobrar({'ref_caja': 'oferta-vieja', 'cobrada_en': self._hace(5),
+                         'items': [{'id': self.mango.pk, 'cantidad': 1, 'precio': 1000}], 'medio_pago': 'Nequi'})
+        self.assertEqual(r.json()['total'], 3500.0)
+
+    def test_precio_anterior_cuenta_dentro_del_tope_y_exige_venta_sin_conexion(self):
+        Producto.objects.filter(pk=self.mango.pk).update(precio_venta_anterior=Decimal('2000'),
+                                                         precio_venta_unitario=Decimal('3500'))
+        r = self.cobrar({'ref_caja': 'anterior-1', 'cobrada_en': self._hace(5),
+                         'items': [{'id': self.mango.pk, 'cantidad': 1, 'precio': 2000}], 'medio_pago': 'Nequi'})
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('precio anterior', r.json()['error'])
+        # Sin hora de cobro pasada no es una venta sin conexión: se cobra el precio actual.
+        r = self.cobrar({'ref_caja': 'anterior-2', 'items': [{'id': self.mango.pk, 'cantidad': 1, 'precio': 2000}],
+                         'medio_pago': 'Nequi'})
+        self.assertEqual(r.json()['total'], 3500.0)
+
+    def test_cambio_en_pesos_enteros(self):
+        r = self.cobrar({'items': [{'id': self.mango.pk, 'cantidad': '1.267'}], 'medio_pago': 'Efectivo',
+                         'recibido': '4435'})
+        self.assertEqual(r.json()['cambio'], 0.0)

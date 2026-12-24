@@ -13,7 +13,7 @@ import logging
 import re
 from collections import defaultdict
 from datetime import datetime, timedelta
-from decimal import Decimal
+from decimal import ROUND_DOWN, Decimal
 from io import BytesIO
 
 from django.db import IntegrityError, transaction
@@ -99,7 +99,8 @@ def mas_vendidos_ids(dias=30, limite=MAX_RAPIDOS_CAJA):
 def _respuesta_venta(venta, avisos=(), repetida=False):
     total = venta.total_neto or Decimal('0')
     recibido = venta.efectivo_recibido or Decimal('0')
-    cambio = (recibido - total) if (venta.medio_pago == 'Efectivo' and recibido) else Decimal('0')
+    # En pesos enteros: con un total de $4.434,5 y «Exacto» ($4.435) no se anuncia un cambio de $1.
+    cambio = ((recibido - total) if (venta.medio_pago == 'Efectivo' and recibido) else Decimal('0')).quantize(Decimal('1'), rounding=ROUND_DOWN)
     datos = {
         'ok': True,
         'id_venta': venta.id_venta,
@@ -115,20 +116,25 @@ def _respuesta_venta(venta, avisos=(), repetida=False):
     return JsonResponse(datos)
 
 
-def _precio_cobrado(prod, precio_enviado, ref):
+def _precio_cobrado(prod, precio_enviado, sin_conexion):
     """
-    Precio de la línea. Siempre el de la base, salvo en una venta de la caja (con ref_caja) que
-    trae el precio con que se cobró: si ese precio es uno que el producto tuvo (normal, oferta o
-    el anterior), se respeta. Así una venta hecha sin conexión no cambia de precio, ni se rechaza,
-    si el precio se actualizó antes de que se enviara; un precio inventado se ignora.
+    Precio de la línea. Siempre el de la base, salvo en una venta hecha SIN CONEXIÓN (ref_caja y
+    hora de cobro pasada) que trae el precio con que se cobró: si es el precio normal o el
+    anterior del producto, se respeta, para que no cambie de precio ni se rechace si el precio se
+    actualizó antes de que se enviara. El precio de oferta solo vale si la oferta está vigente.
+    Un precio inventado se ignora. La rebaja frente al precio actual cuenta dentro del tope de
+    descuento del personal (caja_registrar_venta), así que no sirve para saltárselo.
     """
     actual = prod.precio_efectivo or Decimal('0')
-    if not ref or precio_enviado in (None, ''):
+    if not sin_conexion or precio_enviado in (None, ''):
         return actual
-    enviado = _dec(precio_enviado).quantize(Decimal('0.01'))
+    enviado = _dec(precio_enviado)
+    if enviado <= 0 or enviado > MAX_PESOS:
+        return actual
+    enviado = enviado.quantize(Decimal('0.01'))
     validos = {(p or Decimal('0')).quantize(Decimal('0.01')) for p in
-               (prod.precio_venta_unitario, prod.precio_oferta, prod.precio_venta_anterior, actual)}
-    return enviado if enviado > 0 and enviado in validos else actual
+               (prod.precio_venta_unitario, prod.precio_venta_anterior, actual)}
+    return enviado if enviado in validos else actual
 
 
 def _hora_de_cobro(valor):
@@ -177,17 +183,25 @@ def caja_registrar_venta(request):
     productos = {p.id_producto: p for p in Producto.objects.filter(pk__in=ids)}
 
     lineas, subtotal, avisos = [], Decimal('0.00'), []
+    rebaja_precio = Decimal('0.00')  # lo que se cobró por debajo del precio actual (ventas sin conexión)
+    hora_cobro = _hora_de_cobro(datos.get('cobrada_en')) if ref else timezone.now()
+    sin_conexion = bool(ref) and hora_cobro < timezone.now() - timedelta(seconds=30)
     for item in items:
         if not isinstance(item, dict):
             return _error('Solicitud no válida.')
         raw = str(item.get('id', '')).strip()
         prod = productos.get(int(raw)) if es_id(raw) else None
-        cantidad = round(_dec(item.get('cantidad')), 3)  # se redondea antes de validar: 0,0004 → 0
+        cantidad = _dec(item.get('cantidad'))
         if not prod:
             return _error('Uno de los productos ya no existe. Actualice la página.')
-        if cantidad <= 0 or cantidad > MAX_CANTIDAD_LINEA:
+        # Se mira el tope antes de redondear (1e25 no se puede redondear) y se redondea antes de
+        # validar el mínimo (0,0004 → 0).
+        if cantidad > MAX_CANTIDAD_LINEA or round(cantidad, 3) <= 0:
             return _error(f'Cantidad no válida para {prod.nombre}.')
-        precio = _precio_cobrado(prod, item.get('precio'), ref)
+        cantidad = round(cantidad, 3)
+        precio = _precio_cobrado(prod, item.get('precio'), sin_conexion)
+        if precio < (prod.precio_efectivo or 0):
+            rebaja_precio += round((prod.precio_efectivo - precio) * cantidad, 2)
         if precio <= 0:
             return _error(f'{prod.nombre} no tiene precio de venta.')
         if cantidad > prod.stock_actual:
@@ -196,8 +210,11 @@ def caja_registrar_venta(request):
         subtotal += round(precio * cantidad, 2)
 
     descuento = min(max(_dec(datos.get('descuento')), Decimal('0.00')), subtotal)
-    tope = descuento_maximo(request.user, subtotal)
-    if descuento > tope:
+    tope = descuento_maximo(request.user, subtotal + rebaja_precio)
+    if descuento + rebaja_precio > tope:
+        if rebaja_precio:
+            return _error(f"Esta venta se cobró a un precio anterior {pesos(rebaja_precio)} más bajo; con el "
+                          f"descuento pasa el tope de {pesos(tope)}. Pida ayuda a un administrador.")
         return _error(f"El descuento máximo que puede dar es {pesos(tope)}. Para más, pida ayuda a un administrador.")
     total = subtotal - descuento
     if total <= 0:
@@ -216,7 +233,7 @@ def caja_registrar_venta(request):
             venta = Venta.objects.create(
                 id_usuario_cajero=request.user,
                 origen_venta=ORIGEN_CAJA,
-                fecha_venta=_hora_de_cobro(datos.get('cobrada_en')) if ref else timezone.now(),
+                fecha_venta=hora_cobro,
                 subtotal=subtotal,
                 descuento=descuento,
                 total_neto=total,

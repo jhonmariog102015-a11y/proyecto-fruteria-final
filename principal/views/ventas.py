@@ -3,7 +3,7 @@
 # Ventas desde el panel: detalle por producto, descuento y reversión de stock, CSV y recibo.
 # ==============================================================================
 
-from decimal import Decimal
+from decimal import ROUND_DOWN, Decimal
 import csv
 import json
 from django.conf import settings
@@ -369,6 +369,6 @@ def recibo_venta_view(request, id_venta):
         'ancho': ancho,
         'otro_ancho': 58 if ancho == 80 else 80,
         'recibido': recibido,
-        'cambio': max(recibido - (venta.total_neto or Decimal('0')), Decimal('0')) if recibido else None,
+        'cambio': max(recibido - (venta.total_neto or Decimal('0')), Decimal('0')).quantize(Decimal('1'), rounding=ROUND_DOWN) if recibido else None,
         'imprimir': request.GET.get('imprimir') == '1',
     })

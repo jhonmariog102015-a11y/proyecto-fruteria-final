@@ -35,7 +35,7 @@ def es_id(valor):
     return 0 < len(texto) <= 18 and texto.isascii() and texto.isdigit()
 
 
-_NUMERO = re.compile(r'^[+-]?\d+(?:[.,]\d+)?$')
+_NUMERO = re.compile(r'^[+-]?\d+(?:[.,]\d+)?%?$')  # «-100,0%» es un número, no una fórmula
 
 
 def celda_segura(valor):

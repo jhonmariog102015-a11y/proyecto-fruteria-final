@@ -130,6 +130,8 @@
   .hoja-columnas, .hoja-cifras, .habladores { grid-template-columns: 1fr; }
   .hablador, .hablador:nth-child(3n) { border-right: 0; }
   .hoja table { display: block; max-width: 100%; overflow-x: auto; }
+  .hoja-pie { flex-wrap: wrap; }
+  .hoja-firma { min-width: 0; width: 100%; }
 }
 
 /* --- Impresión: cierre en A4 (o «Guardar como PDF»), habladores en carta --- */

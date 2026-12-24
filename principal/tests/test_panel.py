@@ -536,3 +536,10 @@ class Revision3PanelTests(TestCase):
                                   'precio_venta_unitario': '2', 'vida_util_dias': '5', 'unidad_medida': '<svg/onload=x>',
                                   'estado': 'Disponible'})
         self.assertIn('unidad_medida', form.errors)
+
+
+class PorcentajeEnCsvTests(TestCase):
+    def test_porcentaje_negativo_no_se_toma_como_formula(self):
+        from principal.servicios.numeros import celda_segura
+        self.assertEqual(celda_segura('-100,0%'), '-100,0%')
+        self.assertEqual(celda_segura('-SUMA(A1)'), "'-SUMA(A1)")
