@@ -32,10 +32,15 @@ def _fecha_vencimiento_post(request, producto):
     """Vencimiento escrito en el formulario de recepción; si no viene, el sugerido por el producto."""
     texto = str(request.POST.get('fecha_vencimiento') or '').strip()
     if texto:
+        # La misma regla de la entrada en Bodega: fecha real, no pasada y razonable. Se lanza
+        # ErrorInventario porque se llama dentro del try que deshace la recepción.
         try:
-            return date.fromisoformat(texto)
+            fecha = date.fromisoformat(texto)
         except ValueError:
-            pass
+            raise inventario.ErrorInventario('La fecha de vencimiento no es válida.') from None
+        if fecha < timezone.localdate() or fecha.year > 2100:
+            raise inventario.ErrorInventario('Revise la fecha de vencimiento: ya pasó o es demasiado lejana.')
+        return fecha
     return inventario.vencimiento_sugerido(producto)
 
 @bodega_requerido
@@ -114,7 +119,9 @@ def guardar_pedido_proveedor_dashboard(request):
                         messages.error(request, "Ese pedido ya se recibió: no se puede cambiar el producto ni "
                                                 "el proveedor. Registre un pedido nuevo.")
                         return redirigir_dashboard(request, 'proveedores')
-                    if monto_abonado > pedido.total_liquidacion and estado_pago != 'Pagado':
+                    if estado_pago == 'Pagado':
+                        monto_abonado = pedido.total_liquidacion  # pagado = abonó exactamente el total
+                    elif monto_abonado > pedido.total_liquidacion:
                         messages.error(request, "El abono es mayor que el total del pedido.")
                         return redirigir_dashboard(request, 'proveedores')
                     pedido.monto_abonado = monto_abonado
@@ -139,7 +146,9 @@ def guardar_pedido_proveedor_dashboard(request):
             pedido.cant_santa_rosa = cant_sro
             pedido.cantidad_recibida = cant_recb
             pedido.costo_bulto = costo_bulto_nuevo
-            if monto_abonado > pedido.total_liquidacion and estado_pago != 'Pagado':
+            if estado_pago == 'Pagado':
+                monto_abonado = pedido.total_liquidacion  # pagado = abonó exactamente el total
+            elif monto_abonado > pedido.total_liquidacion:
                 messages.error(request, "El abono es mayor que el total del pedido.")
                 return redirigir_dashboard(request, 'proveedores')
             pedido.monto_abonado = monto_abonado

@@ -595,7 +595,8 @@
                       data-pago-ant="{{ ped.pago_mercado_anterior|unlocalize }}"
                       data-monto-abonado="{{ ped.monto_abonado|unlocalize }}"
                       data-estado-pago="{{ ped.estado_pago }}"
-                      onclick="abrirModalEditarPedidoProveedor(this)">Editar</button>
+                      data-recibido="{% if ped.recibido_confirmado %}1{% endif %}"
+                      onclick="abrirModalEditarPedidoProveedor(this)">{% if ped.recibido_confirmado %}Registrar pago{% else %}Editar{% endif %}</button>
                     {% endif %}
                   </td>
                 </tr>

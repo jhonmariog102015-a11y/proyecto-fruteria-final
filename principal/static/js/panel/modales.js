@@ -718,6 +718,7 @@ function abrirModalPedidoProveedor() {
   const chkPrecio = document.getElementById('ped_actualizar_precio');
   if (chkPrecio) chkPrecio.checked = false;
 
+  bloquearPedidoRecibido(false);
   sincronizarProductoModalPedido();
   mostrarDialogo(modal);
 }
@@ -754,8 +755,31 @@ function abrirModalEditarPedidoProveedor(btn) {
   const chkPrecio = document.getElementById('ped_actualizar_precio');
   if (chkPrecio) chkPrecio.checked = false;
 
+  bloquearPedidoRecibido(btn.getAttribute('data-recibido') === '1');
   recalcularModalPedidoSedes();
   mostrarDialogo(modal);
+}
+
+// Un pedido ya recibido solo admite el pago (el servidor ignora lo demás): se bloquean los campos
+// para que la pantalla no haga creer que se pueden cambiar.
+const CAMPOS_PEDIDO_RECIBIDO = ['ped_producto', 'ped_proveedor', 'ped_tib', 'ped_nob', 'ped_fir', 'ped_aqu',
+  'ped_la14', 'ped_la18', 'ped_santarosa', 'ped_recb', 'ped_costo_bulto', 'ped_confirmar_stock', 'ped_actualizar_precio'];
+
+function bloquearPedidoRecibido(recibido) {
+  const aviso = document.getElementById('pedAvisoRecibido');
+  if (aviso) aviso.hidden = !recibido;
+  CAMPOS_PEDIDO_RECIBIDO.forEach(id => {
+    const campo = document.getElementById(id);
+    if (!campo) return;
+    if (campo.tagName === 'SELECT' || campo.type === 'checkbox') {
+      // Un select deshabilitado no se envía: se bloquea sin quitarlo del formulario.
+      campo.style.pointerEvents = recibido ? 'none' : '';
+      campo.tabIndex = recibido ? -1 : 0;
+      campo.setAttribute('aria-disabled', recibido ? 'true' : 'false');
+    } else {
+      campo.readOnly = recibido;
+    }
+  });
 }
 
 function cerrarModalPedidoProveedor() {

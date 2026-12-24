@@ -210,3 +210,24 @@ class Revision3PedidosTests(TestCase):
         self.assertContains(r, 'ya está limpia')
         pedido.refresh_from_db()
         self.assertEqual(pedido.pago_mercado_anterior, Decimal('80000.00'))
+
+
+class Verificacion3PedidosTests(Revision3PedidosTests):
+    """Verificación del 24 dic: vencimientos al recibir y abono de un pedido pagado."""
+
+    def test_recibir_con_vencimiento_pasado_se_rechaza(self):
+        self.client.force_login(self.admin)
+        self._guardar()
+        pedido = self.PedidoProveedor.objects.get()
+        self.client.post(reverse('dashboard_confirmar_recepcion_pedido', args=[pedido.pk]),
+                         {'cantidad_recibida': '2', 'fecha_vencimiento': '2020-01-01'})
+        pedido.refresh_from_db()
+        self.assertFalse(pedido.recibido_confirmado)
+        self.mango.refresh_from_db()
+        self.assertEqual(self.mango.stock_actual, Decimal('0.000'))
+
+    def test_pagado_deja_el_abono_igual_al_total(self):
+        self.client.force_login(self.admin)
+        self._guardar(monto_abonado='7000000', estado_pago='Pagado')
+        pedido = self.PedidoProveedor.objects.get()
+        self.assertEqual(pedido.monto_abonado, pedido.total_liquidacion)

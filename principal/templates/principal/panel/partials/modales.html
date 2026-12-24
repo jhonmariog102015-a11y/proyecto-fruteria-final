@@ -387,6 +387,7 @@
         {% csrf_token %}
         <input type="hidden" id="ped_id_pedido" name="id_pedido" value="">
         <div class="dash-modal-body">
+          <p class="pn-muted" id="pedAvisoRecibido" hidden>Este pedido ya se recibió: solo se puede registrar el pago. El producto, las cantidades y el costo ya entraron al inventario.</p>
           <section class="md-seccion" aria-labelledby="modalPedidoProveedor-grupo-1">
             <h4 id="modalPedidoProveedor-grupo-1" tabindex="-1">Pedido por sede</h4>
             <div class="form-row-2">
