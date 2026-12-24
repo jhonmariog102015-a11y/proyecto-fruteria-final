@@ -855,3 +855,19 @@ class Revision3EntradaTests(TestCase):
         self.assertEqual(self._entrada(fecha_vencimiento=ayer).status_code, 400)
         self.assertEqual(self._entrada().status_code, 200)
         self.assertEqual(LoteProducto.objects.count(), 1)
+
+
+class Verificacion3UnidadesTests(TestCase):
+    def setUp(self):
+        self.client.force_login(get_user_model().objects.create_superuser('jefe_und', password='x'))
+        self.prod = _producto(stock='4', unidad_medida='bandeja')
+
+    def _post(self, nombre, datos):
+        return self.client.post(reverse(nombre), json.dumps(datos), content_type='application/json')
+
+    def test_bandejas_en_numeros_enteros_en_entrada_conteo_y_merma(self):
+        for nombre, datos in (('bodega_entrada', {'cantidad': '1,5'}), ('bodega_conteo', {'cantidad': '2.5'}),
+                              ('bodega_merma', {'cantidad': '0,5', 'motivo': 'danado'})):
+            r = self._post(nombre, {'producto': self.prod.pk, **datos})
+            self.assertEqual(r.status_code, 400, nombre)
+        self.assertEqual(self._post('bodega_conteo', {'producto': self.prod.pk, 'cantidad': '3'}).status_code, 200)

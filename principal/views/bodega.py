@@ -45,6 +45,12 @@ PATRON_MILES = re.compile(r'^\d{1,3}(\.\d{3})+$')
 AYUDA_CANTIDAD = ' Escríbala sin punto de miles: 1500, o 1,5 si lleva decimales.'
 
 
+def _no_es_entero(producto, cantidad):
+    """Lo que no se pesa ni se mide (unidad, bandeja, paquete…) va en números enteros."""
+    unidad = str(producto.unidad_medida or '').strip().lower()
+    return unidad not in inventario.UNIDADES_FRACCIONABLES and cantidad != cantidad.to_integral_value()
+
+
 def _dec(valor, defecto=Decimal('-1')):
     texto = str(valor if valor is not None else '').strip()
     if PATRON_MILES.match(texto):
@@ -177,6 +183,8 @@ def registrar_merma_api(request):
         producto = _producto_bloqueado(datos)
         if producto is None:
             return _error('Elija un producto.')
+        if _no_es_entero(producto, cantidad):
+            return _error(f'{producto.nombre} se cuenta por unidades: escriba un número entero.')
         lote = None
         if es_id(str(datos.get('lote') or '')):
             lote = LoteProducto.objects.select_for_update().filter(pk=int(datos['lote']), producto=producto).first()
@@ -214,7 +222,7 @@ def registrar_entrada_api(request):
         producto = _producto_bloqueado(datos)
         if producto is None:
             return _error('Elija un producto.')
-        if str(producto.unidad_medida or '').strip().lower() in ('und', 'unidad', 'unidades') and cantidad != cantidad.to_integral_value():
+        if _no_es_entero(producto, cantidad):
             return _error(f'{producto.nombre} se cuenta por unidades: escriba un número entero.')
         if vence is not None and vence < timezone.localdate():
             return _error('Esa fecha de vencimiento ya pasó: revísela (lo vencido se registra como merma).')
@@ -246,6 +254,8 @@ def registrar_conteo_api(request):
         producto = _producto_bloqueado(datos)
         if producto is None:
             return _error('Elija un producto.')
+        if _no_es_entero(producto, contado):
+            return _error(f'{producto.nombre} se cuenta por unidades: escriba un número entero.')
         diferencia = contado - producto.stock_actual
         inventario.ajustar_por_conteo(producto, contado, request.user,
                                       nota=str(datos.get('nota') or '').strip() or 'Conteo físico')

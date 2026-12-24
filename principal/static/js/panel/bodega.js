@@ -298,10 +298,12 @@
       const sel = $('bdCampoLote');
       sel.innerHTML = '<option value="">El que vence primero</option>';
       if (!p) return;
+      // Solo cuenta la última consulta: con A → B → A, la respuesta lenta de la primera A
+      // también pasaba la revisión del producto y duplicaba la lista.
+      const consulta = (estado.consultaLotes = (estado.consultaLotes || 0) + 1);
       try {
         const d = await pedir(`/dashboard/bodega/lotes/${p.id}/`);
-        // Si mientras tanto se eligió otro producto, esta respuesta ya no sirve.
-        if (String($('bdCampoProducto').value) !== String(p.id) || estado.accion !== 'merma') return;
+        if (consulta !== estado.consultaLotes || String($('bdCampoProducto').value) !== String(p.id) || estado.accion !== 'merma') return;
         sel.innerHTML += d.lotes.map(l => `<option value="${l.id}">${esc(l.codigo)} · quedan ${num(l.disponible)} · ${l.vence ? 'vence ' + esc(l.vence) : 'sin fecha'}</option>`).join('');
         if (estado.loteElegido) sel.value = String(estado.loteElegido);
       } catch (e) { /* sin lotes: se usa el que vence primero */ }
