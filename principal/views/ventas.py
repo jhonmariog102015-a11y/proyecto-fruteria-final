@@ -121,7 +121,7 @@ def _sincronizar_stock_venta(venta, revertir=False, usuario=None):
         venta.save(update_fields=['stock_descontado'])
 
 
-def _guardar_detalles_venta(venta, items_list, usuario=None):
+def _guardar_detalles_venta(venta, items_list, usuario=None, precios_validados=False):
     """
     Reconstruye las líneas DetalleVenta de una venta a partir de una lista de diccionarios
     [{'id': ..., 'nombre': ..., 'precio': ..., 'cantidad': ...}], tomando el costo real
@@ -146,18 +146,18 @@ def _guardar_detalles_venta(venta, items_list, usuario=None):
             raise ValueError('Una de las cantidades de la venta no es válida.')
 
         prod = Producto.objects.filter(pk=int(raw_id)).first() if es_id(raw_id) else None
-        precio_item = _decimal_finito(item.get('precio', 0))
-
-        if prod:
-            nombre_prod = prod.nombre
-            # El precio de un producto del catálogo sale SIEMPRE de la base de datos (no del
-            # navegador): una rebaja se registra en el campo «Descuento» de la venta.
-            precio_item = prod.precio_efectivo or Decimal('0.00')
-            costo_unit = prod.costo_unitario_real_bulto if prod.costo_bulto > 0 else prod.costo_compra
-        else:
-            nombre_prod = str(item.get('nombre') or 'Producto Frutería')[:120]
-            # Si no existe el producto en BD, estimar costo al 68% del precio de venta
-            costo_unit = round(precio_item * Decimal('0.68'), 2) if precio_item > 0 else Decimal('0.00')
+        if prod is None:
+            # Solo productos del catálogo: una línea libre con precio del navegador (incluso
+            # negativo) permitía cobrar cualquier cifra y saltarse el tope de descuento.
+            raise ValueError('Uno de los productos de la venta no existe. Actualice la página.')
+        nombre_prod = prod.nombre
+        # El precio sale SIEMPRE de la base (una rebaja va en «Descuento»), salvo en la caja, que ya
+        # validó el precio con que se cobró (operacion._precio_cobrado).
+        precio_item = (_decimal_finito(item.get('precio')) if precios_validados
+                       else (prod.precio_efectivo or Decimal('0.00')))
+        if precio_item <= 0:
+            raise ValueError(f'{prod.nombre} no tiene precio de venta: no se puede vender todavía.')
+        costo_unit = prod.costo_unitario_real_bulto if prod.costo_bulto > 0 else prod.costo_compra
 
         subtotal_linea = round(cantidad * precio_item, 2)
         DetalleVenta.objects.create(
@@ -244,6 +244,9 @@ def editar_venta_dashboard(request, id_venta):
         try:
             with transaction.atomic():
                 venta = get_object_or_404(Venta.objects.select_for_update(), pk=id_venta)
+                # Un pedido web que se cobra hoy cuenta en el cierre de hoy, no en el del día del pedido.
+                if venta.estado_venta == 'Pendiente' and datos.get('estado_venta') == 'Completada':
+                    venta.fecha_venta = timezone.now()
                 for campo, valor in datos.items():
                     setattr(venta, campo, valor)
                 venta.save()

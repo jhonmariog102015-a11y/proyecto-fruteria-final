@@ -17,7 +17,9 @@ from django.utils import timezone
 from ..servicios.numeros import fila_segura
 from ..forms import CategoriaForm, ProductoForm
 from ..models import Categoria, Cliente, PerfilUsuario, Producto, Proveedor
-from ..permisos import admin_requerido, es_administrador, es_bodega, nivel_finanzas, personal_requerido
+from ..permisos import (
+    admin_requerido, es_administrador, es_bodega, nivel_finanzas, personal_requerido, porcentaje_descuento_personal,
+)
 from ..servicios import inventario
 from ..servicios.metricas import _calcular_metricas_reales
 from ..servicios.navegacion import redirigir_dashboard
@@ -118,6 +120,8 @@ def dashboard_view(request):
         'rapidos': mas_vendidos_ids(),
         'balanza_modo': 'precio' if getattr(settings, 'CAJA_BALANZA_MODO', 'peso') == 'precio' else 'peso',
         'ancho_ticket': ancho_ticket_por_defecto(),
+        # Tope de descuento: la caja lo revisa antes de cobrar (también sin conexión).
+        'descuento_max_pct': None if contexto['es_admin'] else float(porcentaje_descuento_personal()),
     }
     # Versión de los datos en vivo: la primera consulta del panel no repite lo que ya trae la página.
     contexto['version_datos'] = en_vivo['version']

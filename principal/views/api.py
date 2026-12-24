@@ -165,7 +165,7 @@ def registrar_pedido_whatsapp(request):
         nueva_venta = Venta.objects.create(
             id_usuario_cajero=cajero,
             origen_venta='WhatsApp',
-            medio_pago='Transferencia',
+            medio_pago='Transferencia Bancaria',  # el mismo nombre que usa la caja
             subtotal=monto,
             descuento=Decimal('0.00'),
             total_neto=monto,

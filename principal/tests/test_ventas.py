@@ -252,3 +252,55 @@ class VentasTestCase(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, 'badge-agotado')
         self.assertContains(resp, 'add-btn-disabled')
+
+
+class Revision3VentasTests(TestCase):
+    """Revisión del 24 dic: líneas fuera del catálogo, productos sin precio y pedidos web cobrados hoy."""
+
+    def setUp(self):
+        import json
+        from datetime import timedelta
+        from django.utils import timezone
+        from principal.models import PerfilUsuario
+        self.json = json
+        self.cajero = get_user_model().objects.create_user('caja_r3', password='x', is_staff=True)
+        PerfilUsuario.objects.filter(usuario=self.cajero).update(rol='cajero')
+        cat = Categoria.objects.create(nombre='Frutas')
+        self.mango = Producto.objects.create(categoria=cat, nombre='Mango', costo_compra=Decimal('1000'),
+                                             precio_venta_unitario=Decimal('10000'), stock_actual=Decimal('10'))
+        self.sin_precio = Producto.objects.create(categoria=cat, nombre='Bandeja', costo_compra=Decimal('0'),
+                                                  precio_venta_unitario=Decimal('0'), estado='Próximamente')
+        self.hace_un_mes = timezone.now() - timedelta(days=30)
+
+    def _crear(self, items, **extra):
+        datos = {'items_json': self.json.dumps(items), 'origen_venta': 'Tienda Física', 'medio_pago': 'Efectivo',
+                 'estado_venta': 'Completada', 'subtotal': '0', 'descuento': '0'}
+        datos.update(extra)
+        return self.client.post(reverse('dashboard_crear_venta'), datos)
+
+    def test_linea_que_no_es_del_catalogo_se_rechaza(self):
+        self.client.force_login(self.cajero)
+        self._crear([{'id': self.mango.pk, 'cantidad': '1'}, {'id': '99999999', 'nombre': 'ajuste', 'precio': '-9000', 'cantidad': '1'}])
+        self._crear([{'id': '99999999', 'nombre': 'R5 Mango', 'precio': '1', 'cantidad': '1'}])
+        self.assertFalse(Venta.objects.exists())
+        self.mango.refresh_from_db()
+        self.assertEqual(self.mango.stock_actual, Decimal('10.000'))
+
+    def test_producto_sin_precio_no_se_vende(self):
+        self.client.force_login(self.cajero)
+        self._crear([{'id': self.sin_precio.pk, 'cantidad': '50'}])
+        self.assertFalse(Venta.objects.exists())
+        self.sin_precio.refresh_from_db()
+        self.assertEqual(self.sin_precio.stock_actual, Decimal('0.000'))
+
+    def test_pedido_web_cobrado_hoy_cuenta_hoy(self):
+        from django.utils import timezone
+        venta = Venta.objects.create(id_usuario_cajero=self.cajero, origen_venta='WhatsApp', subtotal=Decimal('5000'),
+                                     total_neto=Decimal('5000'), estado_venta='Pendiente')
+        Venta.objects.filter(pk=venta.pk).update(fecha_venta=self.hace_un_mes)
+        self.client.force_login(get_user_model().objects.create_superuser('jefe_r3', password='x'))
+        self.client.post(reverse('dashboard_editar_venta', args=[venta.pk]), {
+            'origen_venta': 'WhatsApp', 'medio_pago': 'Efectivo', 'estado_venta': 'Completada',
+            'subtotal': '5000', 'descuento': '0'})
+        venta.refresh_from_db()
+        self.assertEqual(timezone.localtime(venta.fecha_venta).date(), timezone.localdate())

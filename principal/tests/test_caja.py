@@ -390,3 +390,55 @@ class RecibidoGiganteTests(CajaBase):
                              'recibido': recibido})
             self.assertEqual(r.status_code, 400, recibido)
         self.assertFalse(Venta.objects.exists())
+
+
+class Revision3CajaTests(CajaBase):
+    """Revisión del 24 dic: precios de ventas sin conexión, fechas imposibles, totales y topes."""
+
+    def test_venta_sin_conexion_respeta_el_precio_que_el_producto_tuvo(self):
+        Producto.objects.filter(pk=self.mango.pk).update(precio_venta_anterior=Decimal('3500'),
+                                                         precio_venta_unitario=Decimal('4000'))
+        r = self.cobrar({'ref_caja': 'offline-precio-1', 'items': [{'id': self.mango.pk, 'cantidad': 1, 'precio': 3500}],
+                         'medio_pago': 'Efectivo', 'recibido': '3500'})
+        self.assertEqual(r.status_code, 200, r.content)
+        venta = Venta.objects.get(ref_caja='offline-precio-1')
+        self.assertEqual((venta.total_neto, venta.detalles.get().precio_unitario), (Decimal('3500.00'), Decimal('3500.00')))
+
+    def test_precio_inventado_se_ignora(self):
+        r = self.cobrar({'ref_caja': 'offline-precio-2', 'items': [{'id': self.mango.pk, 'cantidad': 1, 'precio': 1}],
+                         'medio_pago': 'Nequi'})
+        self.assertEqual(r.json()['total'], 3500.0)
+        # Sin ref_caja tampoco se usa el precio enviado.
+        r = self.cobrar({'items': [{'id': self.mango.pk, 'cantidad': 1, 'precio': 3500}], 'medio_pago': 'Nequi'})
+        self.assertEqual(r.json()['total'], 3500.0)
+
+    def test_fecha_de_cobro_imposible_no_da_500(self):
+        for fecha in ('2026-02-30T10:00:00', '2026-13-45T99:00:00'):
+            r = self.cobrar({'ref_caja': f'fecha-rara-{fecha[5:7]}', 'items': [{'id': self.mango.pk, 'cantidad': 1}],
+                             'medio_pago': 'Nequi', 'cobrada_en': fecha})
+            self.assertEqual(r.status_code, 200, fecha)
+
+    def test_cantidad_que_se_redondea_a_cero_y_total_cero(self):
+        r = self.cobrar({'items': [{'id': self.mango.pk, 'cantidad': '0.0004'}], 'medio_pago': 'Nequi'})
+        self.assertEqual(r.status_code, 400)
+        from django.contrib.auth import get_user_model
+        self.client.force_login(get_user_model().objects.create_superuser('jefe_total', password='x'))
+        r = self.cobrar({'items': [{'id': self.mango.pk, 'cantidad': 1}], 'medio_pago': 'Nequi', 'descuento': '3500'})
+        self.assertEqual(r.status_code, 400)
+        self.assertFalse(Venta.objects.exists())
+
+    def test_tope_de_descuento_redondeado_hacia_abajo(self):
+        # 3 × 3.500 = 10.500; el 10 % son 1.050 exactos. Con 1,5 kg (5.250) el tope es 525.
+        r = self.cobrar({'items': [{'id': self.mango.pk, 'cantidad': '1.5'}], 'medio_pago': 'Nequi', 'descuento': '526'})
+        self.assertIn('$525', r.json()['error'])
+        r = self.cobrar({'items': [{'id': self.mango.pk, 'cantidad': '1.5'}], 'medio_pago': 'Nequi', 'descuento': '525'})
+        self.assertEqual(r.status_code, 200)
+
+
+class Revision3CierreTests(CajaBase):
+    def test_fechas_fuera_de_rango_no_dan_500(self):
+        from django.contrib.auth import get_user_model
+        self.client.force_login(get_user_model().objects.create_superuser('jefe_fechas', password='x'))
+        for fecha in ('9999-12-31', '0001-01-01', '1999-05-05'):
+            self.assertEqual(self.client.get(reverse('op_cierre') + f'?fecha={fecha}').status_code, 200, fecha)
+            self.assertEqual(self.client.get(reverse('op_cierre_excel') + f'?fecha={fecha}').status_code, 200, fecha)

@@ -73,10 +73,13 @@ def _inicio_dia(fecha):
 
 def _fecha_pedida(request):
     """Día del parámetro ?fecha=AAAA-MM-DD (hoy si falta o no es válido)."""
+    hoy = timezone.localdate()
     try:
-        return datetime.strptime(request.GET.get('fecha', ''), '%Y-%m-%d').date()
+        fecha = datetime.strptime(request.GET.get('fecha', ''), '%Y-%m-%d').date()
     except ValueError:
-        return timezone.localdate()
+        return hoy
+    # Años como 0001 o 9999 desbordan los cálculos de fechas (error 500).
+    return fecha if datetime(2000, 1, 1).date() <= fecha <= hoy else hoy
 
 
 def mas_vendidos_ids(dias=30, limite=MAX_RAPIDOS_CAJA):
@@ -112,10 +115,29 @@ def _respuesta_venta(venta, avisos=(), repetida=False):
     return JsonResponse(datos)
 
 
+def _precio_cobrado(prod, precio_enviado, ref):
+    """
+    Precio de la línea. Siempre el de la base, salvo en una venta de la caja (con ref_caja) que
+    trae el precio con que se cobró: si ese precio es uno que el producto tuvo (normal, oferta o
+    el anterior), se respeta. Así una venta hecha sin conexión no cambia de precio, ni se rechaza,
+    si el precio se actualizó antes de que se enviara; un precio inventado se ignora.
+    """
+    actual = prod.precio_efectivo or Decimal('0')
+    if not ref or precio_enviado in (None, ''):
+        return actual
+    enviado = _dec(precio_enviado).quantize(Decimal('0.01'))
+    validos = {(p or Decimal('0')).quantize(Decimal('0.01')) for p in
+               (prod.precio_venta_unitario, prod.precio_oferta, prod.precio_venta_anterior, actual)}
+    return enviado if enviado > 0 and enviado in validos else actual
+
+
 def _hora_de_cobro(valor):
     """Hora en que se cobró una venta enviada después (sin conexión); ahora si no es creíble."""
     ahora = timezone.now()
-    fecha = parse_datetime(str(valor or '')) if valor else None
+    try:
+        fecha = parse_datetime(str(valor or '')) if valor else None
+    except ValueError:  # forma de fecha pero imposible (2026-02-30): se usa la hora actual
+        fecha = None
     if fecha is None:
         return ahora
     if timezone.is_naive(fecha):
@@ -160,15 +182,14 @@ def caja_registrar_venta(request):
             return _error('Solicitud no válida.')
         raw = str(item.get('id', '')).strip()
         prod = productos.get(int(raw)) if es_id(raw) else None
-        cantidad = _dec(item.get('cantidad'))
+        cantidad = round(_dec(item.get('cantidad')), 3)  # se redondea antes de validar: 0,0004 → 0
         if not prod:
             return _error('Uno de los productos ya no existe. Actualice la página.')
         if cantidad <= 0 or cantidad > MAX_CANTIDAD_LINEA:
             return _error(f'Cantidad no válida para {prod.nombre}.')
-        precio = prod.precio_efectivo or Decimal('0')
+        precio = _precio_cobrado(prod, item.get('precio'), ref)
         if precio <= 0:
             return _error(f'{prod.nombre} no tiene precio de venta.')
-        cantidad = round(cantidad, 3)
         if cantidad > prod.stock_actual:
             avisos.append(f'{prod.nombre}: se vendió más de lo que había en inventario.')
         lineas.append({'id': prod.id_producto, 'precio': str(precio), 'cantidad': str(cantidad)})
@@ -179,6 +200,8 @@ def caja_registrar_venta(request):
     if descuento > tope:
         return _error(f"El descuento máximo que puede dar es {pesos(tope)}. Para más, pida ayuda a un administrador.")
     total = subtotal - descuento
+    if total <= 0:
+        return _error('El total de la venta debe ser mayor que cero.')
     medio = str(datos.get('medio_pago') or 'Efectivo').strip()
     if medio not in MEDIOS_PAGO:
         return _error('Medio de pago no válido.')
@@ -202,7 +225,7 @@ def caja_registrar_venta(request):
                 estado_venta='Completada',
                 ref_caja=ref or None,
             )
-            _guardar_detalles_venta(venta, lineas, request.user)
+            _guardar_detalles_venta(venta, lineas, request.user, precios_validados=True)
             _sincronizar_stock_venta(venta, usuario=request.user)
     except IntegrityError:
         # Dos envíos de la misma venta al mismo tiempo: el otro ya la guardó.

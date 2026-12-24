@@ -250,7 +250,8 @@
     const t = normalizar(texto).trim();
     if (!t) return [];
     const res = [];
-    estado.productos.forEach(p => { const s = puntaje(p, t); if (s >= 0) res.push([s, p]); });
+    // Solo lo que se puede cobrar: los productos sin precio («Próximamente») no se ofrecen.
+    estado.productos.forEach(p => { if (precioDe(p) <= 0) return; const s = puntaje(p, t); if (s >= 0) res.push([s, p]); });
     res.sort((a, b) => a[0] - b[0] || String(a[1].nombre).localeCompare(String(b[1].nombre), 'es'));
     return res.map(r => r[1]);
   }
@@ -456,15 +457,26 @@
     if (estado.cobrando || !estado.lineas.length) return;
     const error = $('cjError');
     error.hidden = true;
-    const { descuento, total } = totales();
+    const { subtotal, descuento, total } = totales();
     const efectivo = medio() === 'Efectivo';
     const r = efectivo ? recibido() : 0;
     if (efectivo && r > 0 && r < total) return;
+    if (total <= 0) return;
+    // Tope de descuento de cajeros y bodegueros (el servidor también lo revisa).
+    if (CONFIG.descuento_max_pct !== null && CONFIG.descuento_max_pct !== undefined) {
+      const tope = Math.floor(subtotal * CONFIG.descuento_max_pct / 100);
+      if (descuento > tope) {
+        error.textContent = `El descuento máximo que puede dar es ${cop(tope)}. Para más, pida ayuda a un administrador.`;
+        error.hidden = false;
+        return;
+      }
+    }
     if (!estado.ref) { estado.ref = nuevaRef(); guardarVenta(); }
 
     const payload = {
       ref_caja: estado.ref,
-      items: estado.lineas.map(l => ({ id: l.id, cantidad: l.cantidad })),
+      // El precio cobrado va con la venta: si se envía más tarde (sin conexión) se respeta.
+      items: estado.lineas.map(l => ({ id: l.id, cantidad: l.cantidad, precio: precioDe(producto(l.id)) })),
       medio_pago: medio(),
       descuento,
       recibido: r,
@@ -688,7 +700,8 @@
       const b = e.target.closest('[data-billete]');
       if (!b) return;
       const campo = $('cjRecibido');
-      campo.value = b.dataset.billete === 'exacto' ? Math.round(totales().total) : (Number(campo.value) || 0) + Number(b.dataset.billete);
+      // «Exacto» redondea hacia arriba: con decimales ($443,39) no puede quedar corto.
+      campo.value = b.dataset.billete === 'exacto' ? Math.ceil(totales().total) : (Number(campo.value) || 0) + Number(b.dataset.billete);
       actualizarTotales();
     });
     $('cjCobrar').addEventListener('click', cobrar);

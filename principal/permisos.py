@@ -67,11 +67,16 @@ def descuento_maximo(user, subtotal):
     Descuento máximo que puede dar este usuario sobre `subtotal`. El administrador, todo; el
     resto del personal, hasta DESCUENTO_MAXIMO_PERSONAL_PCT % (10 % por defecto).
     """
-    from decimal import Decimal
+    from decimal import ROUND_DOWN, Decimal
     if es_administrador(user):
         return subtotal
-    porcentaje = Decimal(str(getattr(settings, 'DESCUENTO_MAXIMO_PERSONAL_PCT', 10)))
-    return (subtotal * porcentaje / Decimal('100')).quantize(Decimal('0.01'))
+    # A pesos enteros y hacia abajo: el tope que se muestra («máximo $1.807») es el que se acepta.
+    return (subtotal * porcentaje_descuento_personal() / Decimal('100')).quantize(Decimal('1'), rounding=ROUND_DOWN)
+
+
+def porcentaje_descuento_personal():
+    from decimal import Decimal
+    return Decimal(str(getattr(settings, 'DESCUENTO_MAXIMO_PERSONAL_PCT', 10)))
 
 
 def personal_requerido(view_func):
