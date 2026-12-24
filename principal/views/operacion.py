@@ -253,8 +253,10 @@ def habladores_view(request):
         ids = [int(x) for x in request.GET.get('ids', '').split(',') if es_id(x.strip())][:MAX_HABLADORES]
         productos = list(productos.filter(pk__in=ids)) if ids else []
         titulo = 'Productos seleccionados'
+    # Un hablador de $0 no sirve en la vitrina: solo productos con precio.
+    productos = [p for p in productos if (p.precio_efectivo or 0) > 0]
     return render(request, 'principal/operacion/habladores.html', {
-        'productos': list(productos)[:MAX_HABLADORES], 'titulo': titulo, 'fecha': timezone.localdate(),
+        'productos': productos[:MAX_HABLADORES], 'titulo': titulo, 'fecha': timezone.localdate(),
     })
 
 
@@ -409,6 +411,12 @@ def cierre_excel(request):
         _agregar(hoja, [f'{medio} ({cantidad} venta{"s" if cantidad != 1 else ""})', n(valor)])
         filas_cop.append(hoja.max_row)
     _agregar(hoja, [])
+    _agregar(hoja, ['Por cajero', ''])
+    hoja.cell(row=hoja.max_row, column=1).font = Font(bold=True)
+    for cajero, cantidad, valor in d['por_cajero']:
+        _agregar(hoja, [f'{cajero} ({cantidad} venta{"s" if cantidad != 1 else ""})', n(valor)])
+        filas_cop.append(hoja.max_row)
+    _agregar(hoja, [])
     _agregar(hoja, ['Efectivo esperado en caja', n(d['efectivo_esperado'])])
     hoja.cell(row=hoja.max_row, column=1).font = Font(bold=True)
     filas_cop.append(hoja.max_row)
@@ -452,16 +460,19 @@ def cierre_excel(request):
     _formatear(hoja, (6,), FORMATO_COP)
 
     # --- Mermas ---
-    hoja = _hoja(libro, 'Mermas', ['Hora', 'Producto', 'Cantidad', 'Unidad', 'Motivo', 'Valor a costo', 'Registró', 'Nota'],
-                 [10, 30, 12, 10, 24, 14, 16, 30])
+    # El cajero no ve costos: ni la columna (antes salía «Valor a costo» vacía).
+    columnas = ['Hora', 'Producto', 'Cantidad', 'Unidad', 'Motivo'] + (['Valor a costo'] if ve_costos else []) + ['Registró', 'Nota']
+    anchos = [10, 30, 12, 10, 24] + ([14] if ve_costos else []) + [16, 30]
+    hoja = _hoja(libro, 'Mermas', columnas, anchos)
     for m in d['mermas']:
-        _agregar(hoja, [
-            timezone.localtime(m.fecha).strftime('%H:%M'), m.producto.nombre, n(abs(m.cantidad)), m.producto.unidad_medida,
-            m.get_motivo_display() or '', n(m.valor) if ve_costos else None,
-            m.usuario.username if m.usuario else '', m.nota,
-        ])
+        fila = [timezone.localtime(m.fecha).strftime('%H:%M'), m.producto.nombre, n(abs(m.cantidad)),
+                m.producto.unidad_medida, m.get_motivo_display() or '']
+        if ve_costos:
+            fila.append(n(m.valor))
+        _agregar(hoja, fila + [m.usuario.username if m.usuario else '', m.nota])
     _formatear(hoja, (3,), FORMATO_CANTIDAD)
-    _formatear(hoja, (6,), FORMATO_COP)
+    if ve_costos:
+        _formatear(hoja, (6,), FORMATO_COP)
 
     salida = BytesIO()
     libro.save(salida)

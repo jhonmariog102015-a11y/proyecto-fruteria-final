@@ -12,7 +12,7 @@
   --hj-border-strong: #cfd8d3;
   --hj-text: #18211c;
   --hj-text-2: #4b5a52;
-  --hj-text-3: #6f7d75;
+  --hj-text-3: #5f6d65; /* 5:1 sobre el fondo gris claro (antes 4,1:1, poco legible en 12 px) */
   --hj-brand: #1f7a45;
   --hj-brand-strong: #17603a;
   --hj-brand-soft: #e6f3eb;
@@ -121,6 +121,15 @@
   .habladores { grid-template-columns: 1fr 1fr; }
   .hablador:nth-child(3n) { border-right: 1px dashed var(--hj-border-strong); }
   .hablador:nth-child(2n) { border-right: 0; }
+}
+
+/* Teléfonos (320-480 px): una columna, para que el cierre no se salga de la pantalla. */
+@media (max-width: 480px) {
+  .hoja { padding: 18px 12px; }
+  .hoja-cabeza { flex-wrap: wrap; gap: 12px; }
+  .hoja-columnas, .hoja-cifras, .habladores { grid-template-columns: 1fr; }
+  .hablador, .hablador:nth-child(3n) { border-right: 0; }
+  .hoja table { display: block; max-width: 100%; overflow-x: auto; }
 }
 
 /* --- Impresión: cierre en A4 (o «Guardar como PDF»), habladores en carta --- */

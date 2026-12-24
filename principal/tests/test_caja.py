@@ -442,3 +442,29 @@ class Revision3CierreTests(CajaBase):
         for fecha in ('9999-12-31', '0001-01-01', '1999-05-05'):
             self.assertEqual(self.client.get(reverse('op_cierre') + f'?fecha={fecha}').status_code, 200, fecha)
             self.assertEqual(self.client.get(reverse('op_cierre_excel') + f'?fecha={fecha}').status_code, 200, fecha)
+
+
+class Revision3CierreExcelTests(CajaBase):
+    """Revisión del 24 dic: el Excel del cierre no muestra la columna de costo al cajero y trae «Por cajero»."""
+
+    def _libro(self):
+        import openpyxl
+        from io import BytesIO
+        return openpyxl.load_workbook(BytesIO(self.client.get(reverse('op_cierre_excel')).content))
+
+    def test_columnas_segun_rol_y_por_cajero(self):
+        self.cobrar({'items': [{'id': self.mango.pk, 'cantidad': 1}], 'medio_pago': 'Efectivo', 'recibido': '3500'})
+        libro = self._libro()
+        encabezados = [c.value for c in libro['Mermas'][1]]
+        self.assertNotIn('Valor a costo', encabezados)
+        resumen = [c.value for c in libro['Resumen']['A']]
+        self.assertIn('Por cajero', resumen)
+        from django.contrib.auth import get_user_model
+        self.client.force_login(get_user_model().objects.create_superuser('jefe_xls', password='x'))
+        self.assertIn('Valor a costo', [c.value for c in self._libro()['Mermas'][1]])
+
+    def test_habladores_sin_productos_sin_precio(self):
+        sin_precio = Producto.objects.create(nombre='Bandeja', categoria=self.mango.categoria, costo_compra=Decimal('0'),
+                                             precio_venta_unitario=Decimal('0'), estado='Próximamente')
+        r = self.client.get(reverse('op_habladores') + f'?ids={self.mango.pk},{sin_precio.pk}')
+        self.assertEqual([p.pk for p in r.context['productos']], [self.mango.pk])
