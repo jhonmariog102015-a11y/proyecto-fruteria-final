@@ -517,7 +517,7 @@
               <a class="pn-btn" href="{% url 'dashboard_orden_pedido' %}" target="_blank" rel="noopener">Imprimir o enviar por WhatsApp</a>
               {% if es_admin %}
               <form action="{% url 'dashboard_macro_limpiar_pedidos' %}" method="post" class="pn-inline-form"
-                    onsubmit="return confirm('¿Iniciar un nuevo día de mercado?\n\nLo pagado hoy pasará a «Mercado anterior» y las cantidades pedidas volverán a 0. Los precios no cambian.');">
+                    onsubmit="return confirm('¿Iniciar un nuevo día de mercado?\n\nEl total del mercado de hoy pasará a «Mercado anterior», lo que falte por pagar queda en el Historial de mercados y las cantidades pedidas volverán a 0. Los precios no cambian.');">
                 {% csrf_token %}
                 <button type="submit" class="pn-btn pn-btn--warn" title="Antes: «Limpiar planilla (Macro)»">Iniciar nuevo día de mercado</button>
               </form>

@@ -134,3 +134,79 @@ class FormatoPesosYSedesTests(TestCase):
         panel = self.client.get(reverse('dashboard'))
         enlace_panel = self.unquote(panel.context['resumen_pagos_proveedores'][0]['whatsapp_orden_url'])
         self.assertIn('$6.790.119 COP', enlace_panel)
+
+
+class Revision3PedidosTests(TestCase):
+    """Revisión del 24 dic: pedidos recibidos bloqueados, recibir 0, abonos, precios y macro."""
+
+    def setUp(self):
+        from principal.models import Categoria, PedidoProveedor, PerfilUsuario, Producto
+        self.PedidoProveedor = PedidoProveedor
+        self.admin = get_user_model().objects.create_superuser('jefe_ped', password='x')
+        self.bodeguero = get_user_model().objects.create_user('bod_ped', password='x', is_staff=True)
+        PerfilUsuario.objects.filter(usuario=self.bodeguero).update(rol='bodeguero')
+        self.prov = Proveedor.objects.create(razon_social='Finca', nit_rut='900-1')
+        cat = Categoria.objects.create(nombre='Frutas')
+        self.mango = Producto.objects.create(categoria=cat, nombre='Mango', costo_compra=Decimal('1000'),
+                                             precio_venta_unitario=Decimal('3000'), medida_bulto=Decimal('20'))
+        self.pera = Producto.objects.create(categoria=cat, nombre='Pera', costo_compra=Decimal('0'),
+                                            precio_venta_unitario=Decimal('0'), medida_bulto=Decimal('10'),
+                                            estado='Próximamente')
+        self.Producto = Producto
+
+    def _guardar(self, **extra):
+        datos = {'id_producto': self.mango.pk, 'id_proveedor': self.prov.pk, 'cant_tibasosa': '2',
+                 'costo_bulto': '40000', 'estado_pago': 'Pendiente'}
+        datos.update(extra)
+        return self.client.post(reverse('dashboard_guardar_pedido_proveedor'), datos)
+
+    def test_pedido_recibido_solo_cambia_el_pago(self):
+        self.client.force_login(self.admin)
+        self._guardar()
+        pedido = self.PedidoProveedor.objects.get()
+        self.client.post(reverse('dashboard_confirmar_recepcion_pedido', args=[pedido.pk]), {'cantidad_recibida': '2'})
+        self.mango.refresh_from_db()
+        stock = self.mango.stock_actual
+        self._guardar(id_pedido=pedido.pk, id_producto=self.pera.pk)
+        self._guardar(id_pedido=pedido.pk, cant_tibasosa='9', cantidad_recibida='9', monto_abonado='30000',
+                      estado_pago='Abonado')
+        pedido.refresh_from_db()
+        self.assertEqual((pedido.producto_id, pedido.cantidad_recibida, pedido.cant_tibasosa),
+                         (self.mango.pk, Decimal('2.0'), Decimal('2.0')))
+        self.assertEqual((pedido.monto_abonado, pedido.estado_pago), (Decimal('30000.00'), 'Abonado'))
+        self.mango.refresh_from_db()
+        self.assertEqual(self.mango.stock_actual, stock)
+
+    def test_abono_mayor_que_el_total_se_rechaza(self):
+        self.client.force_login(self.admin)
+        self._guardar(monto_abonado='999999', estado_pago='Abonado')
+        self.assertFalse(self.PedidoProveedor.objects.exists())
+
+    def test_recibir_sin_bultos_no_marca_recibido(self):
+        self.client.force_login(self.admin)
+        self._guardar(cant_tibasosa='0')
+        pedido = self.PedidoProveedor.objects.get()
+        self.client.post(reverse('dashboard_confirmar_recepcion_pedido', args=[pedido.pk]), {'cantidad_recibida': '0'})
+        pedido.refresh_from_db()
+        self.assertFalse(pedido.recibido_confirmado)
+        self.mango.refresh_from_db()
+        self.assertEqual(self.mango.costo_compra, Decimal('1000.00'))
+
+    def test_bodeguero_no_pone_precio_a_un_producto_sin_precio(self):
+        self.client.force_login(self.bodeguero)
+        self._guardar(id_producto=self.pera.pk, costo_bulto='30000', cantidad_recibida='1', confirmar_recepcion_stock='on')
+        self.pera.refresh_from_db()
+        self.assertEqual(self.pera.precio_venta_unitario, Decimal('0.00'))
+        self.assertGreater(self.pera.costo_compra, 0)
+
+    def test_macro_dos_veces_no_borra_mercado_anterior_y_avisa_deuda(self):
+        self.client.force_login(self.admin)
+        self._guardar()
+        r = self.client.post(reverse('dashboard_macro_limpiar_pedidos'), follow=True)
+        self.assertContains(r, 'sin pagar')
+        pedido = self.PedidoProveedor.objects.get()
+        self.assertEqual(pedido.pago_mercado_anterior, Decimal('80000.00'))
+        r = self.client.post(reverse('dashboard_macro_limpiar_pedidos'), follow=True)
+        self.assertContains(r, 'ya está limpia')
+        pedido.refresh_from_db()
+        self.assertEqual(pedido.pago_mercado_anterior, Decimal('80000.00'))

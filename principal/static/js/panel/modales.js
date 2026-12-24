@@ -664,10 +664,10 @@ function sincronizarProductoModalPedido() {
     selProv.value = provId;
   }
 
+  // Siempre el costo del producto elegido: antes quedaba el del producto anterior y el pedido
+  // se liquidaba con un precio que no era el suyo.
   const inputCosto = document.getElementById('ped_costo_bulto');
-  if (inputCosto && (!parseFloat(inputCosto.value) || parseFloat(inputCosto.value) === 0)) {
-    inputCosto.value = costoBulto;
-  }
+  if (inputCosto) inputCosto.value = costoBulto;
   recalcularModalPedidoSedes();
 }
 

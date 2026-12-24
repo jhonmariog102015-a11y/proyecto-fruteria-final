@@ -107,6 +107,24 @@ def guardar_pedido_proveedor_dashboard(request):
 
             if es_id(id_pedido):
                 pedido = get_object_or_404(PedidoProveedor.objects.select_for_update(), pk=int(id_pedido))
+                if pedido.recibido_confirmado:
+                    # La mercancía ya entró a la bodega (con su lote y su costo): cambiar el producto o
+                    # las cantidades dejaría el inventario descuadrado. Solo se registra el pago.
+                    if pedido.producto_id != producto.pk or pedido.proveedor_id != proveedor.pk:
+                        messages.error(request, "Ese pedido ya se recibió: no se puede cambiar el producto ni "
+                                                "el proveedor. Registre un pedido nuevo.")
+                        return redirigir_dashboard(request, 'proveedores')
+                    if monto_abonado > pedido.total_liquidacion and estado_pago != 'Pagado':
+                        messages.error(request, "El abono es mayor que el total del pedido.")
+                        return redirigir_dashboard(request, 'proveedores')
+                    pedido.monto_abonado = monto_abonado
+                    pedido.estado_pago = estado_pago if estado_pago in ('Pendiente', 'Abonado', 'Pagado') else 'Pendiente'
+                    if 'pago_mercado_anterior' in request.POST:
+                        pedido.pago_mercado_anterior = pago_ant
+                    pedido.save()
+                    messages.success(request, f"Se guardó el pago del pedido de {producto.nombre}. Como ya se "
+                                              "recibió, las cantidades y el costo no cambian.")
+                    return redirigir_dashboard(request, 'proveedores')
                 pedido.producto = producto
                 pedido.proveedor = proveedor
             else:
@@ -121,6 +139,9 @@ def guardar_pedido_proveedor_dashboard(request):
             pedido.cant_santa_rosa = cant_sro
             pedido.cantidad_recibida = cant_recb
             pedido.costo_bulto = costo_bulto_nuevo
+            if monto_abonado > pedido.total_liquidacion and estado_pago != 'Pagado':
+                messages.error(request, "El abono es mayor que el total del pedido.")
+                return redirigir_dashboard(request, 'proveedores')
             pedido.monto_abonado = monto_abonado
             pedido.estado_pago = estado_pago if estado_pago in ('Pendiente', 'Abonado', 'Pagado') else 'Pendiente'
             # Solo se toca 'Mercado anterior' si el formulario lo envía (permite guardarlo en 0).
@@ -130,6 +151,11 @@ def guardar_pedido_proveedor_dashboard(request):
             unidades_ingreso = Decimal('0')
             if confirmar_stock and not pedido.recibido_confirmado:
                 bultos_efectivos = cant_recb if cant_recb > 0 else pedido.cantidad_pedida
+                if bultos_efectivos > 0 and producto.unidades_utiles_bulto <= 0:
+                    transaction.set_rollback(True)
+                    messages.error(request, f"{producto.nombre} no tiene configurada la medida del bulto: "
+                                            "complétela en el producto antes de recibir.")
+                    return redirigir_dashboard(request, 'proveedores')
                 if bultos_efectivos > 0:
                     pedido.cantidad_recibida = bultos_efectivos
                     unidades_ingreso = round(bultos_efectivos * producto.unidades_utiles_bulto, 2)
@@ -143,7 +169,7 @@ def guardar_pedido_proveedor_dashboard(request):
                         producto, unidades_ingreso, request.user, pedido=pedido, proveedor=proveedor,
                         costo_unitario=_costo_unitario_pedido(producto, costo_bulto_nuevo),
                         fecha_vencimiento=_fecha_vencimiento_post(request, producto),
-                        nota=f'Pedido #{pedido.pk}: {pedido.cantidad_recibida:g} bultos',
+                        nota=f'Pedido #{pedido.pk}: {cantidad_texto(pedido.cantidad_recibida)} bultos',
                     )
                 except inventario.ErrorInventario as exc:
                     transaction.set_rollback(True)
@@ -165,7 +191,9 @@ def guardar_pedido_proveedor_dashboard(request):
                     producto.costo_bulto_anterior = producto.costo_bulto
                 producto.costo_bulto = costo_bulto_nuevo
                 producto.costo_compra = producto.costo_unitario_real_bulto
-                if confirmar_cambio_precio or (producto.precio_venta_unitario or Decimal('0.00')) <= Decimal('0.00'):
+                # Poner precio a un producto que no lo tenía también es del administrador.
+                sin_precio = (producto.precio_venta_unitario or Decimal('0.00')) <= Decimal('0.00')
+                if confirmar_cambio_precio or (sin_precio and es_administrador(request.user)):
                     nuevo_precio = producto.precio_venta_sugerido_hoja3
                     if nuevo_precio > producto.costo_compra and not producto.en_oferta:
                         if producto.precio_venta_unitario != nuevo_precio:
@@ -213,8 +241,17 @@ def confirmar_recepcion_pedido_dashboard(request, id_pedido):
             if recb_val <= 0 and pedido.cantidad_pedida > 0:
                 recb_val = pedido.cantidad_pedida
 
-            pedido.cantidad_recibida = recb_val
             unidades_ingreso = round(recb_val * producto.unidades_utiles_bulto, 2)
+            if not ya_estaba_recibido:
+                # Antes se marcaba «recibido» (y cambiaba el costo) aunque no entrara nada al inventario.
+                if recb_val <= 0:
+                    messages.error(request, "Escriba cuántos bultos llegaron.")
+                    return redirigir_dashboard(request, 'proveedores')
+                if unidades_ingreso <= 0:
+                    messages.error(request, f"{producto.nombre} no tiene configurada la medida del bulto: "
+                                            "complétela en el producto antes de recibir.")
+                    return redirigir_dashboard(request, 'proveedores')
+                pedido.cantidad_recibida = recb_val
 
             if not ya_estaba_recibido and unidades_ingreso > 0:
                 try:
@@ -222,7 +259,7 @@ def confirmar_recepcion_pedido_dashboard(request, id_pedido):
                         producto, unidades_ingreso, request.user, pedido=pedido, proveedor=pedido.proveedor,
                         costo_unitario=_costo_unitario_pedido(producto, pedido.costo_bulto),
                         fecha_vencimiento=_fecha_vencimiento_post(request, producto),
-                        nota=f'Pedido #{pedido.pk}: {recb_val:g} bultos',
+                        nota=f'Pedido #{pedido.pk}: {cantidad_texto(recb_val)} bultos',
                     )
                 except inventario.ErrorInventario as exc:
                     transaction.set_rollback(True)
@@ -237,7 +274,8 @@ def confirmar_recepcion_pedido_dashboard(request, id_pedido):
                 producto.costo_bulto = pedido.costo_bulto
                 nuevo_costo_unit = producto.costo_unitario_real_bulto
                 producto.costo_compra = nuevo_costo_unit
-                if confirmar_cambio_precio or (producto.precio_venta_unitario or Decimal('0.00')) <= Decimal('0.00'):
+                sin_precio = (producto.precio_venta_unitario or Decimal('0.00')) <= Decimal('0.00')
+                if confirmar_cambio_precio or (sin_precio and es_administrador(request.user)):
                     nuevo_precio_venta = producto.precio_venta_sugerido_hoja3
                     if nuevo_precio_venta > nuevo_costo_unit and not producto.en_oferta:
                         if producto.precio_venta_unitario != nuevo_precio_venta:
@@ -256,8 +294,8 @@ def confirmar_recepcion_pedido_dashboard(request, id_pedido):
         else:
             messages.success(
                 request,
-                f"¡Recepción confirmada ({recb_val:g} bultos de {producto.nombre})! "
-                f"Se sumaron +{unidades_ingreso:g} {producto.unidad_medida} útiles (descontando merma) al inventario."
+                f"¡Recepción confirmada ({cantidad_texto(recb_val)} bultos de {producto.nombre})! "
+                f"Se sumaron +{cantidad_texto(unidades_ingreso)} {producto.unidad_medida} útiles (descontando merma) al inventario."
             )
     return redirigir_dashboard(request, 'proveedores')
 
@@ -274,9 +312,15 @@ def macro_limpiar_pedidos_dashboard(request):
     """
     if request.method == 'POST':
         archivados = 0
+        por_pagar = Decimal('0.00')
         with transaction.atomic():
             pedidos = list(PedidoProveedor.objects.select_for_update().select_related('producto', 'proveedor'))
+            if not any(p.cantidad_pedida > 0 or p.total_liquidacion > 0 for p in pedidos):
+                # Ejecutarla otra vez (doble clic) borraba «Mercado anterior» dejándolo en $0.
+                messages.info(request, "La planilla ya está limpia: no hay pedidos del día para archivar.")
+                return redirigir_dashboard(request, 'proveedores')
             for ped in pedidos:
+                por_pagar += ped.saldo_pendiente
                 liq_actual = ped.total_liquidacion
                 if ped.cantidad_pedida > 0 or liq_actual > 0:
                     HistorialMercadoProveedor.objects.create(
@@ -314,10 +358,12 @@ def macro_limpiar_pedidos_dashboard(request):
                 ped.estado_pago = 'Pendiente'
                 ped.fecha_mercado = timezone.localdate()
                 ped.save()
+        aviso_deuda = (f" Quedaron {pesos(por_pagar)} sin pagar a proveedores: están en el Historial de Mercados."
+                       if por_pagar > 0 else "")
         messages.success(
             request,
             f"¡Macro ejecutada! Se archivaron {archivados} registros en el Historial de Mercados, "
-            "se actualizó Mercado Anterior (Hoja4) y se limpió la planilla para el nuevo pedido."
+            "se actualizó Mercado Anterior (Hoja4) y se limpió la planilla para el nuevo pedido." + aviso_deuda
         )
     return redirigir_dashboard(request, 'proveedores')
 
