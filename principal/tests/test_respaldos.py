@@ -8,7 +8,7 @@ from pathlib import Path
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
-from django.test import TestCase, override_settings
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 
 from principal.models import Categoria, DetalleVenta, PerfilUsuario, Producto, Venta
@@ -312,3 +312,20 @@ class Revision3DatosDeEjemploTests(TestCase):
         self.client.post(reverse('dashboard_crear_venta'), {'subtotal': '5000', 'descuento': '0',
                                                             'estado_venta': 'Completada', 'medio_pago': 'Efectivo'})
         self.assertEqual(Venta.objects.get().total_neto, Decimal('5000.00'))
+
+
+class RestaurarEsAtomicoTests(TransactionTestCase):
+    """Revisión del 24 dic: si un registro de la copia falla, no se borra nada (sin la transacción del TestCase)."""
+
+    def test_copia_con_un_registro_roto_no_borra_nada(self):
+        cat = Categoria.objects.create(nombre='Frutas')
+        Producto.objects.create(nombre='Mango', categoria=cat, costo_compra=Decimal('1'),
+                                precio_venta_unitario=Decimal('2'))
+        paquete = respaldos.leer_respaldo(respaldos.crear_respaldo(CLAVE, 'x'), CLAVE)
+        for obj in paquete['datos']:
+            if obj['model'] == 'principal.producto':
+                obj['fields']['categoria'] = 999999  # categoría que no existe
+        with self.assertRaises(Exception):
+            respaldos.restaurar_respaldo(paquete)
+        self.assertEqual(Producto.objects.count(), 1)
+        self.assertEqual(Categoria.objects.count(), 1)

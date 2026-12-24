@@ -221,7 +221,6 @@ def convertir_kardex_antiguo(datos):
     return resultado
 
 
-@transaction.atomic
 def validar_paquete(paquete):
     """
     Lee los registros de la copia sin tocar la base y revisa que solo traiga datos de la tienda.
@@ -239,6 +238,7 @@ def validar_paquete(paquete):
     return objetos
 
 
+@transaction.atomic  # todo o nada: si un registro falla, no se borra ni cambia ningún dato
 def restaurar_respaldo(paquete, objetos=None):
     """
     Reemplaza TODOS los datos de la tienda por los de la copia, en una sola transacción:

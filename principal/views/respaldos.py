@@ -211,6 +211,7 @@ def respaldo_restaurar_view(request):
 
     usuario = request.user.username
     ruta.unlink(missing_ok=True)
+    respaldos.limpiar_antiguas(respaldos.carpeta_local(), settings.RESPALDO_CONSERVAR)
     logger.warning('Copia restaurada por %s (archivo %s). Copia previa: %s', usuario, pendiente['nombre_archivo'], previa)
     # Los usuarios y contraseñas vuelven a los de la copia: se cierra la sesión por seguridad.
     logout(request)
